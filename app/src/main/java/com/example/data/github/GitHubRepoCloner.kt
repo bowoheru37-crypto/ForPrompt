@@ -1,0 +1,253 @@
+package com.example.data.github
+
+import android.content.Context
+import com.example.data.ClonedFileEntry
+import com.example.data.ClonedRepoSummary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.TimeUnit
+import java.util.zip.ZipInputStream
+
+/**
+ * Downloads and safely extracts public GitHub repositories into app-private storage.
+ * Enforces Zip-Slip protection, file count caps, and disk size caps for low-entry devices.
+ */
+class GitHubRepoCloner(private val context: Context) {
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+
+    private val reposRoot: File
+        get() = File(context.filesDir, "cloned_repos").apply { mkdirs() }
+
+    companion object {
+        private const val MAX_ARCHIVE_BYTES = 25L * 1024L * 1024L // 25 MB safety cap
+        private const val MAX_EXTRACTED_BYTES = 35L * 1024L * 1024L // 35 MB safety cap
+        private const val MAX_FILES = 450
+        private const val MAX_READ_BYTES = 160 * 1024 // 160 KB cap for smooth mobile editing
+        private val BINARY_EXTENSIONS = setOf(
+            "png", "jpg", "jpeg", "webp", "gif", "ico", "bmp", "svgz",
+            "mp3", "wav", "ogg", "m4a", "flac", "mp4", "webm", "mov",
+            "zip", "tar", "gz", "jar", "apk", "aab", "so", "dex",
+            "ttf", "otf", "woff", "woff2", "pdf", "class", "pyc", "bin", "exe"
+        )
+    }
+
+    suspend fun cloneRepository(
+        fullName: String,
+        branch: String,
+        onProgress: (String) -> Unit
+    ): Result<ClonedRepoSummary> = withContext(Dispatchers.IO) {
+        runCatching {
+            val parts = fullName.trim('/').split("/")
+            require(parts.size == 2) { "Invalid repository slug: $fullName" }
+            val safeDirName = "${parts[0]}__${parts[1]}".replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val targetDir = File(reposRoot, safeDirName)
+            val tempZip = File(context.cacheDir, "gh_${safeDirName}.zip")
+
+            try {
+                onProgress("Downloading $fullName ($branch)…")
+                val urls = listOf(
+                    "https://codeload.github.com/$fullName/zip/refs/heads/$branch",
+                    "https://api.github.com/repos/$fullName/zipball/$branch"
+                )
+                var downloaded = false
+                var lastErr = "Download failed"
+                for (url in urls) {
+                    val req = Request.Builder()
+                        .url(url)
+                        .header("User-Agent", "ForgeStudio-Android")
+                        .build()
+                    val ok = runCatching {
+                        client.newCall(req).execute().use { res ->
+                            if (!res.isSuccessful) {
+                                lastErr = "GitHub returned HTTP ${res.code}"
+                                return@use false
+                            }
+                            val body = res.body ?: return@use false
+                            val contentLen = body.contentLength()
+                            if (contentLen > MAX_ARCHIVE_BYTES) {
+                                throw IllegalStateException("Repository archive exceeds 25 MB mobile limit.")
+                            }
+                            var totalRead = 0L
+                            body.byteStream().use { input ->
+                                FileOutputStream(tempZip).use { output ->
+                                    val buf = ByteArray(8192)
+                                    var read = input.read(buf)
+                                    while (read != -1) {
+                                        totalRead += read
+                                        if (totalRead > MAX_ARCHIVE_BYTES) {
+                                            throw IllegalStateException("Repository archive exceeds 25 MB mobile limit.")
+                                        }
+                                        output.write(buf, 0, read)
+                                        read = input.read(buf)
+                                    }
+                                }
+                            }
+                            totalRead > 0L
+                        }
+                    }.getOrElse { ex ->
+                        lastErr = ex.localizedMessage ?: lastErr
+                        false
+                    }
+                    if (ok) {
+                        downloaded = true
+                        break
+                    }
+                }
+                if (!downloaded) throw IllegalStateException(lastErr)
+
+                // Replace old clone cleanly
+                if (targetDir.exists()) targetDir.deleteRecursively()
+                targetDir.mkdirs()
+
+                onProgress("Extracting files safely…")
+                val canonicalRoot = targetDir.canonicalPath + File.separator
+                var fileCount = 0
+                var extractedBytes = 0L
+                val buf = ByteArray(8192)
+
+                ZipInputStream(tempZip.inputStream().buffered()).use { zis ->
+                    var entry = zis.nextEntry
+                    while (entry != null && fileCount < MAX_FILES) {
+                        // Strip top-level GitHub wrapper folder (repo-branch/...)
+                        val normalized = entry.name.replace('\\', '/')
+                        val slashIdx = normalized.indexOf('/')
+                        val relative = if (slashIdx >= 0 && slashIdx + 1 < normalized.length) {
+                            normalized.substring(slashIdx + 1)
+                        } else {
+                            entry = zis.nextEntry
+                            continue
+                        }
+
+                        if (relative.isBlank() || relative.contains("..")) {
+                            entry = zis.nextEntry
+                            continue
+                        }
+
+                        val outFile = File(targetDir, relative)
+                        val canonicalOut = outFile.canonicalPath
+                        if (!canonicalOut.startsWith(canonicalRoot)) {
+                            throw SecurityException("Blocked unsafe path in archive: $relative")
+                        }
+
+                        if (entry.isDirectory) {
+                            outFile.mkdirs()
+                        } else {
+                            outFile.parentFile?.mkdirs()
+                            FileOutputStream(outFile).use { fos ->
+                                var read = zis.read(buf)
+                                while (read != -1) {
+                                    extractedBytes += read
+                                    if (extractedBytes > MAX_EXTRACTED_BYTES) {
+                                        throw IllegalStateException("Extracted size exceeds 35 MB limit.")
+                                    }
+                                    fos.write(buf, 0, read)
+                                    read = zis.read(buf)
+                                }
+                            }
+                            fileCount++
+                        }
+                        zis.closeEntry()
+                        entry = zis.nextEntry
+                    }
+                }
+
+                ClonedRepoSummary(
+                    id = safeDirName,
+                    fullName = fullName,
+                    branch = branch,
+                    localPath = targetDir.absolutePath,
+                    fileCount = fileCount,
+                    totalBytes = extractedBytes,
+                    clonedAtMs = System.currentTimeMillis()
+                )
+            } finally {
+                if (tempZip.exists()) tempZip.delete()
+            }
+        }
+    }
+
+    suspend fun listClonedRepos(): List<ClonedRepoSummary> = withContext(Dispatchers.IO) {
+        val dirs = reposRoot.listFiles()?.filter { it.isDirectory } ?: return@withContext emptyList()
+        dirs.map { dir ->
+            val files = dir.walkTopDown().filter { it.isFile }.toList()
+            val fullName = dir.name.replace("__", "/")
+            ClonedRepoSummary(
+                id = dir.name,
+                fullName = fullName,
+                branch = "local",
+                localPath = dir.absolutePath,
+                fileCount = files.size,
+                totalBytes = files.sumOf { it.length() },
+                clonedAtMs = dir.lastModified()
+            )
+        }.sortedByDescending { it.clonedAtMs }
+    }
+
+    suspend fun listFiles(repoId: String): List<ClonedFileEntry> = withContext(Dispatchers.IO) {
+        val dir = File(reposRoot, repoId)
+        if (!dir.exists() || !dir.isDirectory) return@withContext emptyList()
+        val rootPath = dir.canonicalPath + File.separator
+        dir.walkTopDown()
+            .filter { it.absolutePath != dir.absolutePath }
+            .take(600)
+            .mapNotNull { f ->
+                val canon = runCatching { f.canonicalPath }.getOrNull() ?: return@mapNotNull null
+                if (!canon.startsWith(rootPath)) return@mapNotNull null
+                val rel = canon.removePrefix(rootPath).replace('\\', '/')
+                val depth = rel.count { it == '/' }
+                val ext = f.extension.lowercase()
+                ClonedFileEntry(
+                    relativePath = rel,
+                    name = f.name,
+                    isDirectory = f.isDirectory,
+                    depth = depth,
+                    sizeBytes = if (f.isDirectory) 0L else f.length(),
+                    isBinary = !f.isDirectory && ext in BINARY_EXTENSIONS
+                )
+            }
+            .sortedWith(compareBy<ClonedFileEntry> { it.relativePath.lowercase() })
+            .toList()
+    }
+
+    suspend fun readFileText(repoId: String, relativePath: String): Result<String> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val dir = File(reposRoot, repoId)
+                val target = File(dir, relativePath)
+                val rootCanon = dir.canonicalPath + File.separator
+                val targetCanon = target.canonicalPath
+                if (!targetCanon.startsWith(rootCanon) || !target.isFile) {
+                    throw SecurityException("Invalid file path")
+                }
+                val ext = target.extension.lowercase()
+                if (ext in BINARY_EXTENSIONS) {
+                    throw IllegalStateException("Binary file (.$ext) cannot be opened in text editor.")
+                }
+                val bytes = target.inputStream().use { input ->
+                    val buf = ByteArray(minOf(target.length().toInt().coerceAtLeast(1), MAX_READ_BYTES))
+                    val read = input.read(buf)
+                    if (read > 0) buf.copyOf(read) else ByteArray(0)
+                }
+                val text = String(bytes, Charsets.UTF_8)
+                if (target.length() > MAX_READ_BYTES) {
+                    text + "\n\n/* Truncated at 160 KB for mobile editor performance */"
+                } else text
+            }
+        }
+
+    suspend fun deleteRepo(repoId: String): Boolean = withContext(Dispatchers.IO) {
+        val dir = File(reposRoot, repoId)
+        val rootCanon = reposRoot.canonicalPath + File.separator
+        if (!dir.canonicalPath.startsWith(rootCanon)) return@withContext false
+        if (dir.exists()) dir.deleteRecursively() else true
+    }
+}

@@ -1,0 +1,245 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.core.StudioPreferences
+import com.example.core.configureAppCheck
+import com.example.ui.AppTab
+import com.example.ui.ForgeViewModel
+import com.example.ui.SubScreen
+import com.example.ui.components.WebViewPreviewDialog
+import com.example.ui.screens.BrainScreen
+import com.example.ui.screens.ChatScreen
+import com.example.ui.screens.CodexScreen
+import com.example.ui.screens.CreateScreen
+import com.example.ui.screens.HubScreen
+import com.example.ui.screens.PluginsGitHubScreen
+import com.example.ui.screens.ProvidersScreen
+import com.example.ui.screens.SkillsScreen
+import com.example.ui.screens.StudioScreen
+import com.example.ui.theme.ForgeStudioTheme
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // STEP 1: Configure Firebase App Check with launch intent before UI or Firebase calls
+        configureAppCheck(this, intent)
+
+        // STEP 2: Enable edge-to-edge system bars
+        enableEdgeToEdge()
+
+        setContent {
+            val prefs = remember { StudioPreferences(applicationContext) }
+            val darkTheme by prefs.darkModeFlow.collectAsStateWithLifecycle(initialValue = true)
+            ForgeStudioTheme(darkTheme = darkTheme) {
+                ForgeAppRoot()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ForgeAppRoot() {
+    val context = LocalContext.current
+    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            currentUser = auth.currentUser
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
+
+    // Google Sign-In gate temporarily paused for direct full-feature local testing.
+    // Users can still optionally connect their Google Account inside Hub for cloud sync.
+    val workspaceKey = currentUser?.uid ?: "local_guest"
+    key(workspaceKey) {
+        val vm: ForgeViewModel = viewModel(
+            key = workspaceKey,
+            factory = ForgeViewModel.provideFactory(context, workspaceKey)
+        )
+        ForgeMainShell(viewModel = vm)
+    }
+}
+
+@Composable
+private fun ForgeMainShell(viewModel: ForgeViewModel) {
+    val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
+    val subScreen by viewModel.subScreen.collectAsStateWithLifecycle()
+    val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
+    val previewHtml by viewModel.previewHtml.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(toastMessage) {
+        val msg = toastMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.consumeToast()
+        }
+    }
+
+    // Back button closes active sub-screen first, then returns secondary tabs to Studio
+    BackHandler(enabled = subScreen != SubScreen.NONE || activeTab != AppTab.STUDIO) {
+        if (subScreen != SubScreen.NONE) {
+            viewModel.closeSubScreen()
+        } else {
+            viewModel.navigateToTab(AppTab.STUDIO)
+        }
+    }
+
+    val navItems = remember {
+        listOf(
+            Triple(AppTab.STUDIO, Icons.Rounded.Dashboard, Icons.Outlined.Dashboard),
+            Triple(AppTab.CHAT, Icons.Rounded.Forum, Icons.Outlined.Forum),
+            Triple(AppTab.CREATE, Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome),
+            Triple(AppTab.CODEX, Icons.Rounded.Code, Icons.Outlined.Code),
+            Triple(AppTab.HUB, Icons.Rounded.Tune, Icons.Outlined.Tune)
+        )
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 600.dp
+
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            containerColor = MaterialTheme.colorScheme.background,
+            bottomBar = {
+                if (!useRail) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                        navItems.forEach { (tab, selectedIcon, unselectedIcon) ->
+                            val selected = activeTab == tab
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { viewModel.navigateToTab(tab) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) selectedIcon else unselectedIcon,
+                                        contentDescription = tab.label
+                                    )
+                                },
+                                label = { Text(tab.label, maxLines = 1) },
+                                modifier = Modifier.testTag("nav_${tab.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Row(modifier = Modifier.fillMaxSize()) {
+                if (useRail) {
+                    NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
+                        navItems.forEach { (tab, selectedIcon, unselectedIcon) ->
+                            val selected = activeTab == tab
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { viewModel.navigateToTab(tab) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) selectedIcon else unselectedIcon,
+                                        contentDescription = tab.label
+                                    )
+                                },
+                                label = { Text(tab.label) },
+                                modifier = Modifier.testTag("rail_${tab.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
+
+                val adjustedPadding = if (useRail) {
+                    PaddingValues(
+                        top = innerPadding.calculateTopPadding(),
+                        bottom = innerPadding.calculateBottomPadding()
+                    )
+                } else {
+                    innerPadding
+                }
+
+                when (subScreen) {
+                    SubScreen.BRAIN -> BrainScreen(
+                        viewModel = viewModel,
+                        contentPadding = adjustedPadding,
+                        onBack = { viewModel.closeSubScreen() }
+                    )
+                    SubScreen.SKILLS -> SkillsScreen(
+                        viewModel = viewModel,
+                        contentPadding = adjustedPadding,
+                        onBack = { viewModel.closeSubScreen() }
+                    )
+                    SubScreen.PROVIDERS -> ProvidersScreen(
+                        viewModel = viewModel,
+                        contentPadding = adjustedPadding,
+                        onBack = { viewModel.closeSubScreen() }
+                    )
+                    SubScreen.PLUGINS_GITHUB -> PluginsGitHubScreen(
+                        viewModel = viewModel,
+                        contentPadding = adjustedPadding,
+                        onBack = { viewModel.closeSubScreen() }
+                    )
+                    SubScreen.NONE -> when (activeTab) {
+                        AppTab.STUDIO -> StudioScreen(viewModel = viewModel, contentPadding = adjustedPadding)
+                        AppTab.CHAT -> ChatScreen(viewModel = viewModel, contentPadding = adjustedPadding)
+                        AppTab.CREATE -> CreateScreen(viewModel = viewModel, contentPadding = adjustedPadding)
+                        AppTab.CODEX -> CodexScreen(viewModel = viewModel, contentPadding = adjustedPadding)
+                        AppTab.HUB -> HubScreen(viewModel = viewModel, contentPadding = adjustedPadding)
+                    }
+                }
+            }
+        }
+    }
+
+    previewHtml?.let { (title, html) ->
+        WebViewPreviewDialog(
+            title = title,
+            html = html,
+            onDismiss = { viewModel.closePreview() }
+        )
+    }
+}

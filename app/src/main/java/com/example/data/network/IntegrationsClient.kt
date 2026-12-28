@@ -1,0 +1,188 @@
+package com.example.data.network
+
+import android.util.Base64
+import com.example.data.GitHubRepoInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+/**
+ * Real HTTP client for:
+ * 1. GitHub public REST API repository inspector & README/file installer
+ * 2. OpenAI-compatible external AI provider connection testing & chat calls
+ * 3. Plugin webhook trigger execution
+ */
+class IntegrationsClient {
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .build()
+
+    suspend fun fetchGitHubRepo(input: String): Result<GitHubRepoInfo> = withContext(Dispatchers.IO) {
+        runCatching {
+            val slug = normalizeGitHubSlug(input)
+            require(slug.contains("/")) { "Enter owner/repo (e.g. google/compose-samples)" }
+
+            val metaReq = Request.Builder()
+                .url("https://api.github.com/repos/$slug")
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "ForgeStudio-Android")
+                .build()
+            val metaBody = client.newCall(metaReq).execute().use { res ->
+                val body = res.body?.string().orEmpty()
+                if (!res.isSuccessful) {
+                    val hint = if (res.code == 403) " (rate limit reached, retry shortly)" else if (res.code == 404) " (repository not found or private)" else ""
+                    throw IllegalStateException("GitHub API ${res.code}$hint")
+                }
+                body
+            }
+            val meta = JSONObject(metaBody)
+            val branch = meta.optString("default_branch", "main").ifBlank { "main" }
+
+            val files = mutableListOf<String>()
+            // Try recursive git tree first for full structure overview
+            val treeReq = Request.Builder()
+                .url("https://api.github.com/repos/$slug/git/trees/$branch?recursive=1")
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "ForgeStudio-Android")
+                .build()
+            runCatching {
+                client.newCall(treeReq).execute().use { res ->
+                    if (res.isSuccessful) {
+                        val arr = JSONObject(res.body?.string().orEmpty()).optJSONArray("tree") ?: JSONArray()
+                        for (i in 0 until minOf(arr.length(), 80)) {
+                            val item = arr.optJSONObject(i)
+                            val path = item?.optString("path").orEmpty()
+                            val type = item?.optString("type").orEmpty()
+                            if (path.isNotBlank()) files.add(if (type == "tree") "$path/" else path)
+                        }
+                    }
+                }
+            }
+            if (files.isEmpty()) {
+                val contentsReq = Request.Builder()
+                    .url("https://api.github.com/repos/$slug/contents")
+                    .header("Accept", "application/vnd.github+json")
+                    .header("User-Agent", "ForgeStudio-Android")
+                    .build()
+                runCatching {
+                    client.newCall(contentsReq).execute().use { res ->
+                        if (res.isSuccessful) {
+                            val arr = JSONArray(res.body?.string().orEmpty())
+                            for (i in 0 until minOf(arr.length(), 40)) {
+                                val item = arr.optJSONObject(i)
+                                val name = item?.optString("name").orEmpty()
+                                val type = item?.optString("type").orEmpty()
+                                if (name.isNotBlank()) files.add(if (type == "dir") "$name/" else name)
+                            }
+                        }
+                    }
+                }
+            }
+
+            var readme = ""
+            val readmeReq = Request.Builder()
+                .url("https://api.github.com/repos/$slug/readme")
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "ForgeStudio-Android")
+                .build()
+            runCatching {
+                client.newCall(readmeReq).execute().use { res ->
+                    if (res.isSuccessful) {
+                        val obj = JSONObject(res.body?.string().orEmpty())
+                        val encoded = obj.optString("content").replace("\n", "")
+                        if (encoded.isNotBlank()) {
+                            readme = String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8).take(12000)
+                        }
+                    }
+                }
+            }
+
+            GitHubRepoInfo(
+                fullName = meta.optString("full_name", slug),
+                description = meta.optString("description", "No description").ifBlank { "No description" },
+                language = meta.optString("language", "Mixed").ifBlank { "Mixed" },
+                stars = meta.optInt("stargazers_count", 0),
+                defaultBranch = meta.optString("default_branch", "main"),
+                htmlUrl = meta.optString("html_url", "https://github.com/$slug"),
+                readmePreview = readme.ifBlank { "# ${meta.optString("full_name", slug)}\nNo README found." },
+                files = files
+            )
+        }
+    }
+
+    suspend fun testProviderEndpoint(
+        baseUrl: String,
+        apiKey: String?
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanBase = baseUrl.trim().trimEnd('/')
+            require(cleanBase.startsWith("http://") || cleanBase.startsWith("https://")) {
+                "Base URL must start with http:// or https://"
+            }
+            val startMs = System.currentTimeMillis()
+            val reqBuilder = Request.Builder()
+                .url("$cleanBase/models")
+                .header("Accept", "application/json")
+            if (!apiKey.isNullOrBlank()) {
+                reqBuilder.header("Authorization", "Bearer ${apiKey.trim()}")
+            }
+            client.newCall(reqBuilder.build()).execute().use { res ->
+                val elapsedMs = System.currentTimeMillis() - startMs
+                val text = res.body?.string().orEmpty()
+                if (!res.isSuccessful) {
+                    throw IllegalStateException("HTTP ${res.code} (${elapsedMs}ms): verify URL or key")
+                }
+                val count = runCatching {
+                    JSONObject(text).optJSONArray("data")?.length() ?: 0
+                }.getOrDefault(0)
+                if (count > 0) {
+                    "HTTP ${res.code} · ${elapsedMs}ms · $count models"
+                } else {
+                    "HTTP ${res.code} · ${elapsedMs}ms · Connected"
+                }
+            }
+        }
+    }
+
+    suspend fun sendWebhook(url: String, eventName: String, payloadText: String): Result<String> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val target = url.trim()
+                require(target.startsWith("https://") || target.startsWith("http://")) {
+                    "Enter a valid webhook URL"
+                }
+                val bodyJson = JSONObject().apply {
+                    put("event", eventName)
+                    put("source", "ForgeStudio-Android")
+                    put("content", payloadText.take(2000))
+                }.toString()
+                val req = Request.Builder()
+                    .url(target)
+                    .post(bodyJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                    .build()
+                client.newCall(req).execute().use { res ->
+                    if (!res.isSuccessful) throw IllegalStateException("Webhook returned HTTP ${res.code}")
+                    "Webhook delivered · HTTP ${res.code}"
+                }
+            }
+        }
+
+    fun normalizeGitHubSlug(raw: String): String {
+        val cleaned = raw.trim()
+            .removePrefix("https://github.com/")
+            .removePrefix("http://github.com/")
+            .removePrefix("github.com/")
+            .removeSuffix(".git")
+            .trim('/')
+        val parts = cleaned.split("/")
+        return if (parts.size >= 2) "${parts[0]}/${parts[1]}" else cleaned
+    }
+}

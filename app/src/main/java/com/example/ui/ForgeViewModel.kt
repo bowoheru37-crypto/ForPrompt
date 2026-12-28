@@ -1,0 +1,1495 @@
+package com.example.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.core.SecureKeyStore
+import com.example.core.StudioPreferences
+import com.example.data.AiMode
+import com.example.data.BrainCategory
+import com.example.data.CachedBrainItemEntity
+import com.example.data.CachedConnectorEntity
+import com.example.data.CachedDeployRecordEntity
+import com.example.data.CachedMessageEntity
+import com.example.data.CachedProjectEntity
+import com.example.data.ChatRolePreset
+import com.example.data.ConnectorKind
+import com.example.data.DefaultChatRoles
+import com.example.data.DeployTarget
+import com.example.data.GitHubRepoInfo
+import com.example.data.MusicScoreResult
+import com.example.data.ProjectKind
+import com.example.data.SyncStatus
+import com.example.data.ai.AudioEngine
+import com.example.data.ai.GeminiService
+import com.example.data.ClonedFileEntry
+import com.example.data.ClonedRepoSummary
+import com.example.data.deploy.DeployTemplates
+import com.example.data.github.GitHubRepoCloner
+import com.example.data.io.WorkspaceBundleIo
+import com.example.data.network.IntegrationsClient
+import com.example.data.repository.ForgeRepository
+import com.example.data.visual.ScenePreset
+import com.example.data.visual.VisualLexiconEngine
+import com.example.data.visual.VisualTier
+import com.google.firebase.ai.type.content
+import java.io.OutputStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+
+sealed interface GenState {
+    data object Idle : GenState
+    data object Loading : GenState
+    data class Streaming(val text: String) : GenState
+    data class Success(val text: String) : GenState
+    data class Error(val message: String) : GenState
+}
+
+sealed interface ImageGenState {
+    data object Idle : ImageGenState
+    data object Loading : ImageGenState
+    data class Success(val bitmap: Bitmap, val prompt: String, val ratio: String, val size: String) : ImageGenState
+    data class Error(val message: String) : ImageGenState
+}
+
+sealed interface RepoState {
+    data object Idle : RepoState
+    data object Loading : RepoState
+    data class Loaded(val info: GitHubRepoInfo) : RepoState
+    data class Error(val message: String) : RepoState
+}
+
+sealed interface CloneState {
+    data object Idle : CloneState
+    data class Cloning(val message: String) : CloneState
+    data class Success(val summary: ClonedRepoSummary) : CloneState
+    data class Error(val message: String) : CloneState
+}
+
+enum class AppTab(val label: String) {
+    STUDIO("Studio"),
+    CHAT("Chat"),
+    CREATE("Create"),
+    CODEX("Codex"),
+    HUB("Hub")
+}
+
+enum class SubScreen {
+    NONE,
+    BRAIN,
+    SKILLS,
+    PROVIDERS,
+    PLUGINS_GITHUB
+}
+
+class ForgeViewModel(
+    private val appContext: Context,
+    private val userId: String,
+    private val repository: ForgeRepository,
+    private val gemini: GeminiService,
+    private val audioEngine: AudioEngine,
+    private val integrations: IntegrationsClient,
+    private val cloner: GitHubRepoCloner,
+    val preferences: StudioPreferences,
+    val keyStore: SecureKeyStore
+) : ViewModel() {
+
+    val isCloudSignedIn: Boolean get() = repository.isCloudAuthorized
+
+    companion object {
+        private const val TAG = "ForgeViewModel"
+        private const val MAX_INLINE_BYTES = 16 * 1024 * 1024
+
+        fun provideFactory(context: Context, userId: String): ViewModelProvider.Factory =
+            viewModelFactory {
+                initializer {
+                    val app = context.applicationContext
+                    ForgeViewModel(
+                        appContext = app,
+                        userId = userId,
+                        repository = ForgeRepository(app, userId),
+                        gemini = GeminiService(),
+                        audioEngine = AudioEngine(app),
+                        integrations = IntegrationsClient(),
+                        cloner = GitHubRepoCloner(app),
+                        preferences = StudioPreferences(app),
+                        keyStore = SecureKeyStore(app)
+                    )
+                }
+            }
+    }
+
+    // --- Navigation & Shell State ---
+    private val _activeTab = MutableStateFlow(AppTab.STUDIO)
+    val activeTab: StateFlow<AppTab> = _activeTab.asStateFlow()
+
+    private val _subScreen = MutableStateFlow(SubScreen.NONE)
+    val subScreen: StateFlow<SubScreen> = _subScreen.asStateFlow()
+
+    private val _activeCreateSubTab = MutableStateFlow(0) // 0=Image, 1=Web/Game, 2=Audio, 3=Video
+    val activeCreateSubTab: StateFlow<Int> = _activeCreateSubTab.asStateFlow()
+
+    private val _toastMessage = MutableStateFlow<String?>(null)
+    val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
+
+    private val _previewHtml = MutableStateFlow<Pair<String, String>?>(null)
+    val previewHtml: StateFlow<Pair<String, String>?> = _previewHtml.asStateFlow()
+
+    // --- Preferences & QEngine Visual Lexicon v2 ---
+    val darkMode: StateFlow<Boolean> = preferences.darkModeFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    val activeProviderId: StateFlow<String> = preferences.activeProviderIdFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "firebase_ai_logic")
+
+    val visualTier: StateFlow<VisualTier> = preferences.visualTierFlow
+        .map { id -> VisualTier.entries.firstOrNull { it.id == id } ?: VisualTier.POTATO }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VisualTier.POTATO)
+
+    val selectedPresetKey: StateFlow<String> = preferences.selectedPresetKeyFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "mobileGame")
+
+    val customInstruction: StateFlow<String> = preferences.customInstructionFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+    private val _scenePresets = MutableStateFlow<List<ScenePreset>>(emptyList())
+    val scenePresets: StateFlow<List<ScenePreset>> = _scenePresets.asStateFlow()
+
+    private val _lexiconCount = MutableStateFlow(0)
+    val lexiconCount: StateFlow<Int> = _lexiconCount.asStateFlow()
+
+    private val _lexiconNegativeEnabled = MutableStateFlow(true)
+    val lexiconNegativeEnabled: StateFlow<Boolean> = _lexiconNegativeEnabled.asStateFlow()
+
+    // --- Room Offline-First Data Streams (mirrored by Firestore) ---
+    val projects: StateFlow<List<CachedProjectEntity>> = repository.projectsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val messages: StateFlow<List<CachedMessageEntity>> = repository.messagesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val brainItems: StateFlow<List<CachedBrainItemEntity>> = repository.brainItemsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val connectors: StateFlow<List<CachedConnectorEntity>> = repository.connectorsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val deployRecords: StateFlow<List<CachedDeployRecordEntity>> = repository.deployRecordsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val syncStatus: StateFlow<SyncStatus> = repository.syncStatus
+
+    // --- Studio & Generation States ---
+    private val _studioGenState = MutableStateFlow<GenState>(GenState.Idle)
+    val studioGenState: StateFlow<GenState> = _studioGenState.asStateFlow()
+
+    private val _chatGenState = MutableStateFlow<GenState>(GenState.Idle)
+    val chatGenState: StateFlow<GenState> = _chatGenState.asStateFlow()
+
+    private val _chatMode = MutableStateFlow(AiMode.BALANCED)
+    val chatMode: StateFlow<AiMode> = _chatMode.asStateFlow()
+
+    private val _selectedRole = MutableStateFlow<ChatRolePreset>(DefaultChatRoles.first())
+    val selectedRole: StateFlow<ChatRolePreset> = _selectedRole.asStateFlow()
+
+    private val _imageGenState = MutableStateFlow<ImageGenState>(ImageGenState.Idle)
+    val imageGenState: StateFlow<ImageGenState> = _imageGenState.asStateFlow()
+
+    private val _webGenState = MutableStateFlow<GenState>(GenState.Idle)
+    val webGenState: StateFlow<GenState> = _webGenState.asStateFlow()
+
+    private val _audioGenState = MutableStateFlow<GenState>(GenState.Idle)
+    val audioGenState: StateFlow<GenState> = _audioGenState.asStateFlow()
+
+    private val _musicScore = MutableStateFlow<MusicScoreResult?>(null)
+    val musicScore: StateFlow<MusicScoreResult?> = _musicScore.asStateFlow()
+
+    private val _isPlayingMusic = MutableStateFlow(false)
+    val isPlayingMusic: StateFlow<Boolean> = _isPlayingMusic.asStateFlow()
+
+    private val _videoGenState = MutableStateFlow<GenState>(GenState.Idle)
+    val videoGenState: StateFlow<GenState> = _videoGenState.asStateFlow()
+
+    private val _skillRunState = MutableStateFlow<GenState>(GenState.Idle)
+    val skillRunState: StateFlow<GenState> = _skillRunState.asStateFlow()
+
+    // --- Codex Editor State ---
+    private val _selectedProjectId = MutableStateFlow<String?>(null)
+    val selectedProjectId: StateFlow<String?> = _selectedProjectId.asStateFlow()
+
+    private val _codexTitle = MutableStateFlow("index.html")
+    val codexTitle: StateFlow<String> = _codexTitle.asStateFlow()
+
+    private val _codexCode = MutableStateFlow(
+        """<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Forge Studio App</title>
+  <style>
+    body { margin: 0; font-family: system-ui; background: #0B0E14; color: #F1F5F9; display: grid; place-items: center; min-height: 100vh; }
+    .card { padding: 28px; border-radius: 20px; background: #121722; border: 1px solid #22D3EE44; text-align: center; max-width: 320px; }
+    h1 { color: #22D3EE; margin-top: 0; }
+    button { background: #22D3EE; color: #062028; border: 0; padding: 12px 20px; border-radius: 12px; font-weight: 700; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Forge Ready</h1>
+    <p>Generate a web app or game with one prompt, edit live here, and preview instantly.</p>
+    <button onclick="document.getElementById('out').innerText='Sparked at '+new Date().toLocaleTimeString()">Ignite</button>
+    <p id="out" style="color:#F59E0B;margin-top:14px;"></p>
+  </div>
+</body>
+</html>"""
+    )
+    val codexCode: StateFlow<String> = _codexCode.asStateFlow()
+
+    private val _codexAiState = MutableStateFlow<GenState>(GenState.Idle)
+    val codexAiState: StateFlow<GenState> = _codexAiState.asStateFlow()
+
+    // --- Integrations & Cloned Repositories State ---
+    private val _repoState = MutableStateFlow<RepoState>(RepoState.Idle)
+    val repoState: StateFlow<RepoState> = _repoState.asStateFlow()
+
+    private val _cloneState = MutableStateFlow<CloneState>(CloneState.Idle)
+    val cloneState: StateFlow<CloneState> = _cloneState.asStateFlow()
+
+    private val _clonedRepos = MutableStateFlow<List<ClonedRepoSummary>>(emptyList())
+    val clonedRepos: StateFlow<List<ClonedRepoSummary>> = _clonedRepos.asStateFlow()
+
+    private val _activeClonedRepo = MutableStateFlow<ClonedRepoSummary?>(null)
+    val activeClonedRepo: StateFlow<ClonedRepoSummary?> = _activeClonedRepo.asStateFlow()
+
+    private val _clonedFiles = MutableStateFlow<List<ClonedFileEntry>>(emptyList())
+    val clonedFiles: StateFlow<List<ClonedFileEntry>> = _clonedFiles.asStateFlow()
+
+    private val _previewedRepoFile = MutableStateFlow<Pair<String, String>?>(null)
+    val previewedRepoFile: StateFlow<Pair<String, String>?> = _previewedRepoFile.asStateFlow()
+
+    private val _providerTestResult = MutableStateFlow<Map<String, String>>(emptyMap())
+    val providerTestResult: StateFlow<Map<String, String>> = _providerTestResult.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            runCatching { VisualLexiconEngine.ensureLoaded(appContext) }
+            _scenePresets.value = VisualLexiconEngine.presets
+            _lexiconCount.value = VisualLexiconEngine.terms.size
+        }
+        viewModelScope.launch { refreshClonedRepos() }
+        startCloudListeners()
+    }
+
+    private fun startCloudListeners() {
+        if (repository.isCloudAuthorized) {
+            viewModelScope.launch { repository.syncProjectsFromCloud().collect {} }
+            viewModelScope.launch { repository.syncMessagesFromCloud().collect {} }
+            viewModelScope.launch { repository.syncBrainFromCloud().collect {} }
+            viewModelScope.launch { repository.syncConnectorsFromCloud().collect {} }
+            viewModelScope.launch { repository.syncDeployRecordsFromCloud().collect {} }
+        }
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(1000)
+            if (connectors.value.isEmpty()) {
+                repository.seedDefaultPluginsIfNeeded(false)
+            }
+        }
+    }
+
+    fun navigateToTab(tab: AppTab, subTab: Int? = null) {
+        _subScreen.value = SubScreen.NONE
+        _activeTab.value = tab
+        if (tab == AppTab.CREATE && subTab != null) _activeCreateSubTab.value = subTab
+    }
+
+    fun openSubScreen(screen: SubScreen) { _subScreen.value = screen }
+    fun closeSubScreen() { _subScreen.value = SubScreen.NONE }
+
+    fun setCreateSubTab(idx: Int) { _activeCreateSubTab.value = idx }
+    fun setChatMode(mode: AiMode) { _chatMode.value = mode }
+    fun setChatRole(role: ChatRolePreset) { _selectedRole.value = role }
+    fun consumeToast() { _toastMessage.value = null }
+    fun showToast(msg: String) { _toastMessage.value = msg }
+    fun openPreview(title: String, html: String) { _previewHtml.value = title to html }
+    fun closePreview() { _previewHtml.value = null }
+
+    fun setVisualTier(tier: VisualTier) {
+        viewModelScope.launch {
+            preferences.setVisualTier(tier.id)
+            _toastMessage.value = "QEngine tier: ${tier.label} (GPU budget ${tier.gpuBudget})"
+        }
+    }
+
+    fun selectScenePreset(presetKey: String) {
+        viewModelScope.launch { preferences.setSelectedPresetKey(presetKey) }
+    }
+
+    fun toggleLexiconNegative() {
+        _lexiconNegativeEnabled.value = !_lexiconNegativeEnabled.value
+    }
+
+    fun setCustomInstruction(instruction: String) {
+        viewModelScope.launch {
+            preferences.setCustomInstruction(instruction.trim())
+            _toastMessage.value = "Pinned custom instruction saved"
+        }
+    }
+
+    fun setActiveProvider(providerId: String) {
+        viewModelScope.launch {
+            preferences.setActiveProvider(providerId)
+            _toastMessage.value = if (providerId == "firebase_ai_logic") {
+                "Using built-in Firebase AI Logic"
+            } else {
+                "Selected custom provider profile"
+            }
+        }
+    }
+
+    fun activeTags(): List<String> {
+        val preset = _scenePresets.value.firstOrNull { it.key == selectedPresetKey.value }
+        return preset?.tags ?: listOf("mobile", "game")
+    }
+
+    fun buildQEngineProfileJson(): String =
+        VisualLexiconEngine.buildExportProfileJson(visualTier.value, activeTags())
+
+    private fun buildAiContextBlock(includeVisualRuntime: Boolean): String = buildString {
+        val pinned = customInstruction.value.trim()
+        if (pinned.isNotBlank()) {
+            append("\n[User Custom Instruction]\n$pinned\n")
+        }
+        if (isPluginEnabled("tool://auto-brain")) {
+            append(gemini.buildBrainInjection(brainItems.value))
+        }
+        if (includeVisualRuntime && VisualLexiconEngine.terms.isNotEmpty()) {
+            append(VisualLexiconEngine.formatRuntimeContextForAi(visualTier.value, activeTags()))
+        }
+    }
+
+    fun toggleDarkMode() {
+        viewModelScope.launch {
+            preferences.setDarkMode(!darkMode.value)
+        }
+    }
+
+    fun forceCloudSync() {
+        viewModelScope.launch {
+            val res = repository.pushPendingToCloud()
+            res.onSuccess { count ->
+                _toastMessage.value = if (count > 0) "Synced $count pending item(s)" else "Cloud is up to date"
+            }.onFailure { err ->
+                _toastMessage.value = err.localizedMessage ?: "Offline — changes safely queued locally"
+            }
+        }
+    }
+
+    // --- Unified One-Prompt Forge ---
+    fun runUnifiedForge(prompt: String, kind: ProjectKind) {
+        val clean = prompt.trim()
+        if (clean.isEmpty()) {
+            _toastMessage.value = "Enter a prompt to forge"
+            return
+        }
+        viewModelScope.launch {
+            _studioGenState.value = GenState.Loading
+            try {
+                val brainCtx = buildAiContextBlock(
+                    includeVisualRuntime = kind in setOf(
+                        ProjectKind.WEB_APP,
+                        ProjectKind.GAME,
+                        ProjectKind.MULTIMEDIA,
+                        ProjectKind.VIDEO_STORYBOARD
+                    )
+                )
+                val instruction = when (kind) {
+                    ProjectKind.WEB_APP, ProjectKind.GAME ->
+                        "Return a complete, single-file responsive mobile-first HTML5 document (with inline CSS and JavaScript, no external paid APIs) that runs smoothly in Android WebView on low-end 720p phones. Use a sleek dark obsidian (#0B0E14) and cyan (#22D3EE) theme.$brainCtx"
+                    ProjectKind.MULTIMEDIA ->
+                        "Generate a complete multimedia production blueprint including: concept, visual moodboard prompts, audio/music direction, voiceover script, and a clean responsive HTML showcase card.$brainCtx"
+                    ProjectKind.VIDEO_STORYBOARD ->
+                        "Create a detailed frame-by-frame cinematic video storyboard with scene numbers, durations, camera movement, visual prompt, lighting, and narration script.$brainCtx"
+                    ProjectKind.AUDIO ->
+                        "Write a polished studio audio/podcast narration script with voice tone cues, pacing markers, and sound FX suggestions.$brainCtx"
+                    else ->
+                        "Deliver clean, well-structured, production-ready code and architecture guidance.$brainCtx"
+                }
+
+                val result = gemini.streamPrompt(
+                    prompt = clean,
+                    instructions = instruction,
+                    useSearch = false
+                ) { partial ->
+                    _studioGenState.value = GenState.Streaming(partial)
+                }
+                if (result.isBlank()) {
+                    _studioGenState.value = GenState.Error("Empty response received.")
+                    return@launch
+                }
+                val finalCode = if (kind == ProjectKind.WEB_APP || kind == ProjectKind.GAME) {
+                    DeployTemplates.extractHtmlBlock(result)
+                } else result
+
+                val title = clean.take(40).replace(Regex("[^A-Za-z0-9 ]"), "").trim().ifBlank { kind.label }
+                val lang = if (kind == ProjectKind.WEB_APP || kind == ProjectKind.GAME) "html" else "markdown"
+                val saveRes = repository.saveProject(
+                    title = title,
+                    kind = kind,
+                    prompt = clean,
+                    code = finalCode,
+                    language = lang,
+                    modelName = GeminiService.MODEL_HYDROGEN,
+                    tags = listOf(kind.label.lowercase())
+                )
+                saveRes.onSuccess { id ->
+                    _selectedProjectId.value = id
+                    _codexTitle.value = title
+                    _codexCode.value = finalCode
+                }
+                _studioGenState.value = GenState.Success(finalCode)
+                _toastMessage.value = "Saved '$title' to Studio & Codex"
+            } catch (e: TimeoutCancellationException) {
+                _studioGenState.value = GenState.Error("Request timed out. Please retry.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Unified forge failed", e)
+                _studioGenState.value = GenState.Error(gemini.formatErrorMessage(e, "Generation failed."))
+            }
+        }
+    }
+
+    // --- Multi-Turn Chat ---
+    fun sendChatMessage(
+        text: String,
+        attachmentUri: Uri? = null,
+        attachmentMime: String? = null,
+        attachmentLabel: String = "",
+        speakReply: Boolean = false
+    ) {
+        val clean = text.trim()
+        if (clean.isEmpty() && attachmentUri == null) return
+        val promptText = clean.ifEmpty { "Analyze the attached media and explain key insights." }
+        val mode = _chatMode.value
+
+        viewModelScope.launch {
+            _chatGenState.value = GenState.Loading
+            // Snapshot conversation history BEFORE persisting the new user prompt to prevent duplication
+            val history = messages.value.takeLast(16).map { msg ->
+                content(if (msg.role == "model") "model" else "user") {
+                    text(msg.text.take(2000))
+                }
+            }
+            repository.saveMessage(
+                role = "user",
+                text = promptText,
+                modelName = mode.modelBadge,
+                attachmentLabel = attachmentLabel
+            )
+
+            try {
+                val sysRole = _selectedRole.value.systemPrompt + buildAiContextBlock(includeVisualRuntime = false)
+
+                var bitmap: Bitmap? = null
+                var bytes: ByteArray? = null
+                var mime: String? = null
+                if (attachmentUri != null) {
+                    val resolvedMime = attachmentMime ?: appContext.contentResolver.getType(attachmentUri) ?: "application/octet-stream"
+                    mime = resolvedMime
+                    if (resolvedMime.startsWith("image/")) {
+                        bitmap = loadScaledBitmap(attachmentUri)
+                    } else {
+                        bytes = readBytesBounded(attachmentUri)
+                    }
+                }
+
+                val reply = gemini.streamConversation(
+                    mode = mode,
+                    systemRole = sysRole,
+                    history = history,
+                    prompt = promptText,
+                    photo = bitmap,
+                    rawMedia = bytes,
+                    rawMime = mime
+                ) { partial ->
+                    _chatGenState.value = GenState.Streaming(partial)
+                }
+
+                if (reply.isBlank()) {
+                    _chatGenState.value = GenState.Error("Model returned an empty reply.")
+                    return@launch
+                }
+
+                repository.saveMessage(
+                    role = "model",
+                    text = reply,
+                    modelName = mode.modelBadge
+                )
+                _chatGenState.value = GenState.Success(reply)
+                if (speakReply) {
+                    audioEngine.speak(reply.take(1000))
+                }
+            } catch (e: TimeoutCancellationException) {
+                _chatGenState.value = GenState.Error("Chat timed out. Try Fast mode or shorten the prompt.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Chat failed", e)
+                _chatGenState.value = GenState.Error(gemini.formatErrorMessage(e, "Failed to generate reply."))
+            }
+        }
+    }
+
+    fun clearChat() {
+        val ids = messages.value.map { it.id }
+        viewModelScope.launch {
+            repository.clearChatHistory(ids)
+            _chatGenState.value = GenState.Idle
+            _toastMessage.value = "Chat history cleared"
+        }
+    }
+
+    // --- Image Generation (Nano Banana) ---
+    fun generateImage(
+        prompt: String,
+        aspectRatio: String,
+        size: String,
+        referenceUri: Uri? = null,
+        proModel: Boolean = false
+    ) {
+        val clean = prompt.trim()
+        if (clean.isEmpty()) {
+            _toastMessage.value = "Describe the image you want to create"
+            return
+        }
+        viewModelScope.launch {
+            _imageGenState.value = ImageGenState.Loading
+            try {
+                val refBitmap = referenceUri?.let { loadScaledBitmap(it) }
+                val selection = VisualLexiconEngine.selectVisualTerms(
+                    scene = clean,
+                    tags = activeTags(),
+                    tier = visualTier.value,
+                    budgetChars = 1400
+                )
+                val finalPrompt = buildString {
+                    append(selection.prompt)
+                    if (_lexiconNegativeEnabled.value && selection.negativePrompt.isNotBlank()) {
+                        append("\nAvoid: ${selection.negativePrompt}")
+                    }
+                }
+                val bmp = gemini.createImage(
+                    prompt = finalPrompt,
+                    ratioLabel = aspectRatio,
+                    resolutionLabel = size,
+                    sourcePhoto = refBitmap,
+                    proQuality = proModel
+                )
+                _imageGenState.value = ImageGenState.Success(bmp, clean, aspectRatio, size)
+                repository.saveProject(
+                    title = clean.take(40).ifBlank { "Generated Image" },
+                    kind = ProjectKind.IMAGE,
+                    prompt = clean,
+                    code = "Image generated ($aspectRatio · $size · QEngine ${visualTier.value.label})\nModel: ${if (proModel) GeminiService.MODEL_IMAGE_PRO else GeminiService.MODEL_IMAGE_FAST}\nOptimized Prompt:\n$finalPrompt",
+                    language = "markdown",
+                    aspectRatio = aspectRatio,
+                    resolution = size,
+                    modelName = if (proModel) GeminiService.MODEL_IMAGE_PRO else GeminiService.MODEL_IMAGE_FAST,
+                    tags = listOf("image", aspectRatio, size, visualTier.value.id)
+                )
+            } catch (e: TimeoutCancellationException) {
+                _imageGenState.value = ImageGenState.Error("Image generation timed out after 60 seconds.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Image generation failed", e)
+                _imageGenState.value = ImageGenState.Error(gemini.formatErrorMessage(e, "Image generation failed."))
+            }
+        }
+    }
+
+    // --- Web & Game Builder ---
+    fun generateWebOrGame(prompt: String, isGame: Boolean) {
+        val clean = prompt.trim()
+        if (clean.isEmpty()) {
+            _toastMessage.value = "Describe the web app or game"
+            return
+        }
+        viewModelScope.launch {
+            _webGenState.value = GenState.Loading
+            try {
+                val brainCtx = buildAiContextBlock(includeVisualRuntime = true)
+                val kind = if (isGame) ProjectKind.GAME else ProjectKind.WEB_APP
+                val instructions = if (isGame) {
+                    "Generate a complete playable single-file HTML5 Canvas mobile game with touch controls, score counter, restart button, smooth 60fps loop optimized for low-entry 720p Android GPUs, and polished dark neon aesthetics. Output valid HTML only.$brainCtx"
+                } else {
+                    "Generate a complete single-file responsive mobile web application with inline CSS and interactive JavaScript, sleek obsidian/cyan aesthetic, lightweight DOM, and clean UX. Output valid HTML only.$brainCtx"
+                }
+                val raw = gemini.streamPrompt(clean, instructions) { partial ->
+                    _webGenState.value = GenState.Streaming(partial)
+                }
+                val html = DeployTemplates.extractHtmlBlock(raw)
+                val title = clean.take(40).replace(Regex("[^A-Za-z0-9 ]"), "").trim().ifBlank { kind.label }
+                val res = repository.saveProject(
+                    title = title,
+                    kind = kind,
+                    prompt = clean,
+                    code = html,
+                    language = "html",
+                    modelName = GeminiService.MODEL_HYDROGEN,
+                    tags = listOf(if (isGame) "game" else "web", "html5")
+                )
+                res.onSuccess { id ->
+                    _selectedProjectId.value = id
+                    _codexTitle.value = title
+                    _codexCode.value = html
+                }
+                _webGenState.value = GenState.Success(html)
+                _toastMessage.value = "Ready! Tap Preview to run '$title'"
+            } catch (e: TimeoutCancellationException) {
+                _webGenState.value = GenState.Error("Generation timed out. Please retry.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Web/Game generation failed", e)
+                _webGenState.value = GenState.Error(gemini.formatErrorMessage(e, "Failed to build app."))
+            }
+        }
+    }
+
+    // --- Audio, TTS, Transcription & Music Studio ---
+    fun speakText(text: String, rate: Float = 1.0f, pitch: Float = 1.0f) {
+        if (text.isBlank()) {
+            _toastMessage.value = "Enter text to narrate"
+            return
+        }
+        val ok = audioEngine.speak(text, rate, pitch)
+        _toastMessage.value = if (ok) "Playing narration…" else "Text-to-Speech engine initializing…"
+    }
+
+    fun stopSpeaking() {
+        audioEngine.stopSpeaking()
+    }
+
+    fun generateTtsScript(prompt: String, twoSpeaker: Boolean) {
+        val clean = prompt.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            _audioGenState.value = GenState.Loading
+            try {
+                val style = if (twoSpeaker) {
+                    "Write a natural two-speaker dialogue podcast/voiceover script with Host A and Host B lines."
+                } else {
+                    "Write a crisp, expressive single-narrator voiceover script ready for Text-to-Speech playback."
+                }
+                val result = gemini.streamPrompt(clean, style) { partial ->
+                    _audioGenState.value = GenState.Streaming(partial)
+                }
+                _audioGenState.value = GenState.Success(result)
+                repository.saveProject(
+                    title = "Script: ${clean.take(28)}",
+                    kind = ProjectKind.AUDIO,
+                    prompt = clean,
+                    code = result,
+                    language = "markdown",
+                    modelName = GeminiService.MODEL_HYDROGEN,
+                    tags = listOf("audio", "tts")
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _audioGenState.value = GenState.Error(gemini.formatErrorMessage(e, "Script generation failed."))
+            }
+        }
+    }
+
+    fun transcribeAudioFile(uri: Uri) {
+        viewModelScope.launch {
+            _audioGenState.value = GenState.Loading
+            try {
+                val mime = appContext.contentResolver.getType(uri) ?: "audio/mpeg"
+                val bytes = readBytesBounded(uri)
+                val out = gemini.inspectMedia(
+                    prompt = "Transcribe this audio accurately with punctuation and brief speaker labels if multiple speakers are heard. Then add a 2-sentence summary.",
+                    bytes = bytes,
+                    mimeType = mime
+                ) { partial ->
+                    _audioGenState.value = GenState.Streaming(partial)
+                }
+                _audioGenState.value = GenState.Success(out)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _audioGenState.value = GenState.Error(gemini.formatErrorMessage(e, "Audio transcription failed."))
+            }
+        }
+    }
+
+    fun generateMusic(prompt: String) {
+        val clean = prompt.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            _audioGenState.value = GenState.Loading
+            try {
+                val score = gemini.composeMusicScore(clean)
+                _musicScore.value = score
+                val text = """
+                    Title: ${score.title}
+                    Key: ${score.key} · ${score.bpm} BPM · ${score.mood}
+                    Chords: ${score.chords}
+
+                    ABC Notation:
+                    ${score.abcNotation}
+                """.trimIndent()
+                _audioGenState.value = GenState.Success(text)
+                repository.saveProject(
+                    title = score.title,
+                    kind = ProjectKind.MUSIC_SCORE,
+                    prompt = clean,
+                    code = text,
+                    language = "abc",
+                    modelName = GeminiService.MODEL_HYDROGEN,
+                    tags = listOf("music", score.key)
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _audioGenState.value = GenState.Error(gemini.formatErrorMessage(e, "Music composition failed."))
+            }
+        }
+    }
+
+    fun togglePlayMusic() {
+        val score = _musicScore.value ?: return
+        if (_isPlayingMusic.value) {
+            audioEngine.stopMelody()
+            _isPlayingMusic.value = false
+            return
+        }
+        viewModelScope.launch {
+            _isPlayingMusic.value = true
+            try {
+                audioEngine.playMelody(score.notesHz, score.bpm)
+            } finally {
+                _isPlayingMusic.value = false
+            }
+        }
+    }
+
+    // --- Video Analysis & Storyboard ---
+    fun analyzeVideo(uri: Uri, prompt: String) {
+        viewModelScope.launch {
+            _videoGenState.value = GenState.Loading
+            try {
+                val mime = appContext.contentResolver.getType(uri) ?: "video/mp4"
+                val bytes = readBytesBounded(uri)
+                val query = prompt.trim().ifBlank {
+                    "Analyze this video carefully: summarize key events, visual composition, timestamps of highlights, and actionable improvements."
+                }
+                val result = gemini.inspectMedia(
+                    prompt = query,
+                    bytes = bytes,
+                    mimeType = mime
+                ) { partial ->
+                    _videoGenState.value = GenState.Streaming(partial)
+                }
+                _videoGenState.value = GenState.Success(result)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _videoGenState.value = GenState.Error(gemini.formatErrorMessage(e, "Video analysis failed (keep clips under 16MB)."))
+            }
+        }
+    }
+
+    fun generateVideoStoryboard(prompt: String, aspectRatio: String) {
+        val clean = prompt.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            _videoGenState.value = GenState.Loading
+            try {
+                val visual = VisualLexiconEngine.selectVisualTerms(
+                    scene = clean,
+                    tags = activeTags(),
+                    tier = visualTier.value,
+                    budgetChars = 900
+                )
+                val ctxBlock = buildAiContextBlock(includeVisualRuntime = true)
+                val instruction = "Create a cinematic frame-by-frame video storyboard formatted for $aspectRatio video. " +
+                    "Include 5 shots with Duration, Camera Motion, Lighting, On-Screen Action, Narration, and an Image Generation Prompt for each frame. " +
+                    "Apply QEngine visual direction (900-char prompt budget): ${visual.prompt}. Avoid: ${visual.negativePrompt}.$ctxBlock"
+                val out = gemini.streamPrompt(clean, instruction) { partial ->
+                    _videoGenState.value = GenState.Streaming(partial)
+                }
+                _videoGenState.value = GenState.Success(out)
+                repository.saveProject(
+                    title = "Storyboard: ${clean.take(26)}",
+                    kind = ProjectKind.VIDEO_STORYBOARD,
+                    prompt = clean,
+                    code = out,
+                    language = "markdown",
+                    aspectRatio = aspectRatio,
+                    modelName = GeminiService.MODEL_HYDROGEN,
+                    tags = listOf("video", aspectRatio)
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _videoGenState.value = GenState.Error(gemini.formatErrorMessage(e, "Storyboard generation failed."))
+            }
+        }
+    }
+
+    // --- Codex Editor ---
+    fun loadProjectIntoCodex(project: CachedProjectEntity) {
+        _selectedProjectId.value = project.id
+        _codexTitle.value = project.title
+        _codexCode.value = project.code
+        _subScreen.value = SubScreen.NONE
+        _activeTab.value = AppTab.CODEX
+    }
+
+    fun updateCodexDraft(title: String, code: String) {
+        _codexTitle.value = title
+        _codexCode.value = code
+    }
+
+    fun saveCodexProject(kind: ProjectKind = ProjectKind.WEB_APP) {
+        viewModelScope.launch {
+            val lang = if (_codexCode.value.contains("<html", ignoreCase = true)) "html" else "markdown"
+            val res = repository.saveProject(
+                existingId = _selectedProjectId.value,
+                title = _codexTitle.value,
+                kind = kind,
+                prompt = "Edited in Codex",
+                code = _codexCode.value,
+                language = lang
+            )
+            res.onSuccess { id ->
+                _selectedProjectId.value = id
+                _toastMessage.value = "Saved offline & synced to cloud"
+            }
+        }
+    }
+
+    fun createNewCodexFile() {
+        _selectedProjectId.value = null
+        _codexTitle.value = "untitled-${System.currentTimeMillis() % 1000}.html"
+        _codexCode.value = "<!DOCTYPE html>\n<html><body style='background:#0B0E14;color:#22D3EE;font-family:sans-serif;padding:24px'><h2>New Forge Canvas</h2></body></html>"
+    }
+
+    fun generateCodeFromPrompt(prompt: String) {
+        val clean = prompt.trim()
+        if (clean.isEmpty()) return
+        val current = _codexCode.value
+        viewModelScope.launch {
+            _codexAiState.value = GenState.Loading
+            try {
+                val ctx = buildAiContextBlock(includeVisualRuntime = true)
+                val fullPrompt = """
+                    User request: $clean
+                    Current file (${_codexTitle.value}):
+                    $current
+                    Produce a complete, clean, working single-file output optimized for mobile WebView on low-entry devices. Return the updated file only.$ctx
+                """.trimIndent()
+                val out = gemini.streamPrompt(fullPrompt) { partial ->
+                    _codexAiState.value = GenState.Streaming(partial)
+                }
+                _codexCode.value = DeployTemplates.extractHtmlBlock(out)
+                _codexAiState.value = GenState.Success("Applied AI update to ${_codexTitle.value}.")
+                _toastMessage.value = "Code generated in ${_codexTitle.value}"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _codexAiState.value = GenState.Error(gemini.formatErrorMessage(e, "Code generation failed."))
+            }
+        }
+    }
+
+    fun transformCodexWithAi(action: String) {
+        val code = _codexCode.value
+        if (code.isBlank()) return
+        viewModelScope.launch {
+            _codexAiState.value = GenState.Loading
+            try {
+                val ctx = buildAiContextBlock(includeVisualRuntime = action == "QENGINE" || action == "REFACTOR")
+                val prompt = when (action) {
+                    "REFACTOR" -> "Refactor and optimize this code for cleaner mobile performance and polish. Return ONLY the updated complete file:$ctx\n\n$code"
+                    "QENGINE" -> "Apply QEngine Visual Lexicon v2 optimizations for ${visualTier.value.label} mobile hardware (reduce overdraw, avoid blur filters, prefer CSS transforms, cap particles, keep smooth 60fps). Return ONLY the optimized complete file:$ctx\n\n$code"
+                    "EXPLAIN" -> "Briefly explain how this code works and list 3 high-impact upgrades:\n\n$code"
+                    else -> "Review this code for bugs, accessibility, and responsive layout improvements. Return ONLY the improved complete file:$ctx\n\n$code"
+                }
+                val out = gemini.streamPrompt(prompt) { partial ->
+                    _codexAiState.value = GenState.Streaming(partial)
+                }
+                if (action != "EXPLAIN") {
+                    _codexCode.value = DeployTemplates.extractHtmlBlock(out)
+                }
+                _codexAiState.value = GenState.Success(out)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _codexAiState.value = GenState.Error(gemini.formatErrorMessage(e, "AI action failed."))
+            }
+        }
+    }
+
+    fun toggleStar(project: CachedProjectEntity) {
+        viewModelScope.launch { repository.toggleProjectStar(project) }
+    }
+
+    fun deleteProject(id: String) {
+        viewModelScope.launch {
+            repository.deleteProject(id)
+            if (_selectedProjectId.value == id) _selectedProjectId.value = null
+            _toastMessage.value = "Project deleted"
+        }
+    }
+
+    // --- Brain (Knowledge, Memory, Skills) ---
+    fun addBrainItem(
+        category: BrainCategory,
+        title: String,
+        content: String,
+        tags: List<String> = emptyList()
+    ) {
+        if (title.isBlank() || content.isBlank()) {
+            _toastMessage.value = "Enter both a title and content"
+            return
+        }
+        viewModelScope.launch {
+            repository.saveBrainItem(
+                category = category,
+                title = title,
+                content = content,
+                enabled = true,
+                tags = tags
+            )
+            _toastMessage.value = "Added to ${category.label}"
+        }
+    }
+
+    fun updateBrainItem(
+        id: String,
+        category: BrainCategory,
+        title: String,
+        content: String,
+        enabled: Boolean,
+        tags: List<String> = emptyList()
+    ) {
+        if (title.isBlank() || content.isBlank()) return
+        viewModelScope.launch {
+            repository.saveBrainItem(
+                existingId = id,
+                category = category,
+                title = title,
+                content = content,
+                enabled = enabled,
+                tags = tags
+            )
+            _toastMessage.value = "Updated ${category.label} entry"
+        }
+    }
+
+    fun toggleBrainItem(item: CachedBrainItemEntity) {
+        viewModelScope.launch { repository.toggleBrainItem(item) }
+    }
+
+    fun deleteBrainItem(id: String) {
+        viewModelScope.launch { repository.deleteBrainItem(id) }
+    }
+
+    fun duplicateBrainItem(item: CachedBrainItemEntity) {
+        val cat = BrainCategory.safeParse(item.category)
+        val tags = item.tagsCsv.split(",").map { it.trim() }.filter { it.isNotBlank() }
+        addBrainItem(cat, "${item.title} (Copy)", item.content, tags)
+    }
+
+    fun runSkillPipeline(skills: List<CachedBrainItemEntity>, userInput: String) {
+        val cleanInput = userInput.trim()
+        if (skills.isEmpty()) {
+            _toastMessage.value = "Select at least one skill to run"
+            return
+        }
+        if (cleanInput.isEmpty()) {
+            _toastMessage.value = "Enter a task input for the pipeline"
+            return
+        }
+        viewModelScope.launch {
+            _skillRunState.value = GenState.Loading
+            try {
+                var currentInput = cleanInput
+                val stepLogs = StringBuilder()
+                val ctx = buildAiContextBlock(includeVisualRuntime = true)
+
+                skills.forEachIndexed { idx, skill ->
+                    val stepLabel = "Step ${idx + 1}/${skills.size}: ${skill.title}"
+                    _skillRunState.value = GenState.Streaming("$stepLabel — running…\n\n$stepLogs")
+                    val instructions = "Execute the modular AI skill '${skill.title}'. Follow its directive accurately and return crisp, ready-to-use output.\n" +
+                        "Skill Directive:\n${skill.content}$ctx"
+                    val out = gemini.streamPrompt(
+                        prompt = currentInput,
+                        instructions = instructions
+                    ) { partial ->
+                        _skillRunState.value = GenState.Streaming("$stepLabel\n$partial")
+                    }
+                    if (out.isBlank()) {
+                        throw IllegalStateException("Step ${idx + 1} (${skill.title}) returned empty output.")
+                    }
+                    stepLogs.append("### Step ${idx + 1}: ${skill.title}\n").append(out).append("\n\n")
+                    currentInput = out
+                }
+
+                val finalOutput = if (skills.size == 1) currentInput else stepLogs.toString().trim()
+                val title = "Skill: ${skills.last().title.take(28)}"
+                val lang = if (currentInput.contains("<html", ignoreCase = true)) "html" else "markdown"
+                val codeToSave = if (lang == "html") DeployTemplates.extractHtmlBlock(currentInput) else finalOutput
+
+                repository.saveProject(
+                    title = title,
+                    kind = if (lang == "html") ProjectKind.WEB_APP else ProjectKind.CODE,
+                    prompt = cleanInput,
+                    code = codeToSave,
+                    language = lang,
+                    modelName = GeminiService.MODEL_HYDROGEN,
+                    tags = listOf("skill", "pipeline")
+                ).onSuccess { id ->
+                    _selectedProjectId.value = id
+                    _codexTitle.value = title
+                    _codexCode.value = codeToSave
+                }
+                _skillRunState.value = GenState.Success(finalOutput)
+                _toastMessage.value = "Pipeline finished (${skills.size} step${if (skills.size > 1) "s" else ""})"
+            } catch (e: TimeoutCancellationException) {
+                _skillRunState.value = GenState.Error("Pipeline timed out. Try fewer steps or shorter input.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Skill pipeline failed", e)
+                _skillRunState.value = GenState.Error(gemini.formatErrorMessage(e, "Skill execution failed."))
+            }
+        }
+    }
+
+    fun clearSkillRunState() {
+        _skillRunState.value = GenState.Idle
+    }
+
+    // --- Universal Import / Export Helpers (Zero-permission SAF) ---
+    suspend fun exportMusicWav(outputStream: OutputStream): Result<Unit> = runCatching {
+        val score = _musicScore.value ?: throw IllegalStateException("Compose a melody first.")
+        audioEngine.renderMelodyToWav(score.notesHz, score.bpm, outputStream)
+    }
+
+    fun buildWorkspaceBackupJson(): String = WorkspaceBundleIo.exportWorkspaceJson(
+        projects = projects.value,
+        brainItems = brainItems.value,
+        customInstruction = customInstruction.value,
+        visualTierId = visualTier.value.id,
+        selectedPresetKey = selectedPresetKey.value
+    )
+
+    fun buildSkillsExportJson(): String = WorkspaceBundleIo.exportSkillsJson(
+        brainItems.value.filter { it.category == BrainCategory.SKILL.name }
+    )
+
+    fun importWorkspaceJson(raw: String) {
+        val parsed = WorkspaceBundleIo.parseImportedJson(raw)
+        parsed.onFailure { err ->
+            _toastMessage.value = err.localizedMessage ?: "Invalid backup JSON"
+            return
+        }
+        val bundle = parsed.getOrThrow()
+        viewModelScope.launch {
+            bundle.visualTierId?.let { tid ->
+                VisualTier.entries.firstOrNull { it.id == tid }?.let { preferences.setVisualTier(it.id) }
+            }
+            bundle.customInstruction?.let { preferences.setCustomInstruction(it) }
+            bundle.projects.forEach { (title, kind, code) ->
+                val lang = if (code.contains("<html", ignoreCase = true)) "html" else "markdown"
+                repository.saveProject(
+                    title = title,
+                    kind = kind,
+                    prompt = "Imported from backup JSON",
+                    code = code,
+                    language = lang,
+                    tags = listOf("imported")
+                )
+            }
+            bundle.brainItems.forEach { (cat, title, pair) ->
+                repository.saveBrainItem(
+                    category = cat,
+                    title = title,
+                    content = pair.first,
+                    enabled = true,
+                    tags = pair.second
+                )
+            }
+            _toastMessage.value = "Imported ${bundle.projects.size} project(s) & ${bundle.brainItems.size} brain/skill item(s)"
+        }
+    }
+
+    fun importFileIntoCodex(fileName: String, content: String) {
+        _selectedProjectId.value = null
+        _codexTitle.value = fileName.ifBlank { "imported.html" }
+        _codexCode.value = content
+        _subScreen.value = SubScreen.NONE
+        _activeTab.value = AppTab.CODEX
+        _toastMessage.value = "Loaded '$fileName' into Codex"
+    }
+
+    fun buildChatTranscriptMarkdown(): String = buildString {
+        append("# Forge Studio Chat Transcript\n\n")
+        messages.value.forEach { m ->
+            val speaker = if (m.role == "user") "You" else "AI (${m.modelName})"
+            append("## $speaker\n")
+            if (m.attachmentLabel.isNotBlank()) append("_Attachment: ${m.attachmentLabel}_\n\n")
+            append(m.text.trim()).append("\n\n---\n\n")
+        }
+    }
+
+    fun openTextInCodex(title: String, text: String, language: String = "markdown") {
+        _selectedProjectId.value = null
+        _codexTitle.value = if (language == "html" && !title.endsWith(".html")) "$title.html" else title
+        _codexCode.value = text
+        _subScreen.value = SubScreen.NONE
+        _activeTab.value = AppTab.CODEX
+    }
+
+    // --- Connectors, Providers, API Keys & GitHub Repo Installer ---
+    fun addProvider(name: String, baseUrl: String, modelId: String, apiKey: String, note: String) {
+        if (name.isBlank() || baseUrl.isBlank()) {
+            _toastMessage.value = "Enter provider name and endpoint URL"
+            return
+        }
+        val keyId = name.lowercase().replace(Regex("[^a-z0-9]+"), "_")
+        val savedKey = if (apiKey.isNotBlank()) keyStore.saveKey(keyId, apiKey) else false
+        viewModelScope.launch {
+            repository.saveConnector(
+                kind = ConnectorKind.PROVIDER,
+                name = name,
+                endpointOrRepo = baseUrl,
+                modelId = modelId,
+                description = note.ifBlank { "OpenAI-compatible endpoint · Key encrypted on device" },
+                enabled = true,
+                hasKey = savedKey || keyStore.getKey(keyId) != null
+            )
+            _toastMessage.value = "Saved provider '$name'"
+        }
+    }
+
+    fun testProvider(item: CachedConnectorEntity) {
+        val keyId = item.name.lowercase().replace(Regex("[^a-z0-9]+"), "_")
+        val apiKey = keyStore.getKey(keyId)
+        viewModelScope.launch {
+            _providerTestResult.value = _providerTestResult.value + (item.id to "Testing…")
+            val result = integrations.testProviderEndpoint(item.endpointOrRepo, apiKey)
+            val msg = result.getOrElse { it.localizedMessage ?: "Connection failed" }
+            _providerTestResult.value = _providerTestResult.value + (item.id to msg)
+        }
+    }
+
+    fun rotateProviderKey(item: CachedConnectorEntity, newKey: String) {
+        val keyId = item.name.lowercase().replace(Regex("[^a-z0-9]+"), "_")
+        val ok = keyStore.saveKey(keyId, newKey)
+        if (!ok) {
+            _toastMessage.value = "Key encryption failed"
+            return
+        }
+        viewModelScope.launch {
+            repository.saveConnector(
+                existingId = item.id,
+                kind = ConnectorKind.safeParse(item.kind),
+                name = item.name,
+                endpointOrRepo = item.endpointOrRepo,
+                modelId = item.modelId,
+                description = item.description,
+                enabled = item.enabled,
+                hasKey = true
+            )
+            _toastMessage.value = "Updated encrypted key for ${item.name}"
+        }
+    }
+
+    fun removeProviderKey(item: CachedConnectorEntity) {
+        val keyId = item.name.lowercase().replace(Regex("[^a-z0-9]+"), "_")
+        keyStore.removeKey(keyId)
+        viewModelScope.launch {
+            repository.saveConnector(
+                existingId = item.id,
+                kind = ConnectorKind.safeParse(item.kind),
+                name = item.name,
+                endpointOrRepo = item.endpointOrRepo,
+                modelId = item.modelId,
+                description = item.description,
+                enabled = item.enabled,
+                hasKey = false
+            )
+            _toastMessage.value = "Removed local key for ${item.name}"
+        }
+    }
+
+    fun addPlugin(name: String, endpoint: String, description: String) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            repository.saveConnector(
+                kind = ConnectorKind.PLUGIN,
+                name = name,
+                endpointOrRepo = endpoint.ifBlank { "webhook://local" },
+                modelId = "",
+                description = description.ifBlank { "Custom plugin connector" },
+                enabled = true,
+                hasKey = false
+            )
+            _toastMessage.value = "Plugin '$name' added"
+        }
+    }
+
+    fun triggerWebhook(item: CachedConnectorEntity) {
+        viewModelScope.launch {
+            val res = integrations.sendWebhook(
+                item.endpointOrRepo,
+                "forge.manual_trigger",
+                "Project: ${_codexTitle.value}"
+            )
+            _toastMessage.value = res.getOrElse { it.localizedMessage ?: "Webhook failed" }
+        }
+    }
+
+    fun toggleConnector(item: CachedConnectorEntity) {
+        viewModelScope.launch { repository.toggleConnector(item) }
+    }
+
+    fun deleteConnector(item: CachedConnectorEntity) {
+        val keyId = item.name.lowercase().replace(Regex("[^a-z0-9]+"), "_")
+        keyStore.removeKey(keyId)
+        viewModelScope.launch { repository.deleteConnector(item.id) }
+    }
+
+    fun fetchGitHubRepo(input: String) {
+        if (input.isBlank()) return
+        viewModelScope.launch {
+            _repoState.value = RepoState.Loading
+            val result = integrations.fetchGitHubRepo(input)
+            result.onSuccess { info ->
+                _repoState.value = RepoState.Loaded(info)
+            }.onFailure { err ->
+                _repoState.value = RepoState.Error(err.localizedMessage ?: "Unable to fetch GitHub repository.")
+            }
+        }
+    }
+
+    fun installGitHubRepo(info: GitHubRepoInfo) {
+        cloneGitHubRepo(info.fullName, info.defaultBranch, info)
+    }
+
+    fun cloneGitHubRepo(rawInput: String, branchOverride: String? = null, knownInfo: GitHubRepoInfo? = null) {
+        val slug = integrations.normalizeGitHubSlug(rawInput)
+        if (!slug.contains("/")) {
+            _cloneState.value = CloneState.Error("Enter owner/repo or a full GitHub URL.")
+            return
+        }
+        viewModelScope.launch {
+            _cloneState.value = CloneState.Cloning("Inspecting $slug…")
+            val info = knownInfo ?: integrations.fetchGitHubRepo(slug).getOrElse { err ->
+                _cloneState.value = CloneState.Error(err.localizedMessage ?: "Failed to inspect $slug")
+                return@launch
+            }
+            _repoState.value = RepoState.Loaded(info)
+            val branch = branchOverride?.takeIf { it.isNotBlank() } ?: info.defaultBranch
+            val result = cloner.cloneRepository(info.fullName, branch) { step ->
+                _cloneState.value = CloneState.Cloning(step)
+            }
+            result.onSuccess { summary ->
+                _cloneState.value = CloneState.Success(summary)
+                refreshClonedRepos()
+                openClonedRepo(summary)
+                repository.saveConnector(
+                    kind = ConnectorKind.GITHUB_REPO,
+                    name = info.fullName.substringAfter("/"),
+                    endpointOrRepo = info.fullName,
+                    modelId = branch,
+                    description = "${info.language} · ★ ${info.stars} · ${summary.fileCount} files cloned locally".take(900),
+                    enabled = true,
+                    hasKey = false
+                )
+                repository.saveProject(
+                    title = "Repo: ${info.fullName.substringAfter("/")}",
+                    kind = ProjectKind.CODE,
+                    prompt = "Cloned from GitHub ${info.htmlUrl}",
+                    code = buildString {
+                        append("# ${info.fullName}\n")
+                        append("URL: ${info.htmlUrl}\n")
+                        append("Branch: $branch | Language: ${info.language} | Stars: ${info.stars}\n")
+                        append("Downloaded: ${summary.fileCount} files (${summary.totalBytes / 1024} KB)\n\n")
+                        append("## Files Preview\n")
+                        info.files.take(60).forEach { append("- $it\n") }
+                        append("\n## README\n")
+                        append(info.readmePreview)
+                    },
+                    language = "markdown",
+                    tags = listOf("github", info.language.lowercase())
+                )
+                _toastMessage.value = "Cloned ${summary.fileCount} files from ${info.fullName}"
+            }.onFailure { err ->
+                _cloneState.value = CloneState.Error(err.localizedMessage ?: "Failed to clone repository.")
+            }
+        }
+    }
+
+    suspend fun refreshClonedRepos() {
+        _clonedRepos.value = cloner.listClonedRepos()
+    }
+
+    fun openClonedRepo(summary: ClonedRepoSummary) {
+        _activeClonedRepo.value = summary
+        viewModelScope.launch {
+            _clonedFiles.value = cloner.listFiles(summary.id)
+        }
+    }
+
+    fun clearActiveClonedRepo() {
+        _activeClonedRepo.value = null
+        _clonedFiles.value = emptyList()
+    }
+
+    fun previewClonedFile(entry: ClonedFileEntry) {
+        val repo = _activeClonedRepo.value ?: return
+        if (entry.isDirectory || entry.isBinary) {
+            _toastMessage.value = if (entry.isBinary) "Binary asset (${entry.name})" else "Folder: ${entry.name}"
+            return
+        }
+        viewModelScope.launch {
+            cloner.readFileText(repo.id, entry.relativePath).onSuccess { text ->
+                _previewedRepoFile.value = entry.relativePath to text
+            }.onFailure { err ->
+                _toastMessage.value = err.localizedMessage ?: "Unable to read file"
+            }
+        }
+    }
+
+    fun dismissPreviewedRepoFile() {
+        _previewedRepoFile.value = null
+    }
+
+    fun openClonedFileInCodex(relativePath: String, content: String) {
+        _previewedRepoFile.value = null
+        _selectedProjectId.value = null
+        _codexTitle.value = relativePath.substringAfterLast("/")
+        _codexCode.value = content
+        _subScreen.value = SubScreen.NONE
+        _activeTab.value = AppTab.CODEX
+        _toastMessage.value = "Opened ${relativePath.substringAfterLast("/")} in Codex"
+    }
+
+    fun deleteClonedRepo(summary: ClonedRepoSummary) {
+        viewModelScope.launch {
+            cloner.deleteRepo(summary.id)
+            if (_activeClonedRepo.value?.id == summary.id) {
+                _activeClonedRepo.value = null
+                _clonedFiles.value = emptyList()
+            }
+            refreshClonedRepos()
+            _toastMessage.value = "Deleted local clone ${summary.fullName}"
+        }
+    }
+
+    // --- Deploy & Export ---
+    fun recordDeployConfig(target: DeployTarget, projectTitle: String = _codexTitle.value, status: String = "READY") {
+        val cfg = DeployTemplates.generateConfig(target, projectTitle)
+        viewModelScope.launch {
+            repository.saveDeployRecord(
+                projectTitle = projectTitle,
+                target = target,
+                configText = cfg,
+                status = status
+            )
+            if (target != DeployTarget.WEB_ZIP && target != DeployTarget.HTML_SINGLE) {
+                _codexTitle.value = target.fileName
+                _codexCode.value = cfg
+            }
+            _toastMessage.value = if (status == "EXPORTED") "Exported ${target.label}" else "Generated ${target.fileName}"
+        }
+    }
+
+    private fun isPluginEnabled(endpoint: String): Boolean {
+        val matches = connectors.value.filter { it.endpointOrRepo == endpoint }
+        return matches.isEmpty() || matches.any { it.enabled }
+    }
+
+    private suspend fun loadScaledBitmap(uri: Uri): Bitmap = withContext(Dispatchers.IO) {
+        val maxDim = if (visualTier.value == VisualTier.POTATO) 1024 else 1280
+        // Pass 1: decode bounds only (zero pixel allocation)
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        appContext.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, boundsOpts)
+        } ?: throw IllegalStateException("Could not open selected image.")
+
+        var sampleSize = 1
+        val largest = maxOf(boundsOpts.outWidth, boundsOpts.outHeight)
+        if (largest > maxDim) {
+            while ((largest / (sampleSize * 2)) >= maxDim) {
+                sampleSize *= 2
+            }
+        }
+
+        // Pass 2: decode subsampled bitmap to prevent OOM/GC spikes on 4GB phones
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val raw = appContext.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, decodeOpts)
+        } ?: throw IllegalStateException("Unsupported image format.")
+
+        val scale = minOf(1f, maxDim.toFloat() / maxOf(raw.width, raw.height))
+        if (scale < 1f) {
+            val scaled = Bitmap.createScaledBitmap(
+                raw,
+                (raw.width * scale).toInt().coerceAtLeast(1),
+                (raw.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
+            if (scaled !== raw) raw.recycle()
+            scaled
+        } else raw
+    }
+
+    private suspend fun readBytesBounded(uri: Uri): ByteArray = withContext(Dispatchers.IO) {
+        val stream = appContext.contentResolver.openInputStream(uri)
+            ?: throw IllegalStateException("Could not open selected file.")
+        val buffer = ByteArrayOutputStream()
+        val chunk = ByteArray(8192)
+        stream.use { input ->
+            var read = input.read(chunk)
+            while (read != -1) {
+                buffer.write(chunk, 0, read)
+                if (buffer.size() > MAX_INLINE_BYTES) {
+                    throw IllegalStateException("File exceeds 16MB inline limit. Pick a shorter clip.")
+                }
+                read = input.read(chunk)
+            }
+        }
+        buffer.toByteArray()
+    }
+
+    override fun onCleared() {
+        audioEngine.release()
+        super.onCleared()
+    }
+}

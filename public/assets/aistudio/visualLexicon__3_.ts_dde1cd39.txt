@@ -1,0 +1,139 @@
+// QEngine Visual Lexicon v2 — optimizer layer
+// Data: public/visual-lexicon-v2.json (170 terms, single source of truth)
+// Placement: src/engine/visual/visualLexicon.ts
+// Zero dependency. Same data feeds root PWA, legacy Prompt Studio,
+// Godot packager, and the MCP bridge.
+
+export type VisualTier = 'potato' | 'balanced' | 'cinematic';
+export type Mode = 'o' | 'f' | 'b' | 'r' | 'p'; // off fake baked real prompt
+
+export interface VisualTerm {
+  id: string; label: string; category: string; token: string;
+  cost: number;   // 0..10 GPU cost at 720p, Mali-G52 class
+  impact: number; // 0..10 perceived realism gain
+  promptable: boolean; // false = runtime-only, never enters an image prompt
+  modes: Record<VisualTier, Mode>;
+  tags: string[]; note: string;
+}
+export interface Lexicon {
+  version: number; conflicts: string[][];
+  presets: Record<string, { tags: string[]; mood: string }>;
+  terms: VisualTerm[];
+}
+
+const CORE = new Set([ // always selected, they define the look
+  'acesToneMapping', 'ambientOcclusion', 'fresnelRimLight',
+  'depthLayering', 'debandDither', 'vignette',
+]);
+
+export interface Selection {
+  terms: VisualTerm[];
+  prompt: string;
+  runtime: { fake: string[]; baked: string[]; real: string[]; promptOnly: string[] };
+  totalCost: number;
+}
+
+/**
+ * Greedy knapsack: relevance x impact / (cost+1), under a character budget.
+ * Prompt models degrade when flooded; 900 chars is the sweet spot for
+ * short video, ~1400 for stills. More terms is NOT more realistic.
+ */
+export function selectVisualTerms(
+  lex: Lexicon, scene: string, tags: string[], tier: VisualTier,
+  budgetChars = 900,
+): Selection {
+  const tagSet = new Set([...tags, 'all']);
+  const scored = lex.terms
+    .filter((t) => t.modes[tier] !== 'o' && t.promptable)
+    .map((t) => {
+      const hits = t.tags.filter((x) => tagSet.has(x)).length;
+      const relevance = hits === 0 ? 0.15 : 1 + hits * 0.6;
+      const score = (relevance * t.impact) / (t.cost + 1);
+      return { t, score: CORE.has(t.id) ? score + 100 : score };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  const picked: VisualTerm[] = [];
+  const blocked = new Set<string>();
+  let used = scene.length;
+  for (const { t } of scored) {
+    if (blocked.has(t.id)) continue;
+    if (used + t.token.length + 2 > budgetChars && !CORE.has(t.id)) continue;
+    picked.push(t);
+    used += t.token.length + 2;
+    for (const group of lex.conflicts) {
+      if (group.includes(t.id)) {
+        group.filter((id) => id !== t.id).forEach((id) => blocked.add(id));
+      }
+    }
+  }
+
+  const runtime = { fake: [] as string[], baked: [] as string[],
+                    real: [] as string[], promptOnly: [] as string[] };
+  for (const t of picked) {
+    const m = t.modes[tier];
+    if (m === 'f') runtime.fake.push(t.id);
+    else if (m === 'b') runtime.baked.push(t.id);
+    else if (m === 'r') runtime.real.push(t.id);
+    else if (m === 'p') runtime.promptOnly.push(t.id);
+  }
+  return {
+    terms: picked,
+    prompt: `${scene.trim()}, ${picked.map((t) => t.token).join(', ')}`,
+    runtime,
+    totalCost: picked.reduce((s, t) => s + t.cost, 0),
+  };
+}
+
+/** Runtime plan is a SEPARATE selection under a GPU cost budget.
+ *  Prompt terms and runtime terms overlap but are not the same list:
+ *  instancing never belongs in an image prompt, and path tracing
+ *  never belongs in a runtime plan. */
+export const RUNTIME_COST_BUDGET: Record<VisualTier, number> = {
+  potato: 28, balanced: 55, cinematic: 110,
+};
+export function planRuntime(
+  lex: Lexicon, tags: string[], tier: VisualTier,
+): { enabled: VisualTerm[]; totalCost: number } {
+  const tagSet = new Set([...tags, 'all']);
+  const candidates = lex.terms
+    .filter((t) => ['f', 'b', 'r'].includes(t.modes[tier]))
+    .filter((t) => t.tags.some((x) => tagSet.has(x)))
+    .sort((a, b) => b.impact / (b.cost + 1) - a.impact / (a.cost + 1));
+  const enabled: VisualTerm[] = [];
+  let totalCost = 0;
+  for (const t of candidates) {
+    if (totalCost + t.cost > RUNTIME_COST_BUDGET[tier]) continue;
+    enabled.push(t); totalCost += t.cost;
+  }
+  return { enabled, totalCost };
+}
+
+export const NEGATIVE_BY_TAG: Record<string, string> = {
+  all: 'flat colors, plastic toy look, untextured surfaces, blown-out highlights, floating objects without contact shadow, color banding',
+  character: 'plastic skin, waxy face, dead eyes, extra fingers, face changing',
+  water: 'solid blue water, no foam, mirror-flat surface',
+  jungle: 'uniform green, repeated leaf pattern, flat canopy',
+  night: 'crushed blacks, noisy shadows, orange streetlight wash',
+  vehicle: 'toy car proportions, clean showroom paint in dirt scene',
+};
+
+export function buildNegative(tags: string[]): string {
+  return ['all', ...tags]
+    .map((t) => NEGATIVE_BY_TAG[t]).filter(Boolean).join(', ');
+}
+
+/** Godot 4 renderer reality check for the exporter. */
+export const GODOT_SUPPORT: Record<string, { forwardPlus: boolean; mobile: boolean; compatibility: boolean; fallback: string }> = {
+  ssao:            { forwardPlus: true,  mobile: false, compatibility: false, fallback: 'baked AO in ORM R channel' },
+  ssgi:            { forwardPlus: true,  mobile: false, compatibility: false, fallback: 'baked lightmap + color bleeding tint' },
+  volumetricFog:   { forwardPlus: true,  mobile: false, compatibility: false, fallback: 'distance fog + height fog + dust layers' },
+  ssr:             { forwardPlus: true,  mobile: false, compatibility: false, fallback: 'reflection probe cubemap 64' },
+  emissiveBloom:   { forwardPlus: true,  mobile: true,  compatibility: true,  fallback: 'limited glow; glow sprite on potato' },
+  sdfgi:           { forwardPlus: true,  mobile: false, compatibility: false, fallback: 'baked lightmap + light probes' },
+  acesToneMapping: { forwardPlus: true,  mobile: true,  compatibility: true,  fallback: 'Environment TONE_MAPPER_ACES' },
+  agxToneMapping:  { forwardPlus: true,  mobile: true,  compatibility: true,  fallback: 'Environment TONE_MAPPER_AGX (4.3+)' },
+};
+// Godot Web export effectively targets Compatibility on low-end Android,
+// so every Forward+-only feature MUST have the fallback above wired,
+// or the exported game silently loses its look.
