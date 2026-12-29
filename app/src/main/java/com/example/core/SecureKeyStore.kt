@@ -169,7 +169,7 @@ class SecureKeyStore(context: Context, ownerId: String) {
         try {
             // Existing unscoped credentials are visible only to their original local guest context.
             val encoded = prefs.getString(storageKey, null)
-                ?: if (ownerId == LOCAL_GUEST_OWNER_ID) prefs.getString("k_" + providerId, null) else null
+                ?: (if (ownerId == LOCAL_GUEST_OWNER_ID) prefs.getString("k_" + providerId, null) else null)
                 ?: return@synchronized null
             if (encoded.length > MAX_ENCODED_VALUE_CHARS) return@synchronized null
             val combined = Base64.decode(encoded, Base64.NO_WRAP)
