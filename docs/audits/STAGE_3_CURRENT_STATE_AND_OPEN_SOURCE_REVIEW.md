@@ -3,7 +3,7 @@
 - Audit date: 2026-12-29
 - Repository: `bowoheru37-crypto/ForPrompt`
 - Working branch: `integration/forprompt-comprehensive-audit`
-- Latest fully validated branch head at audit refresh: `7d185d7967b5156185c615c784ed7a9f7d5762a1` (Android CI run #56 success)
+- Latest fully validated implementation baseline: `7d185d7967b5156185c615c784ed7a9f7d5762a1` (Android CI run #56 success). Current unverified storage-hardening head: `aab26857a50478d08002db52b232fe7ef3a8f639`.
 - Scope: reconcile the earlier Stage 1–2 static audit against the current branch, record current CI evidence, prioritize remaining system work, and evaluate reusable open-source tooling.
 - Status: current-state source review recorded; full runtime and device acceptance remains in progress.
 
@@ -54,7 +54,18 @@ The Android CI workflow has completed multiple successful exact-head runs on the
 
 The workflow probes KVM access and enables TCG only when KVM is unavailable. Hosted runners tested so far did not expose usable KVM, but emulator boot and instrumentation completed successfully. The latest successful run is evidence for commit `c15f61e` only; every subsequent implementation commit requires a new exact-head run. No merge to `main` has been performed.
 
-## 4. Open-source repositories and adoption decisions
+## 4. Owner-scoped Room cache identity — implementation pending exact-head validation
+
+- Five cached entities now declare composite identity `(userId, id)`, preventing same-document IDs belonging to different accounts from replacing one another.
+- Database schema advances from v2 to v3. `MIGRATION_2_3` recreates each cache table with the composite primary key and copies existing rows; `MIGRATION_1_2` remains in the migration chain.
+- All five cache DAOs now use owner-scoped delete signatures and filter remote snapshot inserts to the requested UID.
+- Repository project, brain-item, and connector deletes pass the active repository UID to their DAO.
+- Regression test `identicalProjectIdsRemainIsolatedAcrossUsers` checks that two users can retain the same document ID and that deleting one user's row leaves the other user's row intact.
+- Current implementation commit: `aab26857a50478d08002db52b232fe7ef3a8f639` (plus preceding schema, repository, and test commits).
+- **Not accepted yet:** the exact-head Android/Robolectric migration test, lint, APK, and emulator workflow must pass. The prior successful CI run does not validate these new changes.
+- Migration preserves records present in the v2 database. It cannot recover records that may already have been overwritten by the former globally unique ID constraint.
+
+## 5. Open-source repositories and adoption decisions
 
 Use upstream repositories as reference implementations and development tools. Do not copy an entire starter app over this project or add dependencies just because they are popular. Before any code is copied or adapted: pin an upstream commit/tag, verify the exact LICENSE and NOTICE files, inspect transitive dependencies, record provenance, preserve copyright/license notices, and add only the smallest required patch or dependency. A permissive license does not remove attribution or notice obligations.
 
