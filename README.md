@@ -69,3 +69,24 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 ## Current validation limits
 
 The project is undergoing staged audit and stabilization on `integration/forprompt-comprehensive-audit`. A static inventory and architecture audit is recorded in the audit document. Build, emulator, security regression, and low-memory device acceptance must be established by actual CI/device runs; source presence alone is not proof that a feature works. Robolectric smoke tests target API 35 on JDK 17; newer Android SDKs may require a newer JDK and matching Robolectric release.
+
+## Reproducible build and test commands
+
+The repository includes the Gradle 9.3.1 Wrapper. Use the wrapper so local development and CI run the same Gradle distribution:
+
+```sh
+./gradlew --no-daemon :app:testDebugUnitTest
+./gradlew --no-daemon :app:lintDebug
+./gradlew --no-daemon :app:assembleDebug
+```
+
+On Windows, use `gradlew.bat` with the same task arguments.
+
+Firestore rules tests use the committed npm lockfile:
+
+```sh
+npm ci --no-audit --no-fund
+npm run test:rules
+```
+
+Release builds require externally supplied `KEYSTORE_PATH`, `STORE_PASSWORD`, and `KEY_PASSWORD`; `KEY_ALIAS` is optional and defaults to `upload`. No signing keystore or password is stored in the repository.
