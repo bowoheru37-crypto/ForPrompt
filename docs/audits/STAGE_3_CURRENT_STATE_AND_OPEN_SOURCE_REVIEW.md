@@ -3,7 +3,7 @@
 - Audit date: 2026-12-29
 - Repository: `bowoheru37-crypto/ForPrompt`
 - Working branch: `integration/forprompt-comprehensive-audit`
-- Last fully validated branch head: `c15f61ec10f36a4016bf1808cc29efc7154588c6` (Android CI run #55 success)
+- Latest fully validated branch head at audit refresh: `7d185d7967b5156185c615c784ed7a9f7d5762a1` (Android CI run #56 success)
 - Scope: reconcile the earlier Stage 1–2 static audit against the current branch, record current CI evidence, prioritize remaining system work, and evaluate reusable open-source tooling.
 - Status: current-state source review recorded; full runtime and device acceptance remains in progress.
 
@@ -79,7 +79,7 @@ Use upstream repositories as reference implementations and development tools. Do
 ## 5. Remaining implementation priorities
 
 ### P0 — Reproducibility and CI completion
-1. **Completed baseline:** Android CI runs #36, #50, #52, and #55 succeeded on their recorded commits; every subsequent commit still needs exact-head validation.
+1. **Completed baseline:** Android CI runs #36, #50, #52, #55, and #56 succeeded on their recorded commits; run #56 is the latest exact-head evidence for `7d185d7967b5156185c615c784ed7a9f7d5762a1`. Every subsequent commit still needs exact-head validation.
 2. **Completed:** Gradle 9.3.1 wrapper scripts/JAR are tracked, the JAR and distribution checksum are verified, and CI uses `./gradlew`.
 3. **Completed:** `package-lock.json` is committed and the Firestore job uses `npm ci`.
 4. **Baseline validated:** AGP/Gradle/Kotlin/KSP/JDK/SDK combination builds and tests successfully on a clean hosted runner; broader supported-device/JDK matrix remains future work.
@@ -131,7 +131,7 @@ Target device acceptance includes itel A70 class hardware (Android 13 / low-memo
 
 - [x] Clean Gradle sync/build using checked-in wrapper and pinned JDK/SDK (CI run #55).
 - [x] Debug APK assembles; release signing fails closed when secrets are absent (CI run #55).
-- [x] Unit, Robolectric, Android instrumented and Firestore emulator tests pass (CI run #55).
+- [x] Unit, Robolectric, Android instrumented and Firestore emulator tests pass (CI run #56 on `7d185d7967b5156185c615c784ed7a9f7d5762a1`; both CI jobs and all steps succeeded).
 - [ ] Maestro critical-path flows pass on emulator and a physical low-memory Android device.
 - [ ] Room migrations and offline sync/deletion/replay regression tests pass.
 - [ ] Import/export security and endpoint SSRF regression tests pass.
@@ -151,4 +151,6 @@ Target device acceptance includes itel A70 class hardware (Android 13 / low-memo
 - 2026-12-29: Bounded GitHub/provider HTTP response reads, added byte-limit regression tests, validated Git branch names, preserved cancellation during repository clone/extraction, serialized clone/delete, and optimized PCM oscillator CPU use.
 - 2026-12-29: Updated GitHub Actions to Node 24-compatible immutable SHAs; CI run #52 passed in 8m 27s with all required jobs and 2/2 instrumented tests.
 - 2026-12-29: Workspace bundle import restores selected presets, preflights text budgets, streams text export, and reports local persistence separately from cloud sync status; CI run #55 passed in 9m 26s.
-- 2026-12-29: Current tranche adds Firebase-optional auth guards, API-24-safe WebView renderer handling, local-guest Activity startup instrumentation, generic release-task signing checks, and consolidated documentation; this commit requires exact-head CI before acceptance.
+- 2026-12-29: Run #54 failed at Kotlin compilation because `WorkspaceBundleIo.kt:87` referenced unresolved `sequenceOfNotNull`; commit `c15f61ec10f36a4016bf1808cc29efc7154588c6` replaced it with nullable-safe `sequenceOf(...orEmpty())`, and run #55 passed.
+- 2026-12-29: Current tranche adds Firebase-optional auth guards, API-24-safe WebView renderer handling, local-guest Activity startup instrumentation, and generic release-task signing checks. Exact-head run #56 passed on `7d185d7967b5156185c615c784ed7a9f7d5762a1`: Firestore emulator tests, unit/Robolectric, lint, debug APK, release-signing guard, and API 35 instrumented tests all succeeded. Run duration was approximately 8m12s.
+- 2026-12-29: Remaining acceptance is not complete: physical itel A70-class performance/lifecycle/accessibility evidence, Maestro critical flows, deeper account-switch and Room/Firestore sync tests, adversarial import/clone and endpoint tests, dependency/license/SAST/secret scans, and final risk review remain open. No PR exists and `main` remains at `42ecbfecc7ce57ff82b808a260b20c3b34b42522`.
