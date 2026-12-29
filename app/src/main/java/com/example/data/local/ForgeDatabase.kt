@@ -8,6 +8,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import com.example.data.CachedBrainItemEntity
 import com.example.data.CachedConnectorEntity
 import com.example.data.CachedDeployRecordEntity
@@ -34,6 +35,13 @@ interface ProjectDao {
 
     @Query("DELETE FROM cached_projects WHERE userId = :uid AND synced = 1")
     suspend fun clearSynced(uid: String)
+
+    @Transaction
+    suspend fun replaceSynced(uid: String, items: List<CachedProjectEntity>) {
+        val pendingIds = getUnsynced(uid).mapTo(hashSetOf()) { it.id }
+        clearSynced(uid)
+        upsertAll(items.filterNot { it.id in pendingIds })
+    }
 }
 
 @Dao
@@ -55,6 +63,16 @@ interface MessageDao {
 
     @Query("DELETE FROM cached_messages WHERE userId = :uid")
     suspend fun clearUser(uid: String)
+
+    @Query("DELETE FROM cached_messages WHERE userId = :uid AND synced = 1")
+    suspend fun clearSynced(uid: String)
+
+    @Transaction
+    suspend fun replaceSynced(uid: String, items: List<CachedMessageEntity>) {
+        val pendingIds = getUnsynced(uid).mapTo(hashSetOf()) { it.id }
+        clearSynced(uid)
+        upsertAll(items.filterNot { it.id in pendingIds })
+    }
 }
 
 @Dao
@@ -73,6 +91,16 @@ interface BrainDao {
 
     @Query("DELETE FROM cached_brain_items WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM cached_brain_items WHERE userId = :uid AND synced = 1")
+    suspend fun clearSynced(uid: String)
+
+    @Transaction
+    suspend fun replaceSynced(uid: String, items: List<CachedBrainItemEntity>) {
+        val pendingIds = getUnsynced(uid).mapTo(hashSetOf()) { it.id }
+        clearSynced(uid)
+        upsertAll(items.filterNot { it.id in pendingIds })
+    }
 }
 
 @Dao
@@ -91,6 +119,16 @@ interface ConnectorDao {
 
     @Query("DELETE FROM cached_connectors WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM cached_connectors WHERE userId = :uid AND synced = 1")
+    suspend fun clearSynced(uid: String)
+
+    @Transaction
+    suspend fun replaceSynced(uid: String, items: List<CachedConnectorEntity>) {
+        val pendingIds = getUnsynced(uid).mapTo(hashSetOf()) { it.id }
+        clearSynced(uid)
+        upsertAll(items.filterNot { it.id in pendingIds })
+    }
 }
 
 @Dao
@@ -109,6 +147,16 @@ interface DeployRecordDao {
 
     @Query("DELETE FROM cached_deploy_records WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM cached_deploy_records WHERE userId = :uid AND synced = 1")
+    suspend fun clearSynced(uid: String)
+
+    @Transaction
+    suspend fun replaceSynced(uid: String, items: List<CachedDeployRecordEntity>) {
+        val pendingIds = getUnsynced(uid).mapTo(hashSetOf()) { it.id }
+        clearSynced(uid)
+        upsertAll(items.filterNot { it.id in pendingIds })
+    }
 }
 
 @Database(
@@ -139,7 +187,7 @@ abstract class ForgeDatabase : RoomDatabase() {
                     context.applicationContext,
                     ForgeDatabase::class.java,
                     "forge_studio_offline.db"
-                ).fallbackToDestructiveMigration().build().also { INSTANCE = it }
+                ).build().also { INSTANCE = it }
             }
         }
     }
