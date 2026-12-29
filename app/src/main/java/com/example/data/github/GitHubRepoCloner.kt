@@ -26,7 +26,7 @@ internal const val MAX_ARCHIVE_PATH_SEGMENTS = 6_000L
 
 internal fun isWithinArchiveExtractionBudget(entryCount: Int, totalPathSegments: Long): Boolean =
     entryCount in 0..MAX_ARCHIVE_ENTRY_COUNT &&
-        totalPathSegments in 0..MAX_ARCHIVE_PATH_SEGMENTS
+        totalPathSegments in 0L..MAX_ARCHIVE_PATH_SEGMENTS
 
 class GitHubRepoCloner(private val context: Context) {
 
