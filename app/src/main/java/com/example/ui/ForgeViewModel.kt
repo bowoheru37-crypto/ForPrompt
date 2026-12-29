@@ -1293,25 +1293,57 @@ class ForgeViewModel(
     }
 
     // --- Connectors, Providers, API Keys & GitHub Repo Installer ---
-    fun addProvider(name: String, baseUrl: String, modelId: String, apiKey: String, note: String) {
-        if (name.isBlank() || baseUrl.isBlank()) {
+    fun addProvider(name: String, baseUrl: String, modelId: String, apiKey: String, note: String): Boolean {
+        val cleanName = name.trim().take(100)
+        val rawEndpoint = baseUrl.trim()
+        if (cleanName.isBlank() || rawEndpoint.isBlank()) {
             _toastMessage.value = "Enter provider name and endpoint URL"
-            return
+            return false
         }
-        val keyId = name.lowercase().replace(Regex("[^a-z0-9]+"), "_")
-        val savedKey = if (apiKey.isNotBlank()) keyStore.saveKey(keyId, apiKey) else false
+
+        val parsed = runCatching {
+            if (rawEndpoint.startsWith("http://", ignoreCase = true)) {
+                RemoteEndpointPolicy.parseLocalOllamaUrl(rawEndpoint)
+            } else {
+                RemoteEndpointPolicy.parseHttpsUrl(rawEndpoint)
+            }
+        }
+        val safeEndpoint = parsed.getOrNull()
+        if (safeEndpoint == null) {
+            _toastMessage.value = parsed.exceptionOrNull()?.message
+                ?: "Use a public HTTPS endpoint or the supported local Ollama URL."
+            return false
+        }
+
+        val normalizedUrl = safeEndpoint.toString().trimEnd('/')
+        val keyId = providerKeyId(cleanName)
+        val cleanModelId = modelId.trim().take(120)
+        val cleanDescription = note.trim().take(1000)
         viewModelScope.launch {
-            repository.saveConnector(
+            val hasStoredKey = withContext(Dispatchers.IO) {
+                val saved = apiKey.isNotBlank() && keyStore.saveKey(keyId, apiKey)
+                saved || keyStore.getKey(keyId) != null
+            }
+            val result = repository.saveConnector(
                 kind = ConnectorKind.PROVIDER,
-                name = name,
-                endpointOrRepo = baseUrl,
-                modelId = modelId,
-                description = note.ifBlank { "OpenAI-compatible endpoint · Key encrypted on device" },
+                name = cleanName,
+                endpointOrRepo = normalizedUrl,
+                modelId = cleanModelId,
+                description = cleanDescription.ifBlank {
+                    "OpenAI-compatible endpoint · Key encrypted on device"
+                },
                 enabled = true,
-                hasKey = savedKey || keyStore.getKey(keyId) != null
+                hasKey = hasStoredKey
             )
-            _toastMessage.value = "Saved provider '$name'"
+            result.fold(
+                onSuccess = { _toastMessage.value = "Saved provider '$cleanName'" },
+                onFailure = { error ->
+                    _toastMessage.value = error.localizedMessage
+                        ?: "Provider saved locally; cloud sync is pending."
+                }
+            )
         }
+        return true
     }
 
     fun testProvider(item: CachedConnectorEntity) {

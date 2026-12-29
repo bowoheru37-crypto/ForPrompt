@@ -9,6 +9,7 @@ import com.example.data.runtime.RuntimeLanguage
 import com.example.data.runtime.RuntimeTemplates
 import com.example.data.runtime.WatAssembler
 import com.example.data.DeployTarget
+import com.example.ui.ForgeViewModel
 import com.example.ui.GenState
 import com.example.ui.isBusy
 import org.junit.Assert.assertEquals
@@ -128,6 +129,12 @@ class ForgeCoreUnitTest {
             client.normalizeGitHubSlug("https://github.com/owner/repo.git?tab=readme#top")
         )
         assertEquals("google/compose-samples", client.normalizeGitHubSlug("github.com/google/compose-samples/tree/main"))
+    }
+
+    @Test
+    fun providerKeyId_normalizesNamesDeterministically() {
+        assertEquals("open_ai_compatible_provider", ForgeViewModel.providerKeyId("OpenAI compatible Provider"))
+        assertEquals("provider_1", ForgeViewModel.providerKeyId("Provider 1"))
     }
 
     @Test
