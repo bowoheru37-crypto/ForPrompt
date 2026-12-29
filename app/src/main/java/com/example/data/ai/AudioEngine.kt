@@ -12,8 +12,6 @@ import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
-import kotlin.math.PI
-import kotlin.math.sin
 
 /**
  * On-device audio engine providing:
@@ -70,6 +68,7 @@ class AudioEngine(context: Context) {
         val generation = melodyGeneration
         val sampleRate = 22050
         val pcm = PcmMelodySynthesizer.synthesize(notesHz, bpm, sampleRate)
+        if (!isActive || generation != melodyGeneration) return@withContext
 
         val minBuf = AudioTrack.getMinBufferSize(
             sampleRate,
@@ -94,8 +93,13 @@ class AudioEngine(context: Context) {
             .setTransferMode(AudioTrack.MODE_STATIC)
             .build()
 
+        if (!isActive || generation != melodyGeneration) {
+            runCatching { track.release() }
+            return@withContext
+        }
         synthTrack = track
         try {
+            check(generation == melodyGeneration) { "Melody playback was stopped." }
             check(track.state == AudioTrack.STATE_INITIALIZED) {
                 "Audio output could not be initialized."
             }
