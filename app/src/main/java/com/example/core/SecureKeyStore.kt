@@ -84,28 +84,43 @@ class StudioPreferences(private val context: Context) {
 class SecureKeyStore(context: Context) {
     private val prefs = context.getSharedPreferences("forge_key_vault", Context.MODE_PRIVATE)
     private val keyAlias = "forge_studio_vault_key"
+    private val vaultLock = Any()
+
+    @Volatile
+    private var cachedSecretKey: SecretKey? = null
 
     private fun getOrCreateSecretKey(): SecretKey {
-        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        keyStore.getKey(keyAlias, null)?.let { return it as SecretKey }
-        val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        val spec = KeyGenParameterSpec.Builder(
-            keyAlias,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-        )
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(256)
-            .build()
-        keyGen.init(spec)
-        return keyGen.generateKey()
+        cachedSecretKey?.let { return it }
+        synchronized(vaultLock) {
+            cachedSecretKey?.let { return it }
+            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            val existing = keyStore.getKey(keyAlias, null) as? SecretKey
+            if (existing != null) {
+                cachedSecretKey = existing
+                return existing
+            }
+            val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+            val spec = KeyGenParameterSpec.Builder(
+                keyAlias,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build()
+            keyGen.init(spec)
+            val created = keyGen.generateKey()
+            cachedSecretKey = created
+            return created
+        }
     }
 
-    fun saveKey(providerId: String, rawKey: String): Boolean {
-        return try {
+    fun saveKey(providerId: String, rawKey: String): Boolean = synchronized(vaultLock) {
+        if (providerId.isBlank()) return@synchronized false
+        try {
             if (rawKey.isBlank()) {
                 prefs.edit().remove("k_$providerId").apply()
-                return true
+                return@synchronized true
             }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
@@ -117,29 +132,33 @@ class SecureKeyStore(context: Context) {
             val encoded = Base64.encodeToString(combined, Base64.NO_WRAP)
             prefs.edit().putString("k_$providerId", encoded).apply()
             true
-        } catch (e: Exception) {
-            Log.e("SecureKeyStore", "Failed to encrypt key for $providerId", e)
+        } catch (error: Exception) {
+            // Never log exception messages or stack traces from cryptographic operations.
+            Log.e("SecureKeyStore", "Provider key encryption failed (${error.javaClass.simpleName}).")
             false
         }
     }
 
-    fun getKey(providerId: String): String? {
-        return try {
-            val encoded = prefs.getString("k_$providerId", null) ?: return null
+    fun getKey(providerId: String): String? = synchronized(vaultLock) {
+        if (providerId.isBlank()) return@synchronized null
+        try {
+            val encoded = prefs.getString("k_$providerId", null) ?: return@synchronized null
             val combined = Base64.decode(encoded, Base64.NO_WRAP)
-            if (combined.size <= 12) return null
+            if (combined.size <= 12) return@synchronized null
             val iv = combined.copyOfRange(0, 12)
             val cipherText = combined.copyOfRange(12, combined.size)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(128, iv))
             String(cipher.doFinal(cipherText), Charsets.UTF_8)
-        } catch (e: Exception) {
-            Log.e("SecureKeyStore", "Failed to decrypt key for $providerId", e)
+        } catch (error: Exception) {
+            // Never log exception messages or stack traces from cryptographic operations.
+            Log.e("SecureKeyStore", "Provider key decryption failed (${error.javaClass.simpleName}).")
             null
         }
     }
 
-    fun removeKey(providerId: String) {
+    fun removeKey(providerId: String) = synchronized(vaultLock) {
+        if (providerId.isBlank()) return@synchronized
         prefs.edit().remove("k_$providerId").apply()
     }
 
