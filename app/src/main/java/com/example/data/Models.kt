@@ -87,23 +87,20 @@ data class ForgeProject(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
-    fun toCreateMap(ownerUid: String): Map<String, Any> {
-        val map = mutableMapOf<String, Any?>(
-            "userId" to ownerUid,
-            "title" to title.trim().take(120).ifBlank { "Untitled Project" },
-            "kind" to ProjectKind.safeParse(kind).name,
-            "prompt" to prompt.take(8000),
-            "code" to code.take(200000),
-            "language" to language.trim().take(32).ifBlank { "html" },
-            "aspectRatio" to aspectRatio.take(16).ifBlank { null },
-            "resolution" to resolution.take(16).ifBlank { null },
-            "modelName" to modelName.take(80).ifBlank { null },
-            "tags" to tags.map { it.take(24) }.take(10),
-            "starred" to starred,
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
-        )
-        return map.filterValues { it != null }.mapValues { it.value!! }
+    fun toCreateMap(ownerUid: String): Map<String, Any> = buildMap {
+        put("userId", ownerUid)
+        put("title", title.trim().take(120).ifBlank { "Untitled Project" })
+        put("kind", ProjectKind.safeParse(kind).name)
+        put("prompt", prompt.take(8000))
+        put("code", code.take(200000))
+        put("language", language.trim().take(32).ifBlank { "html" })
+        aspectRatio.take(16).takeIf { it.isNotBlank() }?.let { put("aspectRatio", it) }
+        resolution.take(16).takeIf { it.isNotBlank() }?.let { put("resolution", it) }
+        modelName.take(80).takeIf { it.isNotBlank() }?.let { put("modelName", it) }
+        put("tags", tags.map { it.take(24) }.take(10))
+        put("starred", starred)
+        put("createdAt", FieldValue.serverTimestamp())
+        put("updatedAt", FieldValue.serverTimestamp())
     }
 }
 
@@ -120,18 +117,15 @@ data class ChatMessage(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
-    fun toCreateMap(ownerUid: String): Map<String, Any> {
-        val map = mutableMapOf<String, Any?>(
-            "userId" to ownerUid,
-            "sessionId" to sessionId.take(64).ifBlank { "default" },
-            "role" to if (role == "model") "model" else "user",
-            "text" to text.take(40000).ifBlank { " " },
-            "modelName" to modelName.take(80).ifBlank { "gemini-4-hydrogen" },
-            "attachmentLabel" to attachmentLabel.take(160).ifBlank { null },
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
-        )
-        return map.filterValues { it != null }.mapValues { it.value!! }
+    fun toCreateMap(ownerUid: String): Map<String, Any> = buildMap {
+        put("userId", ownerUid)
+        put("sessionId", sessionId.take(64).ifBlank { "default" })
+        put("role", if (role == "model") "model" else "user")
+        put("text", text.take(40000).ifBlank { " " })
+        put("modelName", modelName.take(80).ifBlank { "gemini-4-hydrogen" })
+        attachmentLabel.take(160).takeIf { it.isNotBlank() }?.let { put("attachmentLabel", it) }
+        put("createdAt", FieldValue.serverTimestamp())
+        put("updatedAt", FieldValue.serverTimestamp())
     }
 }
 

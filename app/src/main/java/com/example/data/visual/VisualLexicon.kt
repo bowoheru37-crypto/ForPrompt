@@ -2,6 +2,8 @@ package com.example.data.visual
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -92,6 +94,10 @@ object VisualLexiconEngine {
         "agxToneMapping" to GodotCompatibility(true, true, true, "Environment TONE_MAPPER_AGX (4.3+)")
     )
 
+    private val CAMEL_CASE_REGEX = Regex("([A-Z])")
+    private val RUNTIME_MODES = setOf("f", "b", "r")
+    private val loadMutex = Mutex()
+
     @Volatile
     private var cachedTerms: List<VisualTerm> = emptyList()
     @Volatile
@@ -107,40 +113,41 @@ object VisualLexiconEngine {
 
     suspend fun ensureLoaded(context: Context) {
         if (loaded) return
-        withContext(Dispatchers.IO) {
-            if (loaded) return@withContext
-            val raw = context.assets.open("visual_lexicon_v2.json")
-                .bufferedReader()
-                .use { it.readText() }
-            val root = JSONObject(raw)
+        loadMutex.withLock {
+            if (loaded) return
+            withContext(Dispatchers.IO) {
+                val raw = context.assets.open("visual_lexicon_v2.json")
+                    .bufferedReader()
+                    .use { it.readText() }
+                val root = JSONObject(raw)
 
-            val conflictArr = root.optJSONArray("conflicts") ?: JSONArray()
-            val parsedConflicts = buildList {
-                for (i in 0 until conflictArr.length()) {
-                    val g = conflictArr.optJSONArray(i) ?: continue
-                    add(buildList {
-                        for (j in 0 until g.length()) add(g.getString(j))
-                    })
+                val conflictArr = root.optJSONArray("conflicts") ?: JSONArray()
+                val parsedConflicts = buildList {
+                    for (i in 0 until conflictArr.length()) {
+                        val g = conflictArr.optJSONArray(i) ?: continue
+                        add(buildList {
+                            for (j in 0 until g.length()) add(g.getString(j))
+                        })
+                    }
                 }
-            }
 
-            val presetsObj = root.optJSONObject("presets") ?: JSONObject()
-            val parsedPresets = buildList {
-                presetsObj.keys().forEach { key ->
-                    val p = presetsObj.getJSONObject(key)
-                    val tagsArr = p.optJSONArray("tags") ?: JSONArray()
-                    val tags = List(tagsArr.length()) { tagsArr.getString(it) }
-                    add(
-                        ScenePreset(
-                            key = key,
-                            label = key.replace(Regex("([A-Z])"), " $1").trim()
-                                .replaceFirstChar { it.uppercase() },
-                            tags = tags,
-                            mood = p.optString("mood", "")
+                val presetsObj = root.optJSONObject("presets") ?: JSONObject()
+                val parsedPresets = buildList {
+                    presetsObj.keys().forEach { key ->
+                        val p = presetsObj.getJSONObject(key)
+                        val tagsArr = p.optJSONArray("tags") ?: JSONArray()
+                        val tags = List(tagsArr.length()) { tagsArr.getString(it) }
+                        add(
+                            ScenePreset(
+                                key = key,
+                                label = key.replace(CAMEL_CASE_REGEX, " $1").trim()
+                                    .replaceFirstChar { it.uppercase() },
+                                tags = tags,
+                                mood = p.optString("mood", "")
+                            )
                         )
-                    )
+                    }
                 }
-            }
 
             val termsArr = root.optJSONArray("terms") ?: JSONArray()
             val parsedTerms = buildList(termsArr.length()) {
@@ -170,10 +177,11 @@ object VisualLexiconEngine {
                 }
             }
 
-            cachedConflicts = parsedConflicts
-            cachedPresets = parsedPresets
-            cachedTerms = parsedTerms
-            loaded = true
+                cachedConflicts = parsedConflicts
+                cachedPresets = parsedPresets
+                cachedTerms = parsedTerms
+                loaded = true
+            }
         }
     }
 
@@ -251,7 +259,7 @@ object VisualLexiconEngine {
         val tagSet = (tags + "all").map { it.lowercase() }.toSet()
         val budget = tier.gpuBudget
         val candidates = cachedTerms
-            .filter { it.modes[tier] in setOf("f", "b", "r") }
+            .filter { it.modes[tier] in RUNTIME_MODES }
             .filter { t -> t.tags.any { it.lowercase() in tagSet } }
             .sortedByDescending { it.impact.toDouble() / (it.cost + 1.0) }
 

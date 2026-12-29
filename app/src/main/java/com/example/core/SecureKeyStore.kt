@@ -26,6 +26,7 @@ class StudioPreferences(private val context: Context) {
     private val keyVisualTier = stringPreferencesKey("visual_tier")
     private val keySelectedPresetKey = stringPreferencesKey("selected_preset_key")
     private val keyCustomInstruction = stringPreferencesKey("custom_instruction")
+    private val keySandboxUrl = stringPreferencesKey("custom_sandbox_url")
 
     val darkModeFlow: Flow<Boolean> = context.forgeDataStore.data.map { prefs ->
         prefs[keyDarkMode] ?: true
@@ -51,6 +52,10 @@ class StudioPreferences(private val context: Context) {
         prefs[keyCustomInstruction] ?: ""
     }
 
+    val sandboxUrlFlow: Flow<String> = context.forgeDataStore.data.map { prefs ->
+        prefs[keySandboxUrl] ?: ""
+    }
+
     suspend fun setDarkMode(enabled: Boolean) {
         context.forgeDataStore.edit { it[keyDarkMode] = enabled }
     }
@@ -73,6 +78,10 @@ class StudioPreferences(private val context: Context) {
 
     suspend fun setCustomInstruction(instruction: String) {
         context.forgeDataStore.edit { it[keyCustomInstruction] = instruction.take(4000) }
+    }
+
+    suspend fun setSandboxUrl(url: String) {
+        context.forgeDataStore.edit { it[keySandboxUrl] = url.trim().take(300) }
     }
 }
 

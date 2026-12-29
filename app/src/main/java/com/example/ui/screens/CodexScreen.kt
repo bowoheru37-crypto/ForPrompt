@@ -28,7 +28,9 @@ import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -36,6 +38,8 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Web
 import androidx.compose.material3.AssistChip
@@ -50,7 +54,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,10 +72,14 @@ import androidx.compose.ui.platform.LocalContext
 import com.example.data.CachedProjectEntity
 import com.example.data.ProjectKind
 import com.example.data.io.WorkspaceBundleIo
+import com.example.data.runtime.JsWasmSandboxRunner
+import com.example.data.runtime.RuntimeLanguage
 import kotlinx.coroutines.launch
 import com.example.ui.ForgeViewModel
 import com.example.ui.GenState
+import com.example.ui.RuntimeRunState
 import com.example.ui.SubScreen
+import com.example.ui.isBusy
 import com.example.ui.components.CodeSyntaxTransformation
 import com.example.ui.components.ForgeCard
 import com.example.ui.components.GenOutputPanel
@@ -92,13 +99,19 @@ fun CodexScreen(
     val aiState by viewModel.codexAiState.collectAsStateWithLifecycle()
     val projects by viewModel.projects.collectAsStateWithLifecycle()
     val visualTier by viewModel.visualTier.collectAsStateWithLifecycle()
+    val codexRunState by viewModel.codexRunState.collectAsStateWithLifecycle()
+    val sandboxHistory by viewModel.codexSandboxHistory.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showTree by remember { mutableStateOf(false) }
+    var showSandbox by remember { mutableStateOf(false) }
+    var showStdin by remember { mutableStateOf(false) }
+    var probeExpr by remember { mutableStateOf("") }
+    var stdinText by remember { mutableStateOf("") }
     var highlightEnabled by remember { mutableStateOf(true) }
     var aiPrompt by remember { mutableStateOf("") }
-    var expandedFolders by remember { mutableStateOf(setOf("web", "games", "github")) }
+    var expandedFolders by remember { mutableStateOf(setOf("web", "games", "code", "github")) }
 
     val uploadFileLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -124,6 +137,19 @@ fun CodexScreen(
         }
     }
 
+    var consoleExportText by remember { mutableStateOf("") }
+    val exportConsoleLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null && consoleExportText.isNotBlank()) {
+            scope.launch {
+                WorkspaceBundleIo.writeTextToUri(context, uri, consoleExportText)
+                    .onSuccess { viewModel.showToast("Exported console output") }
+                    .onFailure { viewModel.showToast("Failed to export console output") }
+            }
+        }
+    }
+
     // Keep cursor-aware TextFieldValue synchronized with ViewModel code updates (AI/load/new file)
     var editorValue by remember { mutableStateOf(TextFieldValue(code)) }
     LaunchedEffect(code) {
@@ -133,15 +159,16 @@ fun CodexScreen(
         }
     }
 
-    val detectedLang by remember(title, code) {
-        derivedStateOf { detectCodeLanguage(title, code) }
+    val detectedLang = remember(title, code) {
+        detectCodeLanguage(title, code)
     }
-    val lineCount by remember(code) {
-        derivedStateOf { code.count { it == '\n' } + 1 }
+    val lineCount = remember(code) {
+        code.count { it == '\n' } + 1
     }
     val colorScheme = MaterialTheme.colorScheme
-    val syntaxTransformation = remember(highlightEnabled, detectedLang, colorScheme) {
-        if (!highlightEnabled || code.length > CodeSyntaxTransformation.MAX_HIGHLIGHT_CHARS) {
+    val isCodeTooLarge = code.length > CodeSyntaxTransformation.MAX_HIGHLIGHT_CHARS
+    val syntaxTransformation = remember(highlightEnabled, detectedLang, colorScheme, isCodeTooLarge) {
+        if (!highlightEnabled || isCodeTooLarge) {
             VisualTransformation.None
         } else {
             CodeSyntaxTransformation(
@@ -157,24 +184,23 @@ fun CodexScreen(
         }
     }
 
-    val groupedTree by remember(projects) {
-        derivedStateOf {
-            val map = linkedMapOf<String, MutableList<CachedProjectEntity>>()
-            projects.forEach { p ->
-                val folder = when {
-                    p.tagsCsv.contains("github", ignoreCase = true) -> "github"
-                    p.kind == ProjectKind.GAME.name -> "games"
-                    p.kind == ProjectKind.WEB_APP.name -> "web"
-                    p.kind == ProjectKind.IMAGE.name ||
-                        p.kind == ProjectKind.AUDIO.name ||
-                        p.kind == ProjectKind.VIDEO_STORYBOARD.name ||
-                        p.kind == ProjectKind.MUSIC_SCORE.name -> "media"
-                    else -> "deploy"
-                }
-                map.getOrPut(folder) { mutableListOf() }.add(p)
+    val groupedTree = remember(projects) {
+        val map = linkedMapOf<String, MutableList<CachedProjectEntity>>()
+        projects.forEach { p ->
+            val folder = when {
+                p.tagsCsv.contains("github", ignoreCase = true) -> "github"
+                p.kind == ProjectKind.GAME.name -> "games"
+                p.kind == ProjectKind.WEB_APP.name -> "web"
+                p.kind == ProjectKind.CODE.name || RuntimeLanguage.fromFileName(p.title) != null -> "code"
+                p.kind == ProjectKind.IMAGE.name ||
+                    p.kind == ProjectKind.AUDIO.name ||
+                    p.kind == ProjectKind.VIDEO_STORYBOARD.name ||
+                    p.kind == ProjectKind.MUSIC_SCORE.name -> "media"
+                else -> "deploy"
             }
-            map
+            map.getOrPut(folder) { mutableListOf() }.add(p)
         }
+        map
     }
 
     LazyColumn(
@@ -245,10 +271,10 @@ fun CodexScreen(
                             Icon(Icons.Rounded.Save, contentDescription = "Save file", tint = MaterialTheme.colorScheme.primary)
                         }
                         IconButton(
-                            onClick = { viewModel.openPreview(title, code) },
+                            onClick = { viewModel.runCodexFile() },
                             modifier = Modifier.testTag("codex_run_button")
                         ) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Run live preview", tint = MaterialTheme.colorScheme.tertiary)
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = "Run code or live preview", tint = MaterialTheme.colorScheme.tertiary)
                         }
                     }
                 }
@@ -283,11 +309,231 @@ fun CodexScreen(
                         label = { Text("Brain") },
                         leadingIcon = { Icon(Icons.Rounded.Psychology, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     )
+                    FilterChip(
+                        selected = showSandbox,
+                        onClick = { showSandbox = !showSandbox },
+                        label = { Text("JS Sandbox") },
+                        leadingIcon = { Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        modifier = Modifier.testTag("codex_js_sandbox_toggle")
+                    )
+                    AssistChip(
+                        onClick = { viewModel.openSubScreen(SubScreen.RUNTIME) },
+                        label = { Text("Run Lab") },
+                        leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        modifier = Modifier.testTag("codex_open_runtime_chip")
+                    )
                     AssistChip(
                         onClick = { viewModel.openSubScreen(SubScreen.PLUGINS_GITHUB) },
                         label = { Text("GitHub") },
                         leadingIcon = { Icon(Icons.Rounded.Web, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     )
+                }
+            }
+        }
+
+        // Collapsible Offline JS/Node.js Sandbox Debugger
+        item(key = "js_sandbox_panel") {
+            val isRunning = codexRunState is RuntimeRunState.Running
+            val isHtmlFile = detectedLang == "html"
+            AnimatedVisibility(visible = showSandbox) {
+                ForgeCard(modifier = Modifier.widthIn(max = 820.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.BugReport,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary
+                            )
+                            Column {
+                                Text(
+                                    text = "JS / Node Sandbox",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "V8 offline · 5s cap · Bounded logs",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (isHtmlFile) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer
+                            ) {
+                                Text(
+                                    text = "HTML <script>",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        JsWasmSandboxRunner.DEBUG_TEMPLATES.forEach { tpl ->
+                            AssistChip(
+                                onClick = {
+                                    probeExpr = viewModel.loadJsDebugTemplate(tpl.id)
+                                },
+                                label = { Text(tpl.label) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Code,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                modifier = Modifier.testTag("codex_sandbox_tpl_${tpl.id}")
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = probeExpr,
+                        onValueChange = { probeExpr = it },
+                        label = { Text("Quick expression / probe (optional)") },
+                        placeholder = { Text("e.g. module.exports.sum([10, 20])") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("codex_sandbox_expr_input")
+                    )
+
+                    AnimatedVisibility(visible = showStdin) {
+                        Column {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = stdinText,
+                                onValueChange = { stdinText = it },
+                                label = { Text("process.stdin.read() input") },
+                                placeholder = { Text("Optional stdin text") },
+                                minLines = 1,
+                                maxLines = 3,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("codex_sandbox_stdin_input")
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = { viewModel.runCodexJsSandbox(stdinText, probeExpr) },
+                            enabled = !isRunning,
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("codex_sandbox_run_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (isRunning) "Running…" else "Run Sandbox")
+                        }
+                        if (isRunning) {
+                            OutlinedButton(
+                                onClick = { viewModel.cancelCodexRun() },
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("codex_sandbox_cancel_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Stop,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Cancel")
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { showStdin = !showStdin },
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Text(if (showStdin) "Hide stdin" else "stdin")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                probeExpr = ""
+                                stdinText = ""
+                                viewModel.clearCodexSandboxHistory()
+                                viewModel.dismissCodexRunOutput()
+                            },
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("codex_sandbox_clear_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteSweep,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Clear")
+                        }
+                    }
+
+                    if (sandboxHistory.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            sandboxHistory.forEach { run ->
+                                val bg = if (run.ok) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.errorContainer
+                                }
+                                val fg = if (run.ok) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = bg
+                                ) {
+                                    Text(
+                                        text = "#${run.id} ${run.label} · ${if (run.ok) "ok" else "err(${run.exitCode})"} ${run.elapsedMs}ms",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = fg,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -407,7 +653,7 @@ fun CodexScreen(
                             viewModel.generateCodeFromPrompt(aiPrompt)
                             aiPrompt = ""
                         },
-                        enabled = aiState !is GenState.Loading && aiPrompt.isNotBlank(),
+                        enabled = !aiState.isBusy && aiPrompt.isNotBlank(),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -419,7 +665,7 @@ fun CodexScreen(
                     }
                     OutlinedButton(
                         onClick = { viewModel.transformCodexWithAi("QENGINE") },
-                        enabled = aiState !is GenState.Loading,
+                        enabled = !aiState.isBusy,
                         modifier = Modifier.height(48.dp)
                     ) {
                         Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -496,20 +742,43 @@ fun CodexScreen(
                 ) {
                     OutlinedButton(
                         onClick = { viewModel.transformCodexWithAi("REFACTOR") },
-                        enabled = aiState !is GenState.Loading,
+                        enabled = !aiState.isBusy,
                         modifier = Modifier.height(48.dp)
                     ) { Text("Refactor") }
                     OutlinedButton(
                         onClick = { viewModel.transformCodexWithAi("FIX") },
-                        enabled = aiState !is GenState.Loading,
+                        enabled = !aiState.isBusy,
                         modifier = Modifier.height(48.dp)
                     ) { Text("Review & Fix") }
                     OutlinedButton(
                         onClick = { viewModel.transformCodexWithAi("EXPLAIN") },
-                        enabled = aiState !is GenState.Loading,
+                        enabled = !aiState.isBusy,
                         modifier = Modifier.height(48.dp)
                     ) { Text("Explain") }
                 }
+            }
+        }
+
+        if (codexRunState !is RuntimeRunState.Idle) {
+            item(key = "codex_run_output") {
+                RuntimeConsoleCard(
+                    state = codexRunState,
+                    onCopy = { text ->
+                        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                        cm?.setPrimaryClip(android.content.ClipData.newPlainText("Codex Output", text))
+                        viewModel.showToast("Output copied")
+                    },
+                    onExport = { text ->
+                        consoleExportText = text
+                        exportConsoleLauncher.launch("codex-output.txt")
+                    },
+                    onAiFix = { err ->
+                        viewModel.loadCodeIntoRuntime(title, code)
+                        viewModel.fixRuntimeCodeWithAi(err)
+                    },
+                    onDismiss = { viewModel.dismissCodexRunOutput() },
+                    modifier = Modifier.widthIn(max = 820.dp)
+                )
             }
         }
 

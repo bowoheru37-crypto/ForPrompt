@@ -43,11 +43,19 @@ class CodeSyntaxTransformation(
 }
 
 private val KEYWORDS = setOf(
-    "const", "let", "var", "function", "return", "if", "else", "for", "while",
-    "switch", "case", "break", "continue", "class", "extends", "new", "try",
-    "catch", "finally", "async", "await", "import", "export", "from", "true",
-    "false", "null", "undefined", "fun", "val", "object", "data", "sealed",
-    "when", "override", "private", "public", "suspend", "package", "this"
+    // JS / Node / Kotlin / C / Go / Rust
+    "const", "let", "var", "function", "return", "if", "else", "elif", "elseif", "for", "while",
+    "switch", "case", "break", "continue", "class", "extends", "new", "try", "except",
+    "catch", "finally", "async", "await", "import", "export", "from", "true", "True",
+    "false", "False", "null", "None", "nil", "undefined", "fun", "val", "object", "data", "sealed",
+    "when", "override", "private", "public", "suspend", "package", "this",
+    // Python / Lua
+    "def", "pass", "lambda", "in", "and", "or", "not", "local", "then", "end", "do", "repeat", "until",
+    // Go / Rust / C
+    "func", "go", "defer", "chan", "struct", "type", "interface", "fn", "mut", "pub", "impl", "match",
+    "loop", "use", "mod", "enum", "int", "void", "char", "float", "double", "include", "define", "sizeof",
+    // WASM / WAT
+    "module", "param", "result", "i32", "i64", "f32", "f64", "call", "block"
 )
 
 fun detectCodeLanguage(fileName: String, content: String): String {
@@ -56,11 +64,21 @@ fun detectCodeLanguage(fileName: String, content: String): String {
         lower.endsWith(".html") || lower.endsWith(".htm") -> "html"
         lower.endsWith(".json") -> "json"
         lower.endsWith(".kt") || lower.endsWith(".kts") -> "kotlin"
-        lower.endsWith(".js") || lower.endsWith(".ts") -> "js"
+        lower.endsWith(".js") || lower.endsWith(".mjs") || lower.endsWith(".cjs") || lower.endsWith(".ts") -> "js"
+        lower.endsWith(".py") -> "python"
+        lower.endsWith(".lua") -> "lua"
+        lower.endsWith(".go") -> "go"
+        lower.endsWith(".rs") -> "rust"
+        lower.endsWith(".wat") || lower.endsWith(".wasm") -> "wat"
+        lower.endsWith(".c") || lower.endsWith(".h") -> "c"
         lower.endsWith(".css") -> "css"
         lower.endsWith(".yml") || lower.endsWith(".yaml") -> "yaml"
         lower.endsWith(".md") -> "markdown"
         content.contains("<!DOCTYPE", ignoreCase = true) || content.contains("<html", ignoreCase = true) -> "html"
+        content.contains("package main") && content.contains("func main") -> "go"
+        content.contains("fn main()") -> "rust"
+        content.contains("#include <") -> "c"
+        content.trimStart().startsWith("(module") -> "wat"
         content.trimStart().startsWith("{") -> "json"
         else -> "code"
     }
@@ -107,12 +125,31 @@ private fun highlightCode(
             continue
         }
 
-        // Markdown / YAML # comment or header
-        if (c == '#' && (language == "markdown" || language == "yaml") && (i == 0 || raw[i - 1] == '\n')) {
-            val end = raw.indexOf('\n', i + 1).let { if (it < 0) n else it }
-            addStyle(if (language == "markdown") tagStyle else commentStyle, i, end)
+        // Lua line comment --
+        if (c == '-' && i + 1 < n && raw[i + 1] == '-' && (language == "lua" || language == "code")) {
+            val end = raw.indexOf('\n', i + 2).let { if (it < 0) n else it }
+            addStyle(commentStyle, i, end)
             i = end
             continue
+        }
+
+        // WAT line comment ;;
+        if (c == ';' && i + 1 < n && raw[i + 1] == ';' && (language == "wat" || language == "code")) {
+            val end = raw.indexOf('\n', i + 2).let { if (it < 0) n else it }
+            addStyle(commentStyle, i, end)
+            i = end
+            continue
+        }
+
+        // Markdown / YAML / Python / C preprocessor #
+        if (c == '#' && (language == "markdown" || language == "yaml" || language == "python" || language == "c")) {
+            val isStart = i == 0 || raw[i - 1] == '\n'
+            if (isStart || language == "python") {
+                val end = raw.indexOf('\n', i + 1).let { if (it < 0) n else it }
+                addStyle(if (language == "markdown" || language == "c") tagStyle else commentStyle, i, end)
+                i = end
+                continue
+            }
         }
 
         // Strings: "...", '...', `...`

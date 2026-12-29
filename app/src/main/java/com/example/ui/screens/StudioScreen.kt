@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Movie
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Web
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -79,6 +81,7 @@ import com.example.ui.AppTab
 import com.example.ui.ForgeViewModel
 import com.example.ui.GenState
 import com.example.ui.SubScreen
+import com.example.ui.isBusy
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ForgeCard
 import com.example.ui.components.GenOutputPanel
@@ -101,6 +104,7 @@ fun StudioScreen(
 
     var promptText by remember { mutableStateOf("") }
     var selectedKind by remember { mutableStateOf(ProjectKind.WEB_APP) }
+    val enabledBrainCount = remember(brainItems) { brainItems.count { it.enabled } }
 
     val heroPainter = if (LocalInspectionMode.current) {
         painterResource(R.drawable.img_studio_hero)
@@ -163,7 +167,7 @@ fun StudioScreen(
                         )
                         StatusPill(
                             icon = Icons.Rounded.Psychology,
-                            label = "${brainItems.count { it.enabled }} Brain Active",
+                            label = "$enabledBrainCount Brain Active",
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -252,7 +256,7 @@ fun StudioScreen(
                 ) {
                     Button(
                         onClick = { viewModel.runUnifiedForge(promptText, selectedKind) },
-                        enabled = genState !is GenState.Loading,
+                        enabled = !genState.isBusy,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -299,9 +303,8 @@ fun StudioScreen(
 
         // QEngine Visual Lexicon v2 Optimizer Card (Optimized for Itel A70 / Low-Entry Mobile)
         item(key = "qengine_card") {
-            val activeTags = viewModel.activeTags()
-            val runtimePlan = remember(visualTier, selectedPresetKey, lexiconCount) {
-                if (lexiconCount > 0) VisualLexiconEngine.planRuntime(activeTags, visualTier) else null
+            val runtimePlan = remember(visualTier, selectedPresetKey, scenePresets, lexiconCount) {
+                if (lexiconCount > 0) VisualLexiconEngine.planRuntime(viewModel.activeTags(), visualTier) else null
             }
             ForgeCard(modifier = Modifier.widthIn(max = 760.dp)) {
                 Row(
@@ -437,7 +440,7 @@ fun StudioScreen(
                     StudioTile(
                         icon = Icons.Rounded.Psychology,
                         title = "Brain & Memory",
-                        subtitle = "${brainItems.count { it.enabled }} active",
+                        subtitle = "$enabledBrainCount active",
                         modifier = Modifier.weight(1f),
                         onClick = { viewModel.openSubScreen(SubScreen.BRAIN) }
                     )
@@ -485,6 +488,27 @@ fun StudioScreen(
                         subtitle = "ZIP · JSON · Sync",
                         modifier = Modifier.weight(1f),
                         onClick = { viewModel.navigateToTab(AppTab.HUB) }
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    StudioTile(
+                        icon = Icons.Rounded.Terminal,
+                        title = "Runtime Lab",
+                        subtitle = "Node·Py·Lua·Go·Rs·WASM·C",
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("studio_runtime_tile"),
+                        onClick = { viewModel.openSubScreen(SubScreen.RUNTIME) }
+                    )
+                    StudioTile(
+                        icon = Icons.Rounded.Forum,
+                        title = "AI Chat",
+                        subtitle = "Roles · Grounding",
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.navigateToTab(AppTab.CHAT) }
                     )
                 }
             }

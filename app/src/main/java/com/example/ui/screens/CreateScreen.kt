@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
@@ -49,7 +50,6 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -59,11 +59,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -91,6 +91,7 @@ import com.example.ui.AppTab
 import com.example.ui.ForgeViewModel
 import com.example.ui.GenState
 import com.example.ui.ImageGenState
+import com.example.ui.isBusy
 import com.example.ui.components.ForgeCard
 import com.example.ui.components.GenOutputPanel
 import com.example.ui.components.StatusPill
@@ -147,7 +148,7 @@ fun CreateScreen(
                 bottom = contentPadding.calculateBottomPadding()
             )
     ) {
-        TabRow(selectedTabIndex = subTab, containerColor = MaterialTheme.colorScheme.surface) {
+        PrimaryTabRow(selectedTabIndex = subTab, containerColor = MaterialTheme.colorScheme.surface) {
             tabs.forEachIndexed { idx, title ->
                 Tab(
                     selected = subTab == idx,
@@ -583,7 +584,7 @@ private fun WebGameLabSection(viewModel: ForgeViewModel) {
             Spacer(modifier = Modifier.height(12.dp))
             Button(
                 onClick = { viewModel.generateWebOrGame(prompt, isGame) },
-                enabled = state !is GenState.Loading,
+                enabled = !state.isBusy,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
@@ -744,7 +745,7 @@ private fun AudioMusicLabSection(viewModel: ForgeViewModel) {
                     onClick = { viewModel.speakText(input, rate, pitch) },
                     modifier = Modifier.weight(1f).height(48.dp)
                 ) {
-                    Icon(Icons.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Speak")
                 }
@@ -756,7 +757,7 @@ private fun AudioMusicLabSection(viewModel: ForgeViewModel) {
                 }
                 OutlinedButton(
                     onClick = { viewModel.generateTtsScript(input, twoSpeaker) },
-                    enabled = state !is GenState.Loading,
+                    enabled = !state.isBusy,
                     modifier = Modifier.weight(1f).height(48.dp)
                 ) {
                     Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -779,7 +780,7 @@ private fun AudioMusicLabSection(viewModel: ForgeViewModel) {
                 }
                 OutlinedButton(
                     onClick = { audioPicker.launch("audio/*") },
-                    enabled = state !is GenState.Loading,
+                    enabled = !state.isBusy,
                     modifier = Modifier.weight(1f).height(48.dp)
                 ) {
                     Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -800,7 +801,7 @@ private fun AudioMusicLabSection(viewModel: ForgeViewModel) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { viewModel.generateMusic(input.ifBlank { "Ambient cyberpunk synth motif" }) },
-                    enabled = state !is GenState.Loading,
+                    enabled = !state.isBusy,
                     modifier = Modifier.weight(1f).height(48.dp)
                 ) {
                     Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -904,7 +905,7 @@ private fun VideoLabSection(viewModel: ForgeViewModel) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { viewModel.generateVideoStoryboard(prompt, aspectRatio) },
-                    enabled = state !is GenState.Loading,
+                    enabled = !state.isBusy,
                     modifier = Modifier.weight(1f).height(50.dp)
                 ) {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -915,7 +916,7 @@ private fun VideoLabSection(viewModel: ForgeViewModel) {
                     onClick = {
                         videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                     },
-                    enabled = state !is GenState.Loading,
+                    enabled = !state.isBusy,
                     modifier = Modifier.weight(1f).height(50.dp)
                 ) {
                     Icon(Icons.Rounded.VideoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))

@@ -412,24 +412,19 @@ class ForgeRepository(
 
     // --- Seed starter plugins locally if empty (never blocks offline use) ---
 
-    suspend fun seedDefaultPluginsIfNeeded(hasAny: Boolean) {
-        if (hasAny) return
-        val defaults = listOf(
-            Triple("Search Grounding", "tool://google-search", "Live web grounding for Gemini queries"),
-            Triple("WebView Sandbox", "tool://webview-preview", "Instant in-app preview for HTML5 apps & games"),
-            Triple("Brain Context", "tool://auto-brain", "Inject enabled Knowledge, Memory & Skills into prompts"),
-            Triple("SAF Export", "tool://saf-bundle", "Export projects as single HTML or full ZIP bundles")
-        )
-        defaults.forEach { (name, endpoint, desc) ->
-            saveConnector(
-                kind = ConnectorKind.PLUGIN,
-                name = name,
-                endpointOrRepo = endpoint,
-                modelId = "",
-                description = desc,
-                enabled = true,
-                hasKey = false
-            )
+    suspend fun seedDefaultPluginsIfNeeded(existingEndpoints: Set<String> = emptySet()) {
+        com.example.data.EcosystemCatalog.defaultPlugins.forEach { seed ->
+            if (seed.endpoint !in existingEndpoints) {
+                saveConnector(
+                    kind = ConnectorKind.PLUGIN,
+                    name = seed.name,
+                    endpointOrRepo = seed.endpoint,
+                    modelId = "",
+                    description = seed.description,
+                    enabled = true,
+                    hasKey = false
+                )
+            }
         }
     }
 

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -303,6 +304,32 @@ fun HubScreen(
                     .testTag("open_providers_screen_card")
             )
         }
+        item(key = "manager_runtime") {
+            HubNavCard(
+                icon = Icons.Rounded.Terminal,
+                title = "Polyglot Runtime Lab",
+                subtitle = "Node.js · Python · Lua · Go · Rust · WASM · C",
+                onClick = { viewModel.openSubScreen(SubScreen.RUNTIME) },
+                modifier = Modifier
+                    .widthIn(max = 760.dp)
+                    .testTag("open_runtime_screen_card")
+            )
+        }
+        item(key = "ecosystem_pack") {
+            OutlinedButton(
+                onClick = { viewModel.installFullEcosystemPack() },
+                modifier = Modifier
+                    .widthIn(max = 760.dp)
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("hub_install_ecosystem_pack_button")
+            ) {
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Install Full Knowledge, Memory, Skills & Plugins Pack")
+            }
+        }
+
         item(key = "manager_plugins") {
             HubNavCard(
                 icon = Icons.Rounded.Extension,
