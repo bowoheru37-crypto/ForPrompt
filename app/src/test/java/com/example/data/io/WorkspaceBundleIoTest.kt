@@ -21,6 +21,7 @@ class WorkspaceBundleIoTest {
             .put("version", 2)
             .put("customInstruction", "Keep the code concise")
             .put("visualTier", "balanced")
+            .put("selectedPresetKey", "mobileGame")
             .put(
                 "projects",
                 JSONArray().put(
@@ -67,6 +68,7 @@ class WorkspaceBundleIoTest {
         assertEquals(listOf("security", "kotlin"), brainItem.tags)
         assertEquals("Keep the code concise", bundle.customInstruction)
         assertEquals("balanced", bundle.visualTierId)
+        assertEquals("mobileGame", bundle.selectedPresetKey)
     }
 
     @Test
@@ -92,6 +94,7 @@ class WorkspaceBundleIoTest {
         assertEquals(1, bundle.brainItems.size)
         assertEquals("Prompt review", bundle.brainItems.single().title)
         assertEquals(listOf("prompt", "review"), bundle.brainItems.single().tags)
+        assertEquals(null, bundle.selectedPresetKey)
     }
 
     @Test
@@ -130,6 +133,13 @@ class WorkspaceBundleIoTest {
             .toString()
 
         assertTrue(WorkspaceBundleIo.parseImportedJson(json).isFailure)
+    }
+
+    @Test
+    fun rejectsOversizedRawInputBeforeJsonParsing() {
+        val raw = "x".repeat(WorkspaceBundleIo.MAX_TEXT_IMPORT_BYTES + 1)
+
+        assertTrue(WorkspaceBundleIo.parseImportedJson(raw).isFailure)
     }
 
     @Test

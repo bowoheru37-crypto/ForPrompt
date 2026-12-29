@@ -3,6 +3,7 @@ package com.example.data.io
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import java.io.OutputStreamWriter
 import com.example.data.BrainCategory
 import com.example.data.CachedBrainItemEntity
 import com.example.data.CachedProjectEntity
@@ -37,7 +38,8 @@ data class ImportedBundle(
     val projects: List<ImportedProject>,
     val brainItems: List<ImportedBrainItem>,
     val customInstruction: String?,
-    val visualTierId: String?
+    val visualTierId: String?,
+    val selectedPresetKey: String? = null
 )
 
 /**
@@ -50,6 +52,16 @@ object WorkspaceBundleIo {
     private const val MAX_PROJECTS = 100
     private const val MAX_BRAIN_ITEMS = 200
     private const val MAX_SKILLS = 100
+
+    private fun requireTextBudget(values: Sequence<String>, label: String) {
+        var totalChars = 0L
+        values.forEach { value ->
+            totalChars += value.length.toLong()
+            require(totalChars <= MAX_TEXT_IMPORT_BYTES.toLong()) {
+                "$label text exceeds the 200 KiB safety budget; export fewer or smaller items."
+            }
+        }
+    }
 
     private fun checkedExport(json: String): String {
         require(json.toByteArray(Charsets.UTF_8).size <= MAX_TEXT_IMPORT_BYTES) {
@@ -71,6 +83,19 @@ object WorkspaceBundleIo {
         require(brainItems.size <= MAX_BRAIN_ITEMS) {
             "Workspace contains more than $MAX_BRAIN_ITEMS brain items; export was not truncated."
         }
+        requireTextBudget(
+            sequenceOf(customInstruction, visualTierId, selectedPresetKey) +
+                projects.asSequence().flatMap { project ->
+                    sequenceOf(
+                        project.title, project.prompt, project.code, project.language,
+                        project.aspectRatio, project.resolution, project.modelName, project.tagsCsv
+                    )
+                } +
+                brainItems.asSequence().flatMap { item ->
+                    sequenceOf(item.title, item.content, item.tagsCsv)
+                },
+            "Workspace"
+        )
         val root = JSONObject().apply {
             put("format", "forge-studio-backup")
             put("version", 2)
@@ -113,6 +138,12 @@ object WorkspaceBundleIo {
         require(skills.size <= MAX_SKILLS) {
             "Skills collection contains more than $MAX_SKILLS items; export was not truncated."
         }
+        requireTextBudget(
+            skills.asSequence().flatMap { skill ->
+                sequenceOf(skill.title, skill.content, skill.tagsCsv)
+            },
+            "Skills"
+        )
         val root = JSONObject().apply {
             put("format", "forge-studio-skills")
             put("version", 1)
@@ -131,6 +162,9 @@ object WorkspaceBundleIo {
     }
 
     fun parseImportedJson(raw: String): Result<ImportedBundle> = runCatching {
+        require(raw.length <= MAX_TEXT_IMPORT_BYTES) {
+            "Workspace import exceeds the 200 KiB limit."
+        }
         require(raw.toByteArray(Charsets.UTF_8).size <= MAX_TEXT_IMPORT_BYTES) {
             "Workspace import exceeds the 200 KiB limit."
         }
@@ -229,7 +263,8 @@ object WorkspaceBundleIo {
             projects = projectsList,
             brainItems = brainList,
             customInstruction = obj.optString("customInstruction").takeIf { it.isNotBlank() },
-            visualTierId = obj.optString("visualTier").takeIf { it.isNotBlank() }
+            visualTierId = obj.optString("visualTier").takeIf { it.isNotBlank() },
+            selectedPresetKey = obj.optString("selectedPresetKey").takeIf { it.isNotBlank() }
         )
     }
 
@@ -242,8 +277,14 @@ object WorkspaceBundleIo {
                     var total = 0
                     while (total < buf.size) {
                         val read = input.read(buf, total, buf.size - total)
-                        if (read <= 0) break
-                        total += read
+                        if (read < 0) break
+                        if (read == 0) {
+                            val single = input.read()
+                            if (single < 0) break
+                            buf[total++] = single.toByte()
+                        } else {
+                            total += read
+                        }
                     }
                     if (total > MAX_TEXT_IMPORT_BYTES) {
                         throw IllegalStateException("File exceeds 200 KB text limit.")
@@ -258,8 +299,9 @@ object WorkspaceBundleIo {
         withContext(Dispatchers.IO) {
             runCatching {
                 context.contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(text.toByteArray(Charsets.UTF_8))
-                    out.flush()
+                    val writer = OutputStreamWriter(out, Charsets.UTF_8)
+                    writer.write(text)
+                    writer.flush()
                 } ?: throw IllegalStateException("Unable to write to destination.")
             }
         }

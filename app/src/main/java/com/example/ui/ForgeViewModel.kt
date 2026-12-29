@@ -1138,12 +1138,19 @@ class ForgeViewModel(
         }
         val bundle = parsed.getOrThrow()
         viewModelScope.launch {
-            bundle.visualTierId?.let { tid ->
-                VisualTier.entries.firstOrNull { it.id == tid }?.let { preferences.setVisualTier(it.id) }
+            bundle.visualTierId?.let { tierId ->
+                VisualTier.entries.firstOrNull { it.id == tierId }?.let {
+                    preferences.setVisualTier(it.id)
+                }
             }
+            bundle.selectedPresetKey?.let { preferences.setSelectedPresetKey(it) }
             bundle.customInstruction?.let { preferences.setCustomInstruction(it) }
+
+            var savedProjects = 0
+            var savedBrainItems = 0
+            var failedItems = 0
             bundle.projects.forEach { project ->
-                repository.saveProject(
+                val result = repository.saveProject(
                     title = project.title,
                     kind = project.kind,
                     prompt = project.prompt,
@@ -1155,17 +1162,21 @@ class ForgeViewModel(
                     tags = project.tags,
                     starred = project.starred
                 )
+                if (result.isSuccess) savedProjects++ else failedItems++
             }
             bundle.brainItems.forEach { item ->
-                repository.saveBrainItem(
+                val result = repository.saveBrainItem(
                     category = item.category,
                     title = item.title,
                     content = item.content,
                     enabled = item.enabled,
                     tags = item.tags
                 )
+                if (result.isSuccess) savedBrainItems++ else failedItems++
             }
-            _toastMessage.value = "Imported ${bundle.projects.size} project(s) & ${bundle.brainItems.size} brain/skill item(s)"
+            val summary = "Imported $savedProjects/${bundle.projects.size} project(s) and " +
+                "$savedBrainItems/${bundle.brainItems.size} brain/skill item(s)"
+            _toastMessage.value = if (failedItems == 0) summary else "$summary; $failedItems item(s) failed to save."
         }
     }
 
