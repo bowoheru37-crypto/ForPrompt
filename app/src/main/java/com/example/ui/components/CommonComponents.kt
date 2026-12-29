@@ -1,6 +1,10 @@
 package com.example.ui.components
 
 import android.annotation.SuppressLint
+import android.os.Build
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedVisibility
@@ -520,20 +524,47 @@ fun WebViewPreviewDialog(
                 AndroidView(
                     factory = { ctx ->
                         WebView(ctx).apply {
-                            webViewClient = WebViewClient()
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?,
+                                    request: WebResourceRequest?
+                                ): Boolean {
+                                    val target = request?.url ?: return true
+                                    return target.scheme != "https" || target.host != "preview.invalid"
+                                }
+
+                                override fun onRenderProcessGone(
+                                    view: WebView?,
+                                    detail: RenderProcessGoneDetail?
+                                ): Boolean {
+                                    onDismiss()
+                                    return true
+                                }
+                            }
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
                             settings.allowFileAccess = false
                             settings.allowContentAccess = false
-                            loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+                            settings.allowFileAccessFromFileURLs = false
+                            settings.allowUniversalAccessFromFileURLs = false
+                            settings.javaScriptCanOpenWindowsAutomatically = false
+                            settings.setSupportMultipleWindows(false)
+                            settings.blockNetworkLoads = true
+                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                settings.safeBrowsingEnabled = true
+                            }
+                            loadDataWithBaseURL("https://preview.invalid/", html, "text/html", "UTF-8", null)
                         }
                     },
                     onRelease = { wv ->
-                        wv.stopLoading()
-                        wv.loadUrl("about:blank")
-                        wv.clearHistory()
-                        wv.removeAllViews()
-                        wv.destroy()
+                        runCatching {
+                            wv.stopLoading()
+                            wv.loadUrl("about:blank")
+                            wv.clearHistory()
+                            wv.removeAllViews()
+                            wv.destroy()
+                        }
                     },
                     modifier = Modifier.fillMaxSize()
                 )
