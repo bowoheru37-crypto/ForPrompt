@@ -1,0 +1,149 @@
+# Stage 3 — Current-State Reconciliation and Open-Source Adoption Plan
+
+- Audit date: 2026-12-29
+- Repository: `bowoheru37-crypto/ForPrompt`
+- Working branch: `integration/forprompt-comprehensive-audit`
+- Audited branch head: `5a1ba573d064df46f860f1dd3ddaa0b203b0f882`
+- Scope: reconcile the earlier Stage 1–2 static audit against the current branch, record current CI evidence, prioritize remaining system work, and evaluate reusable open-source tooling.
+- Status: current-state source review recorded; full runtime and device acceptance remains in progress.
+
+## 1. Important audit reconciliation
+
+The earlier `STAGE_1_2_REPOSITORY_ARCHITECTURE_AUDIT.md` describes the earlier baseline commit `42ecbfecc7ce57ff82b808a260b20c3b34b42522`. It is historical evidence, not an accurate description of every current implementation. The following findings in that document have since changed and must not be treated as still-open defects:
+
+| Earlier finding | Current source evidence | Current assessment |
+|---|---|---|
+| Room destructive migration fallback | `ForgeDatabase.kt` is schema v2, registers explicit `MIGRATION_1_2`, and does not call `fallbackToDestructiveMigration()`. | Previous destructive-fallback finding is superseded. Schema export remains disabled and needs a deliberate schema-history improvement. |
+| Firestore snapshots only upsert non-empty lists | `ForgeRepository.kt` uses `reconcileCloudSnapshot`, transactionally computes tombstones/cutoffs, and DAO `replaceSynced` clears the synced subset before inserting current rows. | Empty snapshots and cloud removals are now handled in the current implementation path; retain regression coverage for all five entity types and pending local edits. |
+| GitHub import deletes the old clone before extraction | `GitHubRepoCloner.kt` extracts to a staging directory, validates limits/paths, then moves the old directory to backup and promotes staging with rollback attempt. | Atomic staging improvement is present. Add tests for failed promotion, cleanup, disk-full, symlink/path edge cases, and concurrent clone/delete. |
+| Clone path validation is not rooted | `resolveRepoDir` validates repository IDs and canonical direct-child parent; `listFiles` and `readFileText` validate canonical paths. | Root anchoring is present. Keep traversal and symlink regression tests. |
+| Provider/webhook endpoint policy missing | `RemoteEndpointPolicy` restricts HTTPS endpoints, guarded DNS, public IP ranges, and a dedicated localhost Ollama exception; `IntegrationsClient` disables redirects. | Core SSRF mitigations are present. Expand IPv4/IPv6 special-range, DNS, URL parsing, redirect, and timeout tests. |
+| Credential backup exclusions absent | Manifest references backup/data extraction XML; both XML files exclude `forge_key_vault.xml` for cloud backup and device transfer. | Vault exclusion is present. Validate actual backup/restore behavior and avoid assuming other user data should be excluded without product policy. |
+
+The historical audit document should remain preserved. Future updates must record new evidence in this current-state document or explicitly supersede a finding with a commit and tests; do not silently rewrite history.
+
+## 2. Current repository shape
+
+The current recursive Git tree contains one Android app module, Kotlin/Compose screens, core identity/security services, Room/Firestore repository, Firebase AI, GitHub import, workspace bundle I/O, endpoint integration client, audio/media helpers, Visual Lexicon assets, Firestore rules, Android unit/Robolectric/instrumented tests, and a dedicated Firestore emulator test suite.
+
+Current build baseline from `gradle/libs.versions.toml` and `app/build.gradle.kts`:
+- Android Gradle Plugin 9.1.1; Gradle distribution 9.3.1.
+- Kotlin 2.4.21; KSP 2.3.14.
+- Compile/target SDK 37; min SDK 24.
+- One Gradle module (`:app`).
+- Firebase BOM 35.1.0; Room 2.7.0; Coroutines 1.10.2.
+- Retrofit 2.12.0, OkHttp 4.10.0, Moshi 1.15.2, Coil 2.7.0.
+- JDK 17 in Android CI; Java source/target compatibility 11.
+- `gradle-wrapper.properties` exists, but wrapper scripts and wrapper JAR are not tracked. Builds currently invoke a separately installed Gradle 9.3.1.
+- `package.json` exists for Firestore tests, but there is no npm lockfile; transitive Node dependency reproducibility remains incomplete.
+- `app/src/main/AndroidManifest.xml` declares `RECORD_AUDIO`; verify the app has a user-visible, just-in-time permission rationale and only requests microphone access for active audio features.
+- `namespace = com.example` and application ID `com.aistudio.forgestudio.kvrpzx` are identity placeholders. Do not change them until the intended production identity and Firebase package registration are confirmed.
+- Release signing reads environment variables but defaults the keystore path to a repository-root JKS path. Release build must fail closed if release signing secrets are absent; generic keystore patterns should be ignored and secret scanning enabled.
+- `MainActivity` intentionally allows local guest mode. Cloud writes are guarded by Firebase UID equality in `ForgeRepository`; test account switch, sign-out, local data isolation, and guest-to-account semantics.
+
+## 3. Current CI evidence
+
+Workflow: [Android CI run 52436818179](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52436818179)
+
+Latest observed status at the time this document was written:
+- Firestore Security Rules Emulator Tests: **success**.
+- Android unit and Robolectric tests: **success**.
+- Android lint: **in progress**.
+- Ephemeral debug keystore, APK assembly/upload, and API 35 instrumented tests: **pending**.
+
+This is partial evidence only. Do not label the workflow, app, or branch fully green until every required job completes successfully on the exact commit. The previous emulator failure was caused by software CPU emulation being disabled on the hosted runner; the current workflow sets `ANDROID_I_WANT_MY_TCG=yes` and a 900-second boot timeout. This workaround still requires successful emulator boot and actual instrumentation results.
+
+## 4. Open-source repositories and adoption decisions
+
+Use upstream repositories as reference implementations and development tools. Do not copy an entire starter app over this project or add dependencies just because they are popular. Before any code is copied or adapted: pin an upstream commit/tag, verify the exact LICENSE and NOTICE files, inspect transitive dependencies, record provenance, preserve copyright/license notices, and add only the smallest required patch or dependency. A permissive license does not remove attribution or notice obligations.
+
+| Repository | License evidence | Relevant use | Decision |
+|---|---|---|---|
+| [android/performance-samples](https://github.com/android/performance-samples) | Apache-2.0 | Macrobenchmark, Baseline Profiles, startup/frame timing, JankStats and Compose recomposition tracing. | Adopt patterns and add measured performance gates; do not copy unrelated sample app modules. |
+| [square/leakcanary](https://github.com/square/leakcanary) | Apache-2.0 | Debug-only leak detection for Activity/Fragment/View lifecycle and retained objects. | Evaluate as debug/test-only dependency after checking compatibility and memory overhead; never ship debug watcher overhead in production. |
+| [mobile-dev-inc/Maestro](https://github.com/mobile-dev-inc/maestro) | Apache-2.0 | Black-box user journey tests across emulator and physical Android devices without adding app instrumentation code. | Adopt CLI/YAML flows for sign-in/guest, navigation, workspace, provider, import/export, error recovery and low-RAM smoke tests. |
+| [google/osv-scanner](https://github.com/google/osv-scanner) | Apache-2.0 | Dependency vulnerability and license scanning for Maven/Gradle and npm ecosystems; supports offline database mode after database download. | Add CI scan and license inventory; pin tool version and produce machine-readable evidence. |
+| [detekt/detekt](https://github.com/detekt/detekt) | Apache-2.0 | Kotlin static analysis, complexity/code-smell rules, baseline to prevent new issues. | Evaluate Gradle compatibility with AGP/Kotlin first; start in report-only/baseline mode, then enforce changed-code rules. |
+| [MobSF/mobsfscan](https://github.com/MobSF/mobsfscan) | LGPL-3.0 | Kotlin/Java/Android XML SAST and SARIF output. | Optional CI security scanner; treat LGPL obligations for the scanner separately from the app and do not bundle it into the APK. |
+| [googlesamples/android-testing-templates](https://github.com/googlesamples/android-testing-templates) | Apache-2.0 | Reference patterns for Android testing tools and test architecture. | Use as a test-design reference, not as a new runtime dependency. |
+
+### Adoption guardrails
+
+- Prefer AndroidX/platform components already present in the project over a second library that solves the same problem.
+- Do not introduce Hilt/Koin, a second HTTP stack, another persistence engine, or another image loader unless a measured architecture gap justifies replacement.
+- No paid cloud service, commercial-only test runner, required bank card, or proprietary SaaS dependency is part of the required baseline.
+- Third-party scanners must run with pinned versions and least-privilege permissions; do not expose secrets, source archives, signing material, or user data to external scanners.
+- Security scanner findings require triage; do not blindly auto-upgrade dependencies or fail builds on unreviewed false positives.
+
+## 5. Remaining implementation priorities
+
+### P0 — Reproducibility and CI completion
+1. Finish workflow 52436818179 and fix any exact-head failures.
+2. Restore a verified Gradle wrapper (wrapper scripts and JAR generated by the matching Gradle distribution); verify distribution checksum and use `./gradlew` in CI.
+3. Generate and commit an npm lockfile with deterministic npm install/ci workflow.
+4. Validate AGP/Gradle/Kotlin/KSP/JDK/SDK compatibility from a clean runner.
+5. Make debug and release signing behavior explicit: debug keystore ephemeral; release signing must fail closed without injected secrets and must never use a repository fallback.
+6. Keep CI permissions least-privileged and pin third-party GitHub Actions to reviewed immutable commit SHAs.
+
+### P0 — Identity, account isolation and data integrity
+1. Verify local guest data never appears in another user's cloud workspace.
+2. Verify UID change tears down previous listeners and cancels previous account-scoped operations.
+3. Exercise Firestore snapshot empty/deletion/conflict/offline/reconnect behavior for projects, messages, brain items, connectors and deploy records.
+4. Exercise pending deletion tombstones, collection clear cutoff, replay after reconnect, retry failure and user switching.
+5. Add Room schema export and checked-in schema history; test migration from every supported prior version and preserve data.
+
+### P0 — Security boundaries
+1. Add adversarial tests for URL parser, DNS resolution, IPv4/IPv6 special-purpose ranges, redirect handling, metadata endpoints, malformed ports, credentials, fragments and encoded path inputs.
+2. Add ZIP/import tests for traversal, symlink-like entries, duplicate paths, archive bombs, corrupt archives, file/byte caps, disk-full, cancellation, rollback and concurrent operations.
+3. Verify GitHub slug/branch validation and ensure imported content is treated as untrusted data (never executed automatically).
+4. Audit WebView preview: JavaScript bridge disabled unless strictly required, file/content access disabled, mixed content denied, safe base URL/origin, external links opened explicitly, and renderer crashes handled.
+5. Verify provider key lifecycle: encryption/authentication, rotation, deletion, restore failure, logs redaction, no cloud sync and no accidental clipboard/analytics exposure.
+6. Add secret scanning, dependency SCA, Kotlin/Android SAST and license inventory.
+
+### P1 — Runtime reliability and feature contracts
+1. Map every UI action to ViewModel/use-case/repository/provider behavior and test loading, empty, success, failure, retry, cancellation and lifecycle disposal.
+2. Validate Firebase App Check/Auth with a configured non-production Firebase project; missing configuration must fail gracefully and be documented.
+3. Validate AI streaming, provider fallback, response schema, timeout, cancellation, partial output, token/size caps and local Ollama behavior.
+4. Validate audio capture/playback lifecycle, runtime permission prompts, audio focus, interruption and resource release.
+5. Validate workspace import/export round trips, versioned schema compatibility, atomic writes and corruption recovery.
+6. Ensure user-facing UI never reports success for unpersisted or partially completed operations.
+
+### P1 — Low-end Android performance and accessibility
+Target device acceptance includes itel A70 class hardware (Android 13 / low-memory constraints) plus a representative API 24+ device matrix.
+- Measure cold/warm startup, frame time/jank, memory peak/steady state, allocations/GC, battery/thermal behavior, image decoding, scrolling, import/export and AI streaming.
+- Establish a baseline before setting budgets; avoid arbitrary numeric performance claims without measurements.
+- Use Macrobenchmark/Baseline Profiles and JankStats where supported.
+- Bound concurrent work, archive extraction, image/audio buffers, caches and list sizes; cancel work when screens/lifecycle leave.
+- Verify responsive layouts, touch target size, font scaling, contrast, TalkBack labels and keyboard/IME behavior.
+- Test background/foreground, rotation, process death, low storage, no network and permission denial.
+- Use physical low-end hardware for acceptance; emulator performance is not a substitute.
+
+### P2 — Architecture and maintainability
+- Keep one canonical implementation for endpoint policy, secure key storage, Room/cloud serialization, workspace bundle validation, and test helpers.
+- Reduce unused dependencies only after call-site and build-graph analysis.
+- Avoid broad module decomposition until dependency boundaries and build performance show measurable value.
+- Version and validate Firestore/client data contracts from one canonical schema source where practical.
+- Resolve Visual Lexicon duplicate source files only after proving references and provenance; no destructive cleanup by filename similarity.
+- Update README, architecture map, security model, ADRs, changelog and execution ledger with tested commit hashes and evidence.
+
+## 6. Acceptance evidence required before merge
+
+- [ ] Clean Gradle sync/build using checked-in wrapper and pinned JDK/SDK.
+- [ ] Debug and release assemble; release signing fails closed when secrets are absent.
+- [ ] Unit, Robolectric, Android instrumented and Firestore emulator tests pass.
+- [ ] Maestro critical-path flows pass on emulator and a physical low-memory Android device.
+- [ ] Room migrations and offline sync/deletion/replay regression tests pass.
+- [ ] Import/export security and endpoint SSRF regression tests pass.
+- [ ] OSV dependency scan, license inventory, Kotlin/Android SAST and secret scanning reviewed.
+- [ ] Macrobenchmark results recorded and no regression against the measured baseline.
+- [ ] No P0/P1 issue remains without explicit risk acceptance.
+- [ ] README/audit/issue ledger updated; exact tested commit SHA recorded.
+- [ ] No merge to `main` before all required checks pass.
+
+## 7. Execution record
+
+- 2026-12-29: Reconciled earlier static audit against current branch code and marked superseded findings.
+- 2026-12-29: Confirmed current Room v2 explicit migration, snapshot reconciliation/tombstones, staged GitHub clone promotion, canonical path checks, guarded remote DNS/redirect policy, and backup exclusions by source inspection.
+- 2026-12-29: Confirmed Firestore emulator tests and Android unit/Robolectric tests passed in workflow 52436818179; Android lint was still running and remaining Android steps were pending at last observation.
+- 2026-12-29: Evaluated candidate open-source repositories and license evidence. No third-party runtime dependency or copied source has been added by this review.
+- Next action: finish exact-head CI run, then implement the highest-risk uncovered regression tests and fixes in small commits on this integration branch.
