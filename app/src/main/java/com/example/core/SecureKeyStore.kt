@@ -86,93 +86,132 @@ class StudioPreferences(private val context: Context) {
 }
 
 /**
- * Local device-only API key vault encrypted with Android Keystore AES-256-GCM.
- * Raw API keys for optional third-party providers never leave the device and are
- * never written to Firestore.
+ * Local device-only API key vault encrypted with an owner-scoped Android Keystore AES-256-GCM key.
+ * Provider credentials are isolated by the active workspace owner and never written to Firestore.
  */
-class SecureKeyStore(context: Context) {
+class SecureKeyStore(context: Context, ownerId: String) {
     private val prefs = context.getSharedPreferences("forge_key_vault", Context.MODE_PRIVATE)
-    private val keyAlias = "forge_studio_vault_key"
-    private val vaultLock = Any()
+    private val ownerId = ownerId.trim().also {
+        require(it.isNotEmpty() && it.length <= 128) { "A valid workspace owner is required." }
+    }
+    private val ownerNamespace = Base64.encodeToString(
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest(this.ownerId.toByteArray(Charsets.UTF_8))
+            .copyOf(12),
+        Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+    )
+    private val keyAlias = if (this.ownerId == LOCAL_GUEST_OWNER_ID) {
+        LEGACY_GUEST_KEY_ALIAS
+    } else {
+        "forge_studio_vault_" + ownerNamespace
+    }
 
-    @Volatile
-    private var cachedSecretKey: SecretKey? = null
+    private fun scopedStorageKey(providerId: String): String? {
+        if (!PROVIDER_ID_PATTERN.matches(providerId)) return null
+        return "k_" + ownerNamespace + "_" + providerId
+    }
 
-    private fun getOrCreateSecretKey(): SecretKey {
-        cachedSecretKey?.let { return it }
-        synchronized(vaultLock) {
-            cachedSecretKey?.let { return it }
-            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-            val existing = keyStore.getKey(keyAlias, null) as? SecretKey
-            if (existing != null) {
-                cachedSecretKey = existing
-                return existing
-            }
-            val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-            val spec = KeyGenParameterSpec.Builder(
-                keyAlias,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-            )
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build()
-            keyGen.init(spec)
-            val created = keyGen.generateKey()
-            cachedSecretKey = created
-            return created
+    private fun getOrCreateSecretKey(): SecretKey = synchronized(vaultLock) {
+        cachedSecretKeys[keyAlias]?.let { return@synchronized it }
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = keyStore.getKey(keyAlias, null) as? SecretKey
+        if (existing != null) {
+            cachedSecretKeys[keyAlias] = existing
+            return@synchronized existing
         }
+        val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        val spec = KeyGenParameterSpec.Builder(
+            keyAlias,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        keyGen.init(spec)
+        keyGen.generateKey().also { cachedSecretKeys[keyAlias] = it }
     }
 
     fun saveKey(providerId: String, rawKey: String): Boolean = synchronized(vaultLock) {
-        if (providerId.isBlank()) return@synchronized false
+        val storageKey = scopedStorageKey(providerId) ?: return@synchronized false
+        if (rawKey.length > MAX_PROVIDER_KEY_CHARS) return@synchronized false
         try {
-            if (rawKey.isBlank()) {
-                prefs.edit().remove("k_$providerId").apply()
-                return@synchronized true
+            val cleanKey = rawKey.trim()
+            if (cleanKey.isEmpty()) {
+                val editor = prefs.edit().remove(storageKey)
+                if (ownerId == LOCAL_GUEST_OWNER_ID) editor.remove("k_" + providerId)
+                return@synchronized editor.commit()
             }
+            val keyBytes = cleanKey.toByteArray(Charsets.UTF_8)
+            if (keyBytes.size > MAX_PROVIDER_KEY_BYTES) return@synchronized false
+
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
             val iv = cipher.iv
-            val encrypted = cipher.doFinal(rawKey.trim().toByteArray(Charsets.UTF_8))
+            val encrypted = cipher.doFinal(keyBytes)
             val combined = ByteArray(iv.size + encrypted.size)
             System.arraycopy(iv, 0, combined, 0, iv.size)
             System.arraycopy(encrypted, 0, combined, iv.size, encrypted.size)
             val encoded = Base64.encodeToString(combined, Base64.NO_WRAP)
-            prefs.edit().putString("k_$providerId", encoded).apply()
-            true
+            val editor = prefs.edit().putString(storageKey, encoded)
+            // Migrate the legacy unscoped entry only inside the local guest workspace.
+            if (ownerId == LOCAL_GUEST_OWNER_ID) editor.remove("k_" + providerId)
+            editor.commit()
         } catch (error: Exception) {
             // Never log exception messages or stack traces from cryptographic operations.
-            Log.e("SecureKeyStore", "Provider key encryption failed (${error.javaClass.simpleName}).")
+            Log.e("SecureKeyStore", "Provider key encryption failed (" + error.javaClass.simpleName + ").")
             false
         }
     }
 
     fun getKey(providerId: String): String? = synchronized(vaultLock) {
-        if (providerId.isBlank()) return@synchronized null
+        val storageKey = scopedStorageKey(providerId) ?: return@synchronized null
         try {
-            val encoded = prefs.getString("k_$providerId", null) ?: return@synchronized null
+            // Existing unscoped credentials are visible only to their original local guest context.
+            val encoded = prefs.getString(storageKey, null)
+                ?: if (ownerId == LOCAL_GUEST_OWNER_ID) prefs.getString("k_" + providerId, null) else null
+                ?: return@synchronized null
+            if (encoded.length > MAX_ENCODED_VALUE_CHARS) return@synchronized null
             val combined = Base64.decode(encoded, Base64.NO_WRAP)
-            if (combined.size <= 12) return@synchronized null
-            val iv = combined.copyOfRange(0, 12)
-            val cipherText = combined.copyOfRange(12, combined.size)
+            if (combined.size <= GCM_IV_BYTES + GCM_TAG_BYTES ||
+                combined.size > MAX_ENCRYPTED_VALUE_BYTES) return@synchronized null
+            val iv = combined.copyOfRange(0, GCM_IV_BYTES)
+            val cipherText = combined.copyOfRange(GCM_IV_BYTES, combined.size)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(128, iv))
             String(cipher.doFinal(cipherText), Charsets.UTF_8)
         } catch (error: Exception) {
             // Never log exception messages or stack traces from cryptographic operations.
-            Log.e("SecureKeyStore", "Provider key decryption failed (${error.javaClass.simpleName}).")
+            Log.e("SecureKeyStore", "Provider key decryption failed (" + error.javaClass.simpleName + ").")
             null
         }
     }
 
-    fun removeKey(providerId: String) = synchronized(vaultLock) {
-        if (providerId.isBlank()) return@synchronized
-        prefs.edit().remove("k_$providerId").apply()
+    fun removeKey(providerId: String): Boolean = synchronized(vaultLock) {
+        val storageKey = scopedStorageKey(providerId) ?: return@synchronized false
+        val editor = prefs.edit().remove(storageKey)
+        if (ownerId == LOCAL_GUEST_OWNER_ID) editor.remove("k_" + providerId)
+        editor.commit()
     }
 
     fun getMaskedHint(providerId: String): String {
         val value = getKey(providerId) ?: return "No key saved"
-        return if (value.length <= 6) "••••••" else "${value.take(4)}••••${value.takeLast(3)}"
+        return if (value.length <= 6) "••••••" else value.take(4) + "••••" + value.takeLast(3)
+    }
+
+    private companion object {
+        const val MAX_PROVIDER_KEY_CHARS = 8_192
+        private const val LOCAL_GUEST_OWNER_ID = "local_guest"
+        private const val LEGACY_GUEST_KEY_ALIAS = "forge_studio_vault_key"
+        private const val GCM_IV_BYTES = 12
+        private const val GCM_TAG_BYTES = 16
+        private const val MAX_PROVIDER_KEY_BYTES = MAX_PROVIDER_KEY_CHARS * 4
+        private const val MAX_ENCRYPTED_VALUE_BYTES =
+            MAX_PROVIDER_KEY_BYTES + GCM_IV_BYTES + GCM_TAG_BYTES
+        private const val MAX_ENCODED_VALUE_CHARS =
+            ((MAX_ENCRYPTED_VALUE_BYTES + 2) / 3) * 4
+        private val PROVIDER_ID_PATTERN = Regex("[a-z0-9_]{1,120}")
+        private val vaultLock = Any()
+        private val cachedSecretKeys = mutableMapOf<String, SecretKey>()
     }
 }
