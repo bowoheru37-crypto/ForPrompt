@@ -220,9 +220,9 @@ data class DeployRecord(
 
 // --- Room Entities (Offline-First Local Cache) ---
 
-@Entity(tableName = "cached_projects")
+@Entity(tableName = "cached_projects", primaryKeys = ["userId", "id"])
 data class CachedProjectEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val userId: String,
     val title: String,
     val kind: String,
@@ -238,9 +238,9 @@ data class CachedProjectEntity(
     val synced: Boolean
 )
 
-@Entity(tableName = "cached_messages")
+@Entity(tableName = "cached_messages", primaryKeys = ["userId", "id"])
 data class CachedMessageEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val userId: String,
     val sessionId: String,
     val role: String,
@@ -251,9 +251,9 @@ data class CachedMessageEntity(
     val synced: Boolean
 )
 
-@Entity(tableName = "cached_brain_items")
+@Entity(tableName = "cached_brain_items", primaryKeys = ["userId", "id"])
 data class CachedBrainItemEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val userId: String,
     val category: String,
     val title: String,
@@ -264,9 +264,9 @@ data class CachedBrainItemEntity(
     val synced: Boolean
 )
 
-@Entity(tableName = "cached_connectors")
+@Entity(tableName = "cached_connectors", primaryKeys = ["userId", "id"])
 data class CachedConnectorEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val userId: String,
     val kind: String,
     val name: String,
@@ -279,9 +279,9 @@ data class CachedConnectorEntity(
     val synced: Boolean
 )
 
-@Entity(tableName = "cached_deploy_records")
+@Entity(tableName = "cached_deploy_records", primaryKeys = ["userId", "id"])
 data class CachedDeployRecordEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val userId: String,
     val projectTitle: String,
     val target: String,
