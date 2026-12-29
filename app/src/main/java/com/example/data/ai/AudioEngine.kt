@@ -141,7 +141,7 @@ class AudioEngine(context: Context) {
         outputStream: OutputStream
     ) = withContext(Dispatchers.IO) {
         val sampleRate = 22050
-        val pcm = synthesizePcm(notesHz, bpm, sampleRate)
+        val pcm = PcmMelodySynthesizer.synthesize(notesHz, bpm, sampleRate)
         val dataSize = pcm.size * 2
         val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
             put("RIFF".toByteArray(Charsets.US_ASCII))
@@ -159,9 +159,19 @@ class AudioEngine(context: Context) {
             putInt(dataSize)
         }.array()
         outputStream.write(header)
-        val pcmBytes = ByteBuffer.allocate(dataSize).order(ByteOrder.LITTLE_ENDIAN)
-        pcm.forEach { pcmBytes.putShort(it) }
-        outputStream.write(pcmBytes.array())
+        // Stream PCM in bounded chunks instead of allocating a second full-size audio buffer.
+        val pcmBytes = ByteArray(16 * 1024)
+        var sampleIndex = 0
+        while (sampleIndex < pcm.size) {
+            val sampleCount = minOf(pcmBytes.size / 2, pcm.size - sampleIndex)
+            for (i in 0 until sampleCount) {
+                val sample = pcm[sampleIndex + i].toInt()
+                pcmBytes[i * 2] = sample.toByte()
+                pcmBytes[i * 2 + 1] = (sample shr 8).toByte()
+            }
+            outputStream.write(pcmBytes, 0, sampleCount * 2)
+            sampleIndex += sampleCount
+        }
         outputStream.flush()
     }
 
