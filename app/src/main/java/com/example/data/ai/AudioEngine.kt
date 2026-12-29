@@ -28,6 +28,8 @@ class AudioEngine(context: Context) {
     @Volatile
     private var synthTrack: AudioTrack? = null
     @Volatile
+    private var melodyGeneration = 0L
+    @Volatile
     private var pendingUtterance: Triple<String, Float, Float>? = null
 
     init {
@@ -65,9 +67,9 @@ class AudioEngine(context: Context) {
     suspend fun playMelody(notesHz: List<Double>, bpm: Int = 112) = withContext(Dispatchers.Default) {
         stopMelody()
         if (notesHz.isEmpty()) return@withContext
+        val generation = melodyGeneration
         val sampleRate = 22050
-        val pcm = synthesizePcm(notesHz, bpm, sampleRate)
-        val totalSamples = pcm.size
+        val pcm = PcmMelodySynthesizer.synthesize(notesHz, bpm, sampleRate)
 
         val minBuf = AudioTrack.getMinBufferSize(
             sampleRate,
@@ -93,48 +95,44 @@ class AudioEngine(context: Context) {
             .build()
 
         synthTrack = track
-        track.write(pcm, 0, pcm.size)
-        track.play()
+        try {
+            check(track.state == AudioTrack.STATE_INITIALIZED) {
+                "Audio output could not be initialized."
+            }
+            val written = track.write(pcm, 0, pcm.size)
+            check(written == pcm.size) {
+                "Audio output accepted only " + written + " of " + pcm.size + " samples."
+            }
+            track.play()
 
-        val durationMs = ((totalSamples.toDouble() / sampleRate) * 1000).toLong() + 120L
-        var elapsed = 0L
-        while (isActive && elapsed < durationMs) {
-            kotlinx.coroutines.delay(50)
-            elapsed += 50
+            val durationMs = ((pcm.size.toDouble() / sampleRate) * 1000).toLong() + 120L
+            var elapsed = 0L
+            while (isActive && generation == melodyGeneration && elapsed < durationMs) {
+                kotlinx.coroutines.delay(50)
+                elapsed += 50
+            }
+        } finally {
+            if (synthTrack === track) {
+                synthTrack = null
+                releaseTrack(track)
+            }
         }
-        stopMelody()
     }
 
     fun stopMelody() {
-        try {
-            synthTrack?.stop()
-            synthTrack?.release()
-        } catch (_: Exception) {
-        } finally {
-            synthTrack = null
-        }
+        melodyGeneration += 1
+        val track = synthTrack
+        synthTrack = null
+        if (track != null) releaseTrack(track)
     }
 
-    private fun synthesizePcm(notesHz: List<Double>, bpm: Int, sampleRate: Int = 22050): ShortArray {
-        val beatSec = (60.0 / bpm.coerceIn(60, 180)) * 0.5
-        val noteSamples = (sampleRate * beatSec).toInt().coerceAtLeast(1000)
-        val totalSamples = noteSamples * notesHz.size
-        val pcm = ShortArray(totalSamples)
-        notesHz.forEachIndexed { idx, freq ->
-            val safeFreq = freq.coerceIn(130.0, 1047.0)
-            val start = idx * noteSamples
-            for (i in 0 until noteSamples) {
-                val t = i.toDouble() / sampleRate
-                val attack = (i.toDouble() / (noteSamples * 0.08)).coerceAtMost(1.0)
-                val release = ((noteSamples - i).toDouble() / (noteSamples * 0.25)).coerceAtMost(1.0)
-                val env = (attack * release).coerceIn(0.0, 1.0)
-                val fundamental = sin(2.0 * PI * safeFreq * t)
-                val harmonic = 0.25 * sin(4.0 * PI * safeFreq * t)
-                val sample = (fundamental + harmonic) * env * 0.45
-                pcm[start + i] = (sample * Short.MAX_VALUE).toInt().toShort()
-            }
+    private fun releaseTrack(track: AudioTrack) {
+        try {
+            if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop()
+        } catch (_: Exception) {
+        } finally {
+            runCatching { track.release() }
         }
-        return pcm
     }
 
     suspend fun renderMelodyToWav(
@@ -173,5 +171,44 @@ class AudioEngine(context: Context) {
         tts?.stop()
         tts?.shutdown()
         tts = null
+    }
+}
+
+internal object PcmMelodySynthesizer {
+    const val MAX_NOTES = 128
+    private const val DEFAULT_SAMPLE_RATE = 22050
+
+    fun synthesize(
+        notesHz: List<Double>,
+        bpm: Int,
+        sampleRate: Int = DEFAULT_SAMPLE_RATE
+    ): ShortArray {
+        require(notesHz.size <= MAX_NOTES) {
+            "Melody exceeds the " + MAX_NOTES + " note mobile safety limit."
+        }
+        require(sampleRate in 8_000..48_000) { "Unsupported audio sample rate." }
+        require(notesHz.all { it.isFinite() && it > 0.0 }) {
+            "Melody frequencies must be finite positive values."
+        }
+
+        val beatSec = (60.0 / bpm.coerceIn(60, 180)) * 0.5
+        val noteSamples = (sampleRate * beatSec).toInt().coerceAtLeast(1000)
+        val totalSamples = Math.multiplyExact(noteSamples, notesHz.size)
+        val pcm = ShortArray(totalSamples)
+        notesHz.forEachIndexed { idx, freq ->
+            val safeFreq = freq.coerceIn(130.0, 1047.0)
+            val start = idx * noteSamples
+            for (i in 0 until noteSamples) {
+                val t = i.toDouble() / sampleRate
+                val attack = (i.toDouble() / (noteSamples * 0.08)).coerceAtMost(1.0)
+                val release = ((noteSamples - i).toDouble() / (noteSamples * 0.25)).coerceAtMost(1.0)
+                val env = (attack * release).coerceIn(0.0, 1.0)
+                val fundamental = kotlin.math.sin(2.0 * Math.PI * safeFreq * t)
+                val harmonic = 0.25 * kotlin.math.sin(4.0 * Math.PI * safeFreq * t)
+                val sample = (fundamental + harmonic) * env * 0.45
+                pcm[start + i] = (sample * Short.MAX_VALUE).toInt().toShort()
+            }
+        }
+        return pcm
     }
 }
