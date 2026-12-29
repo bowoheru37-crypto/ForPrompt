@@ -237,3 +237,40 @@ Target device acceptance includes itel A70 class hardware (Android 13 / low-memo
 - This ledger update preserves the previous historical run table and records the new exact-head evidence separately.
 - No project source/assets were deleted; no force-push, PR merge, or main-branch mutation was performed.
 - Issue #1 must remain open until every P0/P1 acceptance item is either proven complete or explicitly risk-accepted with evidence. No percentage-complete claim is made without a closed test matrix.
+
+
+## 8. Verified repository and acceptance refresh — 2026-12-30 03:49 +0700
+
+### Git reconciliation (live API verification)
+- Default branch remains `main` at `78fb3b56c879edf456d967cd83cebf7873793282`.
+- Working branch `integration/forprompt-comprehensive-audit` is at `06189516127c9d971aff2b8043ae4f400a738207`.
+- GitHub compare reports integration **84 commits ahead, 0 behind** main; merge base equals main HEAD. The main-only commit was therefore incorporated into integration history by the selective reconciliation PR #2; no main branch update was performed.
+- PR #2 is closed with `merged_at` set and merge commit `df7b658f9f04df207eedade34c9550e060cfaeaf`. This supersedes earlier ledger statements that PR #2 was still dirty/open or that main's unique commit was pending. The merge direction was main → integration, not integration → main.
+- No force-push or history rewrite was performed. Preserve the merge commit and both parent histories.
+
+### Exact-head validation
+- Android CI [run #78](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52608704638) completed successfully on the exact integration HEAD `06189516127c9d971aff2b8043ae4f400a738207`.
+- Android job passed: unit/Robolectric, lint, ephemeral debug keystore, debug APK assembly, fail-closed release-signing guard, KVM/TCG setup, and API 35 instrumented tests.
+- Firestore security-rules emulator job passed, including locked npm installation and emulator test execution.
+- Run #77 failed because the GitHub slug normalization regression rejected query/fragment and repository subpaths. Commit `0618951` corrected parsing and the complete #78 run validates that correction. Run #77 remains a recorded failure, not a passing run.
+- #78 validates the current code at this exact SHA only. Future commits require a fresh exact-head run.
+
+### Current repository controls
+- Open master issue: #1. Keep it open until the remaining P0/P1 acceptance matrix is proven or explicitly risk-accepted.
+- PR #2: merged into integration; it is not a production promotion PR. Main remains unchanged at `78fb3b56`.
+- Latest verified branch comparison: integration ahead 84, behind 0.
+- Repository branch protection is currently disabled on main (GitHub branch metadata reports `protected=false`); consider enabling required checks and review protections before production promotion, subject to owner policy.
+
+### Remaining work — not yet accepted
+- **P0 data integrity:** validate Room v3 migrations from every supported schema; owner isolation, UID switch/listener teardown, tombstone outbox replay, conflict/empty snapshot/reconnect cases across all five entity families.
+- **P0 security:** adversarial IPv4/IPv6 special-range, DNS rebinding, redirects, metadata endpoint and URL parsing tests; import/archive traversal, duplicate, archive-bomb, corrupt-file, disk-full, cancellation, rollback and concurrency tests; vault rotate/delete/restore and secret-redaction evidence.
+- **P0 service integration:** configured non-production Firebase Auth/App Check/Firestore end-to-end tests and graceful offline/missing-config behavior.
+- **P1 runtime/device:** lifecycle interruption, process-death recovery, API 24/25 compatibility, Maestro critical flows, physical itel A70-class memory/GC/jank/thermal/battery/low-storage and accessibility validation.
+- **P1 supply chain:** pinned OSV/SCA, Kotlin/Android SAST, complete secret scan and dependency/license/provenance inventory with findings triaged.
+- **P2 release/tree:** final duplicate-responsibility/dead-code/documentation drift review; verify package identity and protected external release signing. Do not delete files solely because names look similar.
+
+### Execution record
+- 2026-12-30: Verified repository metadata, branch refs, issue/PR state, complete recent Actions run list, PR #2 merge metadata, compare counts, current Stage 3 audit and README.
+- 2026-12-30: Verified run #78's two jobs and every required step concluded successfully on exact HEAD `0618951`.
+- 2026-12-30: Corrected stale audit assertions: PR #2 is merged main→integration; integration is 84 ahead/0 behind; main remains at `78fb3b56`.
+- 2026-12-30: No application source was changed in this audit refresh. Remaining device/security acceptance is explicitly open; no zero-defect or 100% completion claim is made.
