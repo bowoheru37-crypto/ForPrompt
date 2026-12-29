@@ -30,14 +30,16 @@ internal object RemoteEndpointPolicy {
         return url
     }
 
-    fun guardedDns(systemDns: Dns = Dns.SYSTEM): Dns = Dns { hostname ->
-        require(!isLocalHostname(hostname)) {
-            "Local and internal network destinations are not allowed."
+    fun guardedDns(systemDns: Dns = Dns.SYSTEM): Dns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+            require(!isLocalHostname(hostname)) {
+                "Local and internal network destinations are not allowed."
+            }
+            val addresses = systemDns.lookup(hostname)
+            require(addresses.isNotEmpty()) { "Host did not resolve to an address." }
+            addresses.forEach(::requirePublicAddress)
+            return addresses
         }
-        val addresses = systemDns.lookup(hostname)
-        require(addresses.isNotEmpty()) { "Host did not resolve to an address." }
-        addresses.forEach(::requirePublicAddress)
-        addresses
     }
 
     private fun isLocalHostname(host: String): Boolean {
