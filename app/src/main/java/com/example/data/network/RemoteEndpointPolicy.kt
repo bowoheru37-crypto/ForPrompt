@@ -84,8 +84,6 @@ internal object RemoteEndpointPolicy {
             val first = bytes[0]
             val second = bytes[1]
             val isUniqueLocal = (first and 0xfe) == 0xfc
-            val isDocumentation = first == 0x20 && second == 0x01 &&
-                bytes[2] == 0x0d && bytes[3] == 0xb8
             // 2001::/23 is IETF protocol-assignment space (including Teredo and
             // other special-purpose ranges); 3fff::/20 is documentation space.
             val isSpecialPurpose = first == 0x20 && second == 0x01 &&
