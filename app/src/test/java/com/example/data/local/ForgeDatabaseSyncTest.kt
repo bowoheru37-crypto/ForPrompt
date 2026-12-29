@@ -1,6 +1,10 @@
 package com.example.data.local
 
+import androidx.room.Dao
 import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.PrimaryKey
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.withTransaction
@@ -170,16 +174,85 @@ class ForgeDatabaseSyncTest {
     }
 
     @Test
-    fun versionOneRoomDatabaseMigratesWithoutLosingCachedProjects() {
+    fun versionOneRoomDatabaseMigratesAllCachedFamiliesWithoutDataLoss() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val name = "forge-migration-test.db"
+        val name = "forge-migration-v1-test.db"
         context.deleteDatabase(name)
         val oldDatabase = Room.databaseBuilder(context, ForgeDatabaseV1::class.java, name)
             .allowMainThreadQueries()
             .build()
         runBlocking {
-            oldDatabase.projectDao().upsert(
-                project(id = "preserved", title = "Existing offline project", synced = false)
+            val dao = oldDatabase.dao()
+            dao.upsertProject(
+                LegacyCachedProjectV1(
+                    id = "project-v1",
+                    userId = "user-1",
+                    title = "Historical project",
+                    kind = "WEB_APP",
+                    prompt = "preserve this prompt",
+                    code = "preserve this code",
+                    language = "html",
+                    aspectRatio = "16:9",
+                    resolution = "720p",
+                    modelName = "legacy-model",
+                    tagsCsv = "legacy,migration",
+                    starred = true,
+                    updatedAtMs = 101L,
+                    synced = false
+                )
+            )
+            dao.upsertMessage(
+                LegacyCachedMessageV1(
+                    id = "message-v1",
+                    userId = "user-1",
+                    sessionId = "session-1",
+                    role = "user",
+                    text = "historical message",
+                    modelName = "legacy-model",
+                    attachmentLabel = "attachment.txt",
+                    createdAtMs = 102L,
+                    synced = true
+                )
+            )
+            dao.upsertBrainItem(
+                LegacyCachedBrainItemV1(
+                    id = "brain-v1",
+                    userId = "user-1",
+                    category = "KNOWLEDGE",
+                    title = "Historical brain item",
+                    content = "preserve knowledge",
+                    enabled = false,
+                    tagsCsv = "legacy,brain",
+                    updatedAtMs = 103L,
+                    synced = false
+                )
+            )
+            dao.upsertConnector(
+                LegacyCachedConnectorV1(
+                    id = "connector-v1",
+                    userId = "user-1",
+                    kind = "PROVIDER",
+                    name = "Historical provider",
+                    endpointOrRepo = "https://provider.example/v1",
+                    modelId = "legacy-model",
+                    description = "preserve connector",
+                    enabled = true,
+                    hasKey = false,
+                    updatedAtMs = 104L,
+                    synced = true
+                )
+            )
+            dao.upsertDeployRecord(
+                LegacyCachedDeployRecordV1(
+                    id = "deploy-v1",
+                    userId = "user-1",
+                    projectTitle = "Historical deployment",
+                    target = "HTML_SINGLE",
+                    configText = "legacy deploy config",
+                    status = "READY",
+                    updatedAtMs = 105L,
+                    synced = false
+                )
             )
         }
         oldDatabase.close()
@@ -189,14 +262,112 @@ class ForgeDatabaseSyncTest {
             .allowMainThreadQueries()
             .build()
         try {
-            val rows = runBlocking { migrated.projectDao().observeAll("user-1").first() }
-            assertEquals("Existing offline project", rows.single().title)
             runBlocking {
+                val project = migrated.projectDao().observeAll("user-1").first().single()
+                assertEquals("Historical project", project.title)
+                assertEquals("preserve this prompt", project.prompt)
+                assertEquals("preserve this code", project.code)
+                assertEquals("legacy,migration", project.tagsCsv)
+                assertTrue(project.starred)
+                assertFalse(project.synced)
+
+                val message = migrated.messageDao().observeAll("user-1").first().single()
+                assertEquals("historical message", message.text)
+                assertEquals("session-1", message.sessionId)
+                assertEquals("attachment.txt", message.attachmentLabel)
+
+                val brain = migrated.brainDao().observeAll("user-1").first().single()
+                assertEquals("Historical brain item", brain.title)
+                assertEquals("preserve knowledge", brain.content)
+                assertFalse(brain.enabled)
+
+                val connector = migrated.connectorDao().observeAll("user-1").first().single()
+                assertEquals("Historical provider", connector.name)
+                assertEquals("https://provider.example/v1", connector.endpointOrRepo)
+                assertFalse(connector.hasKey)
+
+                val deploy = migrated.deployRecordDao().observeAll("user-1").first().single()
+                assertEquals("Historical deployment", deploy.projectTitle)
+                assertEquals("legacy deploy config", deploy.configText)
+                assertEquals("READY", deploy.status)
+
                 migrated.pendingDeletionDao().enqueue(
-                    PendingDeletionEntity("user-1", "projects", "queued", 20L)
+                    PendingDeletionEntity("user-1", "projects", "queued-v1", 106L)
                 )
+                assertEquals(1, migrated.pendingDeletionDao().countForUser("user-1"))
             }
-            assertEquals(1, runBlocking { migrated.pendingDeletionDao().countForUser("user-1") })
+        } finally {
+            migrated.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun versionTwoRoomDatabaseMigratesAllCachedFamiliesAndPreservesTombstones() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "forge-migration-v2-test.db"
+        context.deleteDatabase(name)
+        val oldDatabase = Room.databaseBuilder(context, ForgeDatabaseV2::class.java, name)
+            .allowMainThreadQueries()
+            .build()
+        runBlocking {
+            val dao = oldDatabase.dao()
+            dao.upsertProject(
+                LegacyCachedProjectV1(
+                    "project-v2", "user-2", "V2 project", "GAME", "prompt-v2", "code-v2",
+                    "kotlin", "4:3", "1080p", "v2-model", "v2", false, 201L, true
+                )
+            )
+            dao.upsertMessage(
+                LegacyCachedMessageV1(
+                    "message-v2", "user-2", "session-v2", "model", "V2 message",
+                    "v2-model", "", 202L, true
+                )
+            )
+            dao.upsertBrainItem(
+                LegacyCachedBrainItemV1(
+                    "brain-v2", "user-2", "SKILL", "V2 skill", "skill body",
+                    true, "v2,skill", 203L, true
+                )
+            )
+            dao.upsertConnector(
+                LegacyCachedConnectorV1(
+                    "connector-v2", "user-2", "PLUGIN", "V2 plugin", "local",
+                    "plugin-model", "plugin description", false, false, 204L, true
+                )
+            )
+            dao.upsertDeployRecord(
+                LegacyCachedDeployRecordV1(
+                    "deploy-v2", "user-2", "V2 deployment", "WEB_ZIP",
+                    "v2 deploy config", "EXPORTED", 205L, true
+                )
+            )
+            dao.upsertPendingDeletion(
+                PendingDeletionEntity("user-2", "projects", "deleted-v2", 206L)
+            )
+        }
+        oldDatabase.close()
+
+        val migrated = Room.databaseBuilder(context, ForgeDatabase::class.java, name)
+            .addMigrations(ForgeDatabase.MIGRATION_2_3)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            runBlocking {
+                assertEquals("V2 project", migrated.projectDao().observeAll("user-2").first().single().title)
+                assertEquals("V2 message", migrated.messageDao().observeAll("user-2").first().single().text)
+                assertEquals("V2 skill", migrated.brainDao().observeAll("user-2").first().single().title)
+                assertEquals("V2 plugin", migrated.connectorDao().observeAll("user-2").first().single().name)
+                assertEquals(
+                    "V2 deployment",
+                    migrated.deployRecordDao().observeAll("user-2").first().single().projectTitle
+                )
+                assertEquals(
+                    listOf("deleted-v2"),
+                    migrated.pendingDeletionDao().getDocumentIds("user-2", "projects")
+                )
+                assertEquals(1, migrated.pendingDeletionDao().countForUser("user-2"))
+            }
         } finally {
             migrated.close()
             context.deleteDatabase(name)
@@ -234,17 +405,123 @@ class ForgeDatabaseSyncTest {
 }
 
 
+@Entity(tableName = "cached_projects")
+data class LegacyCachedProjectV1(
+    @PrimaryKey val id: String,
+    val userId: String,
+    val title: String,
+    val kind: String,
+    val prompt: String,
+    val code: String,
+    val language: String,
+    val aspectRatio: String,
+    val resolution: String,
+    val modelName: String,
+    val tagsCsv: String,
+    val starred: Boolean,
+    val updatedAtMs: Long,
+    val synced: Boolean
+)
+
+@Entity(tableName = "cached_messages")
+data class LegacyCachedMessageV1(
+    @PrimaryKey val id: String,
+    val userId: String,
+    val sessionId: String,
+    val role: String,
+    val text: String,
+    val modelName: String,
+    val attachmentLabel: String,
+    val createdAtMs: Long,
+    val synced: Boolean
+)
+
+@Entity(tableName = "cached_brain_items")
+data class LegacyCachedBrainItemV1(
+    @PrimaryKey val id: String,
+    val userId: String,
+    val category: String,
+    val title: String,
+    val content: String,
+    val enabled: Boolean,
+    val tagsCsv: String,
+    val updatedAtMs: Long,
+    val synced: Boolean
+)
+
+@Entity(tableName = "cached_connectors")
+data class LegacyCachedConnectorV1(
+    @PrimaryKey val id: String,
+    val userId: String,
+    val kind: String,
+    val name: String,
+    val endpointOrRepo: String,
+    val modelId: String,
+    val description: String,
+    val enabled: Boolean,
+    val hasKey: Boolean,
+    val updatedAtMs: Long,
+    val synced: Boolean
+)
+
+@Entity(tableName = "cached_deploy_records")
+data class LegacyCachedDeployRecordV1(
+    @PrimaryKey val id: String,
+    val userId: String,
+    val projectTitle: String,
+    val target: String,
+    val configText: String,
+    val status: String,
+    val updatedAtMs: Long,
+    val synced: Boolean
+)
+
+@Dao
+interface ForgeDatabaseV1Dao {
+    @Insert suspend fun upsertProject(item: LegacyCachedProjectV1)
+    @Insert suspend fun upsertMessage(item: LegacyCachedMessageV1)
+    @Insert suspend fun upsertBrainItem(item: LegacyCachedBrainItemV1)
+    @Insert suspend fun upsertConnector(item: LegacyCachedConnectorV1)
+    @Insert suspend fun upsertDeployRecord(item: LegacyCachedDeployRecordV1)
+}
+
+@Dao
+interface ForgeDatabaseV2Dao {
+    @Insert suspend fun upsertProject(item: LegacyCachedProjectV1)
+    @Insert suspend fun upsertMessage(item: LegacyCachedMessageV1)
+    @Insert suspend fun upsertBrainItem(item: LegacyCachedBrainItemV1)
+    @Insert suspend fun upsertConnector(item: LegacyCachedConnectorV1)
+    @Insert suspend fun upsertDeployRecord(item: LegacyCachedDeployRecordV1)
+    @Insert suspend fun upsertPendingDeletion(item: PendingDeletionEntity)
+}
+
 @Database(
     entities = [
-        CachedProjectEntity::class,
-        CachedMessageEntity::class,
-        CachedBrainItemEntity::class,
-        CachedConnectorEntity::class,
-        CachedDeployRecordEntity::class
+        LegacyCachedProjectV1::class,
+        LegacyCachedMessageV1::class,
+        LegacyCachedBrainItemV1::class,
+        LegacyCachedConnectorV1::class,
+        LegacyCachedDeployRecordV1::class
     ],
     version = 1,
     exportSchema = false
 )
 abstract class ForgeDatabaseV1 : RoomDatabase() {
-    abstract fun projectDao(): ProjectDao
+    abstract fun dao(): ForgeDatabaseV1Dao
+}
+
+@Database(
+    entities = [
+        LegacyCachedProjectV1::class,
+        LegacyCachedMessageV1::class,
+        LegacyCachedBrainItemV1::class,
+        LegacyCachedConnectorV1::class,
+        LegacyCachedDeployRecordV1::class,
+        PendingDeletionEntity::class
+    ],
+    version = 2,
+    exportSchema = false
+)
+abstract class ForgeDatabaseV2 : RoomDatabase() {
+    abstract fun dao(): ForgeDatabaseV2Dao
 }
