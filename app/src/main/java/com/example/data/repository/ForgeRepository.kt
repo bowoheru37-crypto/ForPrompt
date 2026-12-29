@@ -121,7 +121,7 @@ class ForgeRepository(
                             synced = true
                         )
                     }
-                    if (items.isNotEmpty()) localDb.projectDao().upsertAll(items)
+                    localDb.projectDao().replaceSynced(uid, items)
                     markCloudConnected()
                 }
                 .catch { error -> handleStreamError(error, uid, path) }
@@ -151,7 +151,7 @@ class ForgeRepository(
                             synced = true
                         )
                     }
-                    if (items.isNotEmpty()) localDb.messageDao().upsertAll(items)
+                    localDb.messageDao().replaceSynced(uid, items)
                     markCloudConnected()
                 }
                 .catch { error -> handleStreamError(error, uid, path) }
@@ -181,7 +181,7 @@ class ForgeRepository(
                             synced = true
                         )
                     }
-                    if (items.isNotEmpty()) localDb.brainDao().upsertAll(items)
+                    localDb.brainDao().replaceSynced(uid, items)
                     markCloudConnected()
                 }
                 .catch { error -> handleStreamError(error, uid, path) }
@@ -213,7 +213,7 @@ class ForgeRepository(
                             synced = true
                         )
                     }
-                    if (items.isNotEmpty()) localDb.connectorDao().upsertAll(items)
+                    localDb.connectorDao().replaceSynced(uid, items)
                     markCloudConnected()
                 }
                 .catch { error -> handleStreamError(error, uid, path) }
@@ -242,7 +242,7 @@ class ForgeRepository(
                             synced = true
                         )
                     }
-                    if (items.isNotEmpty()) localDb.deployRecordDao().upsertAll(items)
+                    localDb.deployRecordDao().replaceSynced(uid, items)
                     markCloudConnected()
                 }
                 .catch { error -> handleStreamError(error, uid, path) }
