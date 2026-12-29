@@ -31,6 +31,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.StudioPreferences
 import com.example.core.configureAppCheck
@@ -112,11 +114,16 @@ private fun ForgeAppRoot() {
     // Users can still optionally connect their Google Account inside Hub for cloud sync.
     val workspaceKey = currentUser?.uid ?: "local_guest"
     key(workspaceKey) {
-        val vm: ForgeViewModel = viewModel(
-            key = workspaceKey,
-            factory = ForgeViewModel.provideFactory(context, workspaceKey)
-        )
-        ForgeMainShell(viewModel = vm, currentUser = currentUser)
+        val workspaceOwner = remember { WorkspaceViewModelStoreOwner() }
+        DisposableEffect(workspaceOwner) {
+            onDispose { workspaceOwner.clear() }
+        }
+        CompositionLocalProvider(LocalViewModelStoreOwner provides workspaceOwner) {
+            val vm: ForgeViewModel = viewModel(
+                factory = ForgeViewModel.provideFactory(context, workspaceKey)
+            )
+            ForgeMainShell(viewModel = vm, currentUser = currentUser)
+        }
     }
 }
 
