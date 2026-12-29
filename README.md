@@ -31,7 +31,7 @@ gradle :app:lintDebug
 gradle :app:assembleDebug
 ```
 
-The Android CI workflow runs these three Gradle tasks on pushes to this integration branch and on pull requests. CI evidence is authoritative only after a run completes successfully on the exact commit being evaluated.
+The Android CI workflow runs JVM/Robolectric tests, Android lint, debug APK assembly, and API 35 Android instrumentation tests. A separate job runs Firestore security rules against the local emulator. CI evidence is authoritative only after every required job completes successfully on the exact commit being evaluated.
 
 Instrumented tests require an Android emulator or device:
 
@@ -39,7 +39,14 @@ Instrumented tests require an Android emulator or device:
 gradle :app:connectedDebugAndroidTest
 ```
 
-Firestore rules tests require Node.js, the Firebase CLI, and the Firestore emulator. The current rules test file uses Node's built-in test runner and `@firebase/rules-unit-testing`; dependency pinning and a reproducible emulator command are still pending.
+Firestore rules tests use the direct dependency versions pinned in `package.json` and the emulator configuration in `firebase.json`. Run locally with Node.js 24 and JDK 25:
+
+```bash
+npm install
+npm run test:rules
+```
+
+The test project is the local demo project `demo-forprompt`; no production Firebase credentials or network services are used. Direct npm dependencies are pinned; a committed npm lockfile remains an acceptance improvement for fully frozen transitive dependencies.
 
 ## Firebase configuration
 
@@ -53,6 +60,8 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 - Optional provider credentials are encrypted with Android Keystore AES-GCM and stored in app-private SharedPreferences.
 - Android Auto Backup and device-transfer rules explicitly exclude the provider key vault because its ciphertext depends on a device-bound Keystore key.
 - Firestore snapshot reconciliation replaces only cloud-synced rows inside Room transactions and preserves pending local edits, including when a remote collection becomes empty.
+- Room v2 persists owner-scoped deletion tombstones and migrates v1 databases without destructive fallback. Cloud delete intents replay only for the matching authenticated UID; chat clears are server-only and timestamp-bounded.
+- Local Ollama uses a dedicated no-redirect HTTP client restricted to `http://localhost:11434/v1`; Android cleartext is denied for every other destination.
 - Room destructive migration fallback is disabled. Any future schema version change must include and test an explicit data-preserving migration before release.
 - JKS and generic keystore files are ignored by Git.
 - Do not disable TLS verification or bypass the Firestore ownership checks to work around integration failures.

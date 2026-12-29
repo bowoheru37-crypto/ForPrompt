@@ -1,10 +1,7 @@
 {
-  "firestore": [
-    {
-      "database": "ai-studio-android-forgestu-643e15a0-c22b-4b2c-8c04-abbb6669f30a",
-      "rules": "firestore.rules"
-    }
-  ],
+  "firestore": {
+    "rules": "firestore.rules"
+  },
   "emulators": {
     "firestore": {
       "host": "127.0.0.1",
