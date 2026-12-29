@@ -60,9 +60,8 @@ import com.example.ui.screens.ProvidersScreen
 import com.example.ui.screens.SkillsScreen
 import com.example.ui.screens.StudioScreen
 import com.example.ui.theme.ForgeStudioTheme
-import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,14 +86,24 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ForgeAppRoot() {
     val context = LocalContext.current
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+    val firebaseAuth = remember(context) {
+        FirebaseApp.getApps(context).firstOrNull()?.let { app ->
+            runCatching { FirebaseAuth.getInstance(app) }.getOrNull()
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
+    var currentUser by remember(firebaseAuth) { mutableStateOf(firebaseAuth?.currentUser) }
+
+    DisposableEffect(firebaseAuth) {
+        val auth = firebaseAuth
+        if (auth == null) {
+            onDispose { }
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { updatedAuth ->
+                currentUser = updatedAuth.currentUser
+            }
+            auth.addAuthStateListener(listener)
+            onDispose { auth.removeAuthStateListener(listener) }
+        }
     }
 
     // Google Sign-In gate temporarily paused for direct full-feature local testing.

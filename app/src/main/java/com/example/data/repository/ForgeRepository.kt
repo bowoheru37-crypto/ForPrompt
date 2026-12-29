@@ -22,8 +22,8 @@ import com.example.data.ForgeProject
 import com.example.data.ProjectKind
 import com.example.data.SyncStatus
 import com.example.data.local.ForgeDatabase
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -53,41 +53,50 @@ import java.util.UUID
  * Uses the provisioned named database R.string.firestore_database_id exclusively.
  */
 class ForgeRepository(
-    private val db: FirebaseFirestore,
+    private val db: FirebaseFirestore?,
     private val localDb: ForgeDatabase,
-    private val userId: String
+    private val userId: String,
+    private val auth: FirebaseAuth? = runCatching { FirebaseAuth.getInstance() }.getOrNull()
 ) {
     constructor(context: Context, userId: String) : this(
-        db = FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
-        ),
+        db = FirebaseApp.getApps(context.applicationContext).firstOrNull()?.let { app ->
+            runCatching {
+                FirebaseFirestore.getInstance(
+                    app,
+                    context.applicationContext.getString(R.string.firestore_database_id)
+                )
+            }.getOrNull()
+        },
         localDb = ForgeDatabase.getInstance(context.applicationContext),
-        userId = userId
+        userId = userId,
+        auth = FirebaseApp.getApps(context.applicationContext).firstOrNull()?.let { app ->
+            runCatching { FirebaseAuth.getInstance(app) }.getOrNull()
+        }
     )
-
-    private val auth = Firebase.auth
     private val _syncStatus = MutableStateFlow(
         SyncStatus(
             isCloudConnected = false,
-            lastSyncedLabel = if (auth.currentUser?.uid == userId) "Connecting…" else "Local Test Mode"
+            lastSyncedLabel = if (db != null && auth?.currentUser?.uid == userId) "Connecting…" else "Local Test Mode"
         )
     )
     val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
 
     val isCloudAuthorized: Boolean
-        get() = auth.currentUser?.uid?.let { it.isNotBlank() && it == userId } == true
+        get() = db != null && auth?.currentUser?.uid?.let { it.isNotBlank() && it == userId } == true
 
     private fun requireUserId(): String {
-        val current = auth.currentUser?.uid
-        if (current.isNullOrBlank() || current != userId) {
-            throw IllegalStateException("Local Test Mode — connect Google account for cloud sync.")
+        val current = auth?.currentUser?.uid
+        if (db == null || current.isNullOrBlank() || current != userId) {
+            throw IllegalStateException("Cloud services are not configured or the active account does not match this workspace.")
         }
         return current
     }
 
     private fun newDocId(): String = UUID.randomUUID().toString().replace("-", "").take(20)
 
-    private fun userRoot(uid: String) = db.collection("users").document(uid)
+    private fun userRoot(uid: String) = requireNotNull(db) {
+        "Firebase Firestore is not configured."
+    }.collection("users").document(uid)
 
     private val deletableCollections = setOf(
         "projects", "messages", "brainItems", "connectors", "deployRecords"
@@ -145,7 +154,7 @@ class ForgeRepository(
     }
 
     private suspend fun flushPendingDeletions(uid: String) = deletionReplayMutex.withLock {
-        if (auth.currentUser?.uid != uid) return@withLock
+        if (auth?.currentUser?.uid != uid || db == null) return@withLock
         val dao = localDb.pendingDeletionDao()
         var failed = false
         dao.getForUser(uid).forEach { pending ->
@@ -383,7 +392,7 @@ class ForgeRepository(
             .firstOrNull()
         if (firestoreError == null && error is CancellationException) throw error
         val ex = firestoreError ?: (error as? Exception)
-        if (ex != null && auth.currentUser?.uid == uid) {
+        if (ex != null && auth?.currentUser?.uid == uid) {
             handleFirestoreError(ex, OperationType.LIST, path)
             _syncStatus.value = _syncStatus.value.copy(
                 isCloudConnected = false,
