@@ -55,6 +55,29 @@ class ExampleInstrumentedTest {
     }
 
     @Test
+    fun hubManagerDestinationsOpenAndReturnWithoutFirebaseConfiguration() {
+        assertTrue(FirebaseApp.getApps(composeRule.activity).isEmpty())
+        composeRule.onNodeWithTag("nav_hub").performClick()
+
+        val destinations = listOf(
+            "open_skills_screen_card" to "Skills & Pipelines",
+            "open_brain_screen_card" to "Knowledge & Memory",
+            "open_providers_screen_card" to "API Keys & Providers",
+            "open_plugins_screen_card" to "GitHub Installer"
+        )
+
+        destinations.forEach { (cardTag, screenTitle) ->
+            composeRule.onNodeWithTag(cardTag).performClick()
+            composeRule.onNodeWithText(screenTitle).fetchSemanticsNode()
+            composeRule.activity.runOnUiThread {
+                composeRule.activity.onBackPressedDispatcher.onBackPressed()
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Offline Cache & Cloud Sync").fetchSemanticsNode()
+        }
+    }
+
+    @Test
     fun cleartextIsAllowedOnlyForLocalhost() {
         val policy = NetworkSecurityPolicy.getInstance()
         assertTrue(policy.isCleartextTrafficPermitted("localhost"))
