@@ -27,6 +27,18 @@ class GitHubRepoCloner(private val context: Context) {
     private val reposRoot: File
         get() = File(context.filesDir, "cloned_repos").apply { mkdirs() }
 
+    /**
+     * Resolve only direct child directories created for owner__repo identifiers.
+     * Canonical-parent validation also rejects a repository directory replaced by a symlink.
+     */
+    private fun resolveRepoDir(repoId: String): File? {
+        if (!repoId.matches(Regex("[A-Za-z0-9._-]+__[A-Za-z0-9._-]+"))) return null
+        return runCatching {
+            val root = reposRoot.canonicalFile
+            File(root, repoId).canonicalFile.takeIf { it.parentFile == root }
+        }.getOrNull()
+    }
+
     companion object {
         private const val MAX_ARCHIVE_BYTES = 25L * 1024L * 1024L // 25 MB safety cap
         private const val MAX_EXTRACTED_BYTES = 35L * 1024L * 1024L // 35 MB safety cap
@@ -47,9 +59,13 @@ class GitHubRepoCloner(private val context: Context) {
     ): Result<ClonedRepoSummary> = withContext(Dispatchers.IO) {
         runCatching {
             val parts = fullName.trim('/').split("/")
-            require(parts.size == 2) { "Invalid repository slug: $fullName" }
-            val safeDirName = "${parts[0]}__${parts[1]}".replace(Regex("[^A-Za-z0-9._-]"), "_")
-            val targetDir = File(reposRoot, safeDirName)
+            require(parts.size == 2 && parts.all {
+                it.isNotBlank() && it != "." && it != ".." && it.matches(Regex("[A-Za-z0-9._-]+"))
+            }) { "Invalid repository slug: $fullName" }
+            val safeDirName = "${parts[0]}__${parts[1]}"
+            val targetDir = resolveRepoDir(safeDirName)
+                ?: throw SecurityException("Invalid repository storage path")
+            val stagingDir = File(reposRoot, ".${safeDirName}.staging-${System.currentTimeMillis()}")
             val tempZip = File(context.cacheDir, "gh_${safeDirName}.zip")
 
             try {
@@ -104,20 +120,21 @@ class GitHubRepoCloner(private val context: Context) {
                 }
                 if (!downloaded) throw IllegalStateException(lastErr)
 
-                // Replace old clone cleanly
-                if (targetDir.exists()) targetDir.deleteRecursively()
-                targetDir.mkdirs()
+                // Extract into a sibling staging directory. Keep the previous clone intact
+                // until the new archive has been fully validated and extracted.
+                if (stagingDir.exists()) stagingDir.deleteRecursively()
+                check(stagingDir.mkdirs()) { "Could not create repository staging directory." }
 
                 onProgress("Extracting files safely…")
-                val canonicalRoot = targetDir.canonicalPath + File.separator
+                val canonicalRoot = stagingDir.canonicalPath + File.separator
                 var fileCount = 0
                 var extractedBytes = 0L
                 val buf = ByteArray(8192)
 
                 ZipInputStream(tempZip.inputStream().buffered()).use { zis ->
                     var entry = zis.nextEntry
-                    while (entry != null && fileCount < MAX_FILES) {
-                        // Strip top-level GitHub wrapper folder (repo-branch/...)
+                    while (entry != null) {
+                        // Strip top-level GitHub wrapper folder (repo-branch/...).
                         val normalized = entry.name.replace('\\', '/')
                         val slashIdx = normalized.indexOf('/')
                         val relative = if (slashIdx >= 0 && slashIdx + 1 < normalized.length) {
@@ -127,21 +144,29 @@ class GitHubRepoCloner(private val context: Context) {
                             continue
                         }
 
-                        if (relative.isBlank() || relative.contains("..")) {
-                            entry = zis.nextEntry
-                            continue
+                        val segments = relative.split('/')
+                        if (relative.isBlank() || relative.startsWith('/') ||
+                            segments.any { it == "." || it == ".." }) {
+                            throw SecurityException("Blocked unsafe path in archive.")
                         }
 
-                        val outFile = File(targetDir, relative)
+                        val outFile = File(stagingDir, relative)
                         val canonicalOut = outFile.canonicalPath
                         if (!canonicalOut.startsWith(canonicalRoot)) {
-                            throw SecurityException("Blocked unsafe path in archive: $relative")
+                            throw SecurityException("Blocked unsafe path in archive.")
                         }
 
                         if (entry.isDirectory) {
-                            outFile.mkdirs()
+                            check(outFile.mkdirs() || outFile.isDirectory) {
+                                "Could not create extracted directory."
+                            }
                         } else {
-                            outFile.parentFile?.mkdirs()
+                            if (fileCount >= MAX_FILES) {
+                                throw IllegalStateException("Repository contains more than 450 files; import rejected.")
+                            }
+                            check(outFile.parentFile?.mkdirs() != false) {
+                                "Could not create extracted file directory."
+                            }
                             FileOutputStream(outFile).use { fos ->
                                 var read = zis.read(buf)
                                 while (read != -1) {
@@ -160,6 +185,21 @@ class GitHubRepoCloner(private val context: Context) {
                     }
                 }
 
+                // Promote the complete clone. If promotion fails, restore the prior clone.
+                val backupDir = File(reposRoot, ".${safeDirName}.backup-${System.currentTimeMillis()}")
+                var oldCloneMoved = false
+                if (targetDir.exists()) {
+                    check(targetDir.renameTo(backupDir)) {
+                        "Could not preserve the previous repository clone."
+                    }
+                    oldCloneMoved = true
+                }
+                if (!stagingDir.renameTo(targetDir)) {
+                    if (oldCloneMoved) backupDir.renameTo(targetDir)
+                    throw IllegalStateException("Could not activate the new repository clone.")
+                }
+                if (oldCloneMoved) backupDir.deleteRecursively()
+
                 ClonedRepoSummary(
                     id = safeDirName,
                     fullName = fullName,
@@ -171,6 +211,7 @@ class GitHubRepoCloner(private val context: Context) {
                 )
             } finally {
                 if (tempZip.exists()) tempZip.delete()
+                if (stagingDir.exists()) stagingDir.deleteRecursively()
             }
         }
     }
@@ -193,7 +234,7 @@ class GitHubRepoCloner(private val context: Context) {
     }
 
     suspend fun listFiles(repoId: String): List<ClonedFileEntry> = withContext(Dispatchers.IO) {
-        val dir = File(reposRoot, repoId)
+        val dir = resolveRepoDir(repoId) ?: return@withContext emptyList()
         if (!dir.exists() || !dir.isDirectory) return@withContext emptyList()
         val rootPath = dir.canonicalPath + File.separator
         dir.walkTopDown()
@@ -221,7 +262,12 @@ class GitHubRepoCloner(private val context: Context) {
     suspend fun readFileText(repoId: String, relativePath: String): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val dir = File(reposRoot, repoId)
+                val dir = resolveRepoDir(repoId)
+                    ?: throw SecurityException("Invalid repository identifier")
+                require(relativePath.isNotBlank() && !relativePath.startsWith('/') &&
+                    relativePath.replace('\\', '/').split('/').none { it == "." || it == ".." }) {
+                    "Invalid file path"
+                }
                 val target = File(dir, relativePath)
                 val rootCanon = dir.canonicalPath + File.separator
                 val targetCanon = target.canonicalPath
@@ -245,9 +291,7 @@ class GitHubRepoCloner(private val context: Context) {
         }
 
     suspend fun deleteRepo(repoId: String): Boolean = withContext(Dispatchers.IO) {
-        val dir = File(reposRoot, repoId)
-        val rootCanon = reposRoot.canonicalPath + File.separator
-        if (!dir.canonicalPath.startsWith(rootCanon)) return@withContext false
+        val dir = resolveRepoDir(repoId) ?: return@withContext false
         if (dir.exists()) dir.deleteRecursively() else true
     }
 }
