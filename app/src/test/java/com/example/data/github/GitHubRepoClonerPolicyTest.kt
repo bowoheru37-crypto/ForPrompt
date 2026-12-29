@@ -22,4 +22,23 @@ class GitHubRepoClonerPolicyTest {
             assertFalse(it, isSafeGitBranchName(it))
         }
     }
+
+    @Test
+    fun acceptsArchiveWithinEntryAndPathComplexityBudgets() {
+        assertTrue(isWithinArchiveExtractionBudget(1, 1))
+        assertTrue(
+            isWithinArchiveExtractionBudget(
+                MAX_ARCHIVE_ENTRY_COUNT,
+                MAX_ARCHIVE_PATH_SEGMENTS
+            )
+        )
+    }
+
+    @Test
+    fun rejectsArchivesOverEntryOrPathComplexityBudgets() {
+        assertFalse(isWithinArchiveExtractionBudget(MAX_ARCHIVE_ENTRY_COUNT + 1, 1))
+        assertFalse(isWithinArchiveExtractionBudget(1, MAX_ARCHIVE_PATH_SEGMENTS + 1))
+        assertFalse(isWithinArchiveExtractionBudget(-1, 1))
+        assertFalse(isWithinArchiveExtractionBudget(1, -1))
+    }
 }
