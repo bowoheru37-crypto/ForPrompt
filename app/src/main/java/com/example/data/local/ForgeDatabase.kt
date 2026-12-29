@@ -44,7 +44,7 @@ interface ProjectDao {
         val pendingIds = getUnsynced(uid).mapTo(hashSetOf()) { it.id }
         pendingIds.addAll(excludedIds)
         clearSynced(uid)
-        upsertAll(items.filterNot { it.id in pendingIds })
+        upsertAll(items.filter { it.userId == uid && it.id !in pendingIds })
     }
 }
 
@@ -63,7 +63,7 @@ interface MessageDao {
     suspend fun upsert(item: CachedMessageEntity)
 
     @Query("DELETE FROM cached_messages WHERE userId = :uid AND id = :id")
-    suspend fun deleteById(id: String)
+    suspend fun deleteById(uid: String, id: String)
 
     @Query("DELETE FROM cached_messages WHERE userId = :uid")
     suspend fun clearUser(uid: String)
@@ -76,7 +76,7 @@ interface MessageDao {
         val pendingIds = getUnsynced(uid).mapTo(hashSetOf()) { it.id }
         pendingIds.addAll(excludedIds)
         clearSynced(uid)
-        upsertAll(items.filterNot { it.id in pendingIds })
+        upsertAll(items.filter { it.userId == uid && it.id !in pendingIds })
     }
 }
 
@@ -95,7 +95,7 @@ interface BrainDao {
     suspend fun upsert(item: CachedBrainItemEntity)
 
     @Query("DELETE FROM cached_brain_items WHERE userId = :uid AND id = :id")
-    suspend fun deleteById(id: String)
+    suspend fun deleteById(uid: String, id: String)
 
     @Query("DELETE FROM cached_brain_items WHERE userId = :uid AND synced = 1")
     suspend fun clearSynced(uid: String)
@@ -105,7 +105,7 @@ interface BrainDao {
         val pendingIds = getUnsynced(uid).mapTo(hashSetOf()) { it.id }
         pendingIds.addAll(excludedIds)
         clearSynced(uid)
-        upsertAll(items.filterNot { it.id in pendingIds })
+        upsertAll(items.filter { it.userId == uid && it.id !in pendingIds })
     }
 }
 
@@ -124,7 +124,7 @@ interface ConnectorDao {
     suspend fun upsert(item: CachedConnectorEntity)
 
     @Query("DELETE FROM cached_connectors WHERE userId = :uid AND id = :id")
-    suspend fun deleteById(id: String)
+    suspend fun deleteById(uid: String, id: String)
 
     @Query("DELETE FROM cached_connectors WHERE userId = :uid AND synced = 1")
     suspend fun clearSynced(uid: String)
@@ -134,7 +134,7 @@ interface ConnectorDao {
         val pendingIds = getUnsynced(uid).mapTo(hashSetOf()) { it.id }
         pendingIds.addAll(excludedIds)
         clearSynced(uid)
-        upsertAll(items.filterNot { it.id in pendingIds })
+        upsertAll(items.filter { it.userId == uid && it.id !in pendingIds })
     }
 }
 
@@ -153,7 +153,7 @@ interface DeployRecordDao {
     suspend fun upsert(item: CachedDeployRecordEntity)
 
     @Query("DELETE FROM cached_deploy_records WHERE userId = :uid AND id = :id")
-    suspend fun deleteById(id: String)
+    suspend fun deleteById(uid: String, id: String)
 
     @Query("DELETE FROM cached_deploy_records WHERE userId = :uid AND synced = 1")
     suspend fun clearSynced(uid: String)
@@ -163,7 +163,7 @@ interface DeployRecordDao {
         val pendingIds = getUnsynced(uid).mapTo(hashSetOf()) { it.id }
         pendingIds.addAll(excludedIds)
         clearSynced(uid)
-        upsertAll(items.filterNot { it.id in pendingIds })
+        upsertAll(items.filter { it.userId == uid && it.id !in pendingIds })
     }
 }
 
