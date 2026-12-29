@@ -5,7 +5,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.assertExists
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.firebase.FirebaseApp
@@ -51,8 +50,8 @@ class ExampleInstrumentedTest {
             FirebaseApp.getApps(composeRule.activity).isEmpty()
         )
         composeRule.onNodeWithTag("nav_hub").performClick()
-        composeRule.onNodeWithTag("hub_sign_in_button").assertExists()
-        composeRule.onNodeWithText("Offline Cache & Cloud Sync").assertExists()
+        composeRule.onNodeWithTag("hub_sign_in_button").fetchSemanticsNode()
+        composeRule.onNodeWithText("Offline Cache & Cloud Sync").fetchSemanticsNode()
     }
 
     @Test
