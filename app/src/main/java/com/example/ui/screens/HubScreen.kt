@@ -66,8 +66,7 @@ import com.example.ui.ForgeViewModel
 import com.example.ui.SubScreen
 import com.example.ui.components.ForgeCard
 import com.example.ui.components.StatusPill
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
+import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -75,12 +74,13 @@ import kotlinx.coroutines.withContext
 @Composable
 fun HubScreen(
     viewModel: ForgeViewModel,
-    contentPadding: PaddingValues
+    contentPadding: PaddingValues,
+    currentUser: FirebaseUser?
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
-    val user = Firebase.auth.currentUser
+    val user = currentUser
 
     val darkMode by viewModel.darkMode.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()

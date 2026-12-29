@@ -1,6 +1,11 @@
 package com.example
 
 import android.security.NetworkSecurityPolicy
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertExists
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -9,6 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Rule
 import org.junit.runner.RunWith
 
 /**
@@ -18,6 +24,9 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class ExampleInstrumentedTest {
+  @get:Rule
+  val composeRule = createAndroidComposeRule<MainActivity>()
+
   @Test
   fun useAppContext() {
     // Context of the app under test.
@@ -40,6 +49,18 @@ class ExampleInstrumentedTest {
         } finally {
             scenario.close()
         }
+    }
+
+
+    @Test
+    fun hubTabRendersWithoutFirebaseConfiguration() {
+        assertTrue(
+            "Hub must support the documented local-only mode.",
+            FirebaseApp.getApps(composeRule.activity).isEmpty()
+        )
+        composeRule.onNodeWithTag("nav_hub").performClick()
+        composeRule.onNodeWithTag("hub_sign_in_button").assertExists()
+        composeRule.onNodeWithText("Offline Cache & Cloud Sync").assertExists()
     }
 
     @Test

@@ -62,6 +62,7 @@ import com.example.ui.screens.StudioScreen
 import com.example.ui.theme.ForgeStudioTheme
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -114,12 +115,12 @@ private fun ForgeAppRoot() {
             key = workspaceKey,
             factory = ForgeViewModel.provideFactory(context, workspaceKey)
         )
-        ForgeMainShell(viewModel = vm)
+        ForgeMainShell(viewModel = vm, currentUser = currentUser)
     }
 }
 
 @Composable
-private fun ForgeMainShell(viewModel: ForgeViewModel) {
+private fun ForgeMainShell(viewModel: ForgeViewModel, currentUser: FirebaseUser?) {
     val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
     val subScreen by viewModel.subScreen.collectAsStateWithLifecycle()
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
@@ -237,7 +238,7 @@ private fun ForgeMainShell(viewModel: ForgeViewModel) {
                         AppTab.CHAT -> ChatScreen(viewModel = viewModel, contentPadding = adjustedPadding)
                         AppTab.CREATE -> CreateScreen(viewModel = viewModel, contentPadding = adjustedPadding)
                         AppTab.CODEX -> CodexScreen(viewModel = viewModel, contentPadding = adjustedPadding)
-                        AppTab.HUB -> HubScreen(viewModel = viewModel, contentPadding = adjustedPadding)
+                        AppTab.HUB -> HubScreen(viewModel = viewModel, contentPadding = adjustedPadding, currentUser = currentUser)
                     }
                 }
             }
