@@ -25,7 +25,17 @@ data class ImportedBundle(
  */
 object WorkspaceBundleIo {
 
-    const val MAX_TEXT_IMPORT_BYTES = 200 * 1024 // 200 KB cap for smooth mobile editing
+    const val MAX_TEXT_IMPORT_BYTES = 200 * 1024 // 200 KiB cap for smooth mobile editing
+    private const val MAX_PROJECTS = 100
+    private const val MAX_BRAIN_ITEMS = 200
+    private const val MAX_SKILLS = 100
+
+    private fun checkedExport(json: String): String {
+        require(json.toByteArray(Charsets.UTF_8).size <= MAX_TEXT_IMPORT_BYTES) {
+            "Workspace export exceeds the 200 KiB import limit. Export fewer or smaller items."
+        }
+        return json
+    }
 
     fun exportWorkspaceJson(
         projects: List<CachedProjectEntity>,
@@ -34,6 +44,12 @@ object WorkspaceBundleIo {
         visualTierId: String,
         selectedPresetKey: String
     ): String {
+        require(projects.size <= MAX_PROJECTS) {
+            "Workspace contains more than $MAX_PROJECTS projects; export was not truncated."
+        }
+        require(brainItems.size <= MAX_BRAIN_ITEMS) {
+            "Workspace contains more than $MAX_BRAIN_ITEMS brain items; export was not truncated."
+        }
         val root = JSONObject().apply {
             put("format", "forge-studio-backup")
             put("version", 2)
@@ -42,7 +58,7 @@ object WorkspaceBundleIo {
             put("selectedPresetKey", selectedPresetKey)
             put("customInstruction", customInstruction)
             put("projects", JSONArray().apply {
-                projects.take(100).forEach { p ->
+                projects.forEach { p ->
                     put(JSONObject().apply {
                         put("title", p.title)
                         put("kind", p.kind)
@@ -54,7 +70,7 @@ object WorkspaceBundleIo {
                 }
             })
             put("brainItems", JSONArray().apply {
-                brainItems.take(200).forEach { b ->
+                brainItems.forEach { b ->
                     put(JSONObject().apply {
                         put("category", b.category)
                         put("title", b.title)
@@ -65,10 +81,13 @@ object WorkspaceBundleIo {
                 }
             })
         }
-        return root.toString(2)
+        return checkedExport(root.toString(2))
     }
 
     fun exportSkillsJson(skills: List<CachedBrainItemEntity>): String {
+        require(skills.size <= MAX_SKILLS) {
+            "Skills collection contains more than $MAX_SKILLS items; export was not truncated."
+        }
         val root = JSONObject().apply {
             put("format", "forge-studio-skills")
             put("version", 1)
@@ -83,49 +102,72 @@ object WorkspaceBundleIo {
                 }
             })
         }
-        return root.toString(2)
+        return checkedExport(root.toString(2))
     }
 
     fun parseImportedJson(raw: String): Result<ImportedBundle> = runCatching {
+        require(raw.toByteArray(Charsets.UTF_8).size <= MAX_TEXT_IMPORT_BYTES) {
+            "Workspace import exceeds the 200 KiB limit."
+        }
         val obj = JSONObject(raw.trim())
+        val format = obj.optString("format")
+        val version = obj.optInt("version", -1)
+        val isBackup = format == "forge-studio-backup" && version == 2
+        val isSkills = format == "forge-studio-skills" && version == 1
+        require(isBackup || isSkills) {
+            "Unsupported workspace format or version. Expected Forge Studio backup v2 or skills v1."
+        }
+
         val projectsList = mutableListOf<Triple<String, ProjectKind, String>>()
         val brainList = mutableListOf<Triple<BrainCategory, String, Pair<String, List<String>>>>()
 
-        val pArr = obj.optJSONArray("projects")
+        val pArr = if (isBackup) obj.optJSONArray("projects") else null
+        require(pArr == null || pArr.length() <= MAX_PROJECTS) {
+            "Workspace contains more than $MAX_PROJECTS projects."
+        }
         if (pArr != null) {
-            for (i in 0 until minOf(pArr.length(), 100)) {
-                val p = pArr.optJSONObject(i) ?: continue
+            for (i in 0 until pArr.length()) {
+                val p = pArr.getJSONObject(i)
                 val title = p.optString("title").trim()
                 val code = p.optString("code")
-                if (title.isNotBlank() && code.isNotBlank()) {
-                    projectsList.add(Triple(title, ProjectKind.safeParse(p.optString("kind")), code))
+                require(title.isNotBlank() && code.isNotBlank()) {
+                    "Project entry $i is missing a title or code."
                 }
+                projectsList.add(Triple(title, ProjectKind.safeParse(p.optString("kind")), code))
             }
         }
 
-        val bArr = obj.optJSONArray("brainItems")
+        val bArr = if (isBackup) obj.optJSONArray("brainItems") else null
+        require(bArr == null || bArr.length() <= MAX_BRAIN_ITEMS) {
+            "Workspace contains more than $MAX_BRAIN_ITEMS brain items."
+        }
         if (bArr != null) {
-            for (i in 0 until minOf(bArr.length(), 200)) {
-                val b = bArr.optJSONObject(i) ?: continue
+            for (i in 0 until bArr.length()) {
+                val b = bArr.getJSONObject(i)
                 val title = b.optString("title").trim()
-                val content = b.optString("content").trim()
-                if (title.isNotBlank() && content.isNotBlank()) {
-                    val tags = b.optString("tags").split(",").map { it.trim() }.filter { it.isNotBlank() }
-                    brainList.add(Triple(BrainCategory.safeParse(b.optString("category")), title, content to tags))
+                val itemContent = b.optString("content").trim()
+                require(title.isNotBlank() && itemContent.isNotBlank()) {
+                    "Brain item $i is missing a title or content."
                 }
+                val tags = b.optString("tags").split(",").map { it.trim() }.filter { it.isNotBlank() }
+                brainList.add(Triple(BrainCategory.safeParse(b.optString("category")), title, itemContent to tags))
             }
         }
 
-        val sArr = obj.optJSONArray("skills")
+        val sArr = if (isSkills) obj.optJSONArray("skills") else null
+        require(sArr == null || sArr.length() <= MAX_SKILLS) {
+            "Skills export contains more than $MAX_SKILLS items."
+        }
         if (sArr != null) {
-            for (i in 0 until minOf(sArr.length(), 100)) {
-                val s = sArr.optJSONObject(i) ?: continue
+            for (i in 0 until sArr.length()) {
+                val s = sArr.getJSONObject(i)
                 val title = s.optString("title").trim()
-                val content = s.optString("content").trim()
-                if (title.isNotBlank() && content.isNotBlank()) {
-                    val tags = s.optString("tags").split(",").map { it.trim() }.filter { it.isNotBlank() }
-                    brainList.add(Triple(BrainCategory.SKILL, title, content to tags))
+                val itemContent = s.optString("content").trim()
+                require(title.isNotBlank() && itemContent.isNotBlank()) {
+                    "Skill entry $i is missing a title or content."
                 }
+                val tags = s.optString("tags").split(",").map { it.trim() }.filter { it.isNotBlank() }
+                brainList.add(Triple(BrainCategory.SKILL, title, itemContent to tags))
             }
         }
 
