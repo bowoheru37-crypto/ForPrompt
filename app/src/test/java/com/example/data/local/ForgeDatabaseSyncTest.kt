@@ -141,6 +141,35 @@ class ForgeDatabaseSyncTest {
     }
 
     @Test
+    fun versionOneFixtureUsesHistoricalSingleColumnPrimaryKey() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "forge-v1-schema-fixture-test.db"
+        context.deleteDatabase(name)
+        val legacy = Room.databaseBuilder(context, ForgeDatabaseV1::class.java, name)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val cursor = legacy.openHelper.readableDatabase.query(
+                "PRAGMA table_info('cached_projects')"
+            )
+            val primaryKeys = mutableSetOf<String>()
+            cursor.use {
+                val nameIndex = it.getColumnIndexOrThrow("name")
+                val primaryKeyIndex = it.getColumnIndexOrThrow("pk")
+                while (it.moveToNext()) {
+                    if (it.getInt(primaryKeyIndex) > 0) {
+                        primaryKeys += it.getString(nameIndex)
+                    }
+                }
+            }
+            assertEquals(setOf("id"), primaryKeys)
+        } finally {
+            legacy.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
     fun versionOneRoomDatabaseMigratesWithoutLosingCachedProjects() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "forge-migration-test.db"
