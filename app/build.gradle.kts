@@ -1,5 +1,13 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 
+plugins {
+  alias(libs.plugins.android.application)
+  alias(libs.plugins.kotlin.compose)
+  alias(libs.plugins.google.devtools.ksp)
+  alias(libs.plugins.secrets)
+  alias(libs.plugins.google.services)
+}
+
 // Release signing is supplied only by the build environment. Never fall back to a
 // repository-local keystore or silently produce a release with incomplete credentials.
 val releaseKeystorePath = providers.environmentVariable("KEYSTORE_PATH").orNull
@@ -21,14 +29,6 @@ if (releaseTaskRequested) {
     "Release signing is not configured. Supply KEYSTORE_PATH, STORE_PASSWORD, " +
       "KEY_PASSWORD, and (optionally) KEY_ALIAS through the build environment."
   }
-}
-
-plugins {
-  alias(libs.plugins.android.application)
-  alias(libs.plugins.kotlin.compose)
-  alias(libs.plugins.google.devtools.ksp)
-  alias(libs.plugins.secrets)
-  alias(libs.plugins.google.services)
 }
 
 android {
