@@ -561,9 +561,15 @@ class ForgeViewModel(
     fun clearChat() {
         val ids = messages.value.map { it.id }
         viewModelScope.launch {
-            repository.clearChatHistory(ids)
-            _chatGenState.value = GenState.Idle
-            _toastMessage.value = "Chat history cleared"
+            repository.clearChatHistory(ids).fold(
+                onSuccess = {
+                    _chatGenState.value = GenState.Idle
+                    _toastMessage.value = "Chat history cleared"
+                },
+                onFailure = { error ->
+                    _toastMessage.value = error.localizedMessage ?: "Unable to clear chat history"
+                }
+            )
         }
     }
 
@@ -958,9 +964,15 @@ class ForgeViewModel(
 
     fun deleteProject(id: String) {
         viewModelScope.launch {
-            repository.deleteProject(id)
-            if (_selectedProjectId.value == id) _selectedProjectId.value = null
-            _toastMessage.value = "Project deleted"
+            repository.deleteProject(id).fold(
+                onSuccess = {
+                    if (_selectedProjectId.value == id) _selectedProjectId.value = null
+                    _toastMessage.value = "Project deleted"
+                },
+                onFailure = { error ->
+                    _toastMessage.value = error.localizedMessage ?: "Unable to delete project"
+                }
+            )
         }
     }
 
@@ -1014,7 +1026,14 @@ class ForgeViewModel(
     }
 
     fun deleteBrainItem(id: String) {
-        viewModelScope.launch { repository.deleteBrainItem(id) }
+        viewModelScope.launch {
+            repository.deleteBrainItem(id).fold(
+                onSuccess = { _toastMessage.value = "Knowledge item deleted" },
+                onFailure = { error ->
+                    _toastMessage.value = error.localizedMessage ?: "Unable to delete knowledge item"
+                }
+            )
+        }
     }
 
     fun duplicateBrainItem(item: CachedBrainItemEntity) {
@@ -1279,9 +1298,18 @@ class ForgeViewModel(
     }
 
     fun deleteConnector(item: CachedConnectorEntity) {
-        val keyId = item.name.lowercase().replace(Regex("[^a-z0-9]+"), "_")
-        keyStore.removeKey(keyId)
-        viewModelScope.launch { repository.deleteConnector(item.id) }
+        viewModelScope.launch {
+            repository.deleteConnector(item.id).fold(
+                onSuccess = {
+                    val keyId = item.name.lowercase().replace(Regex("[^a-z0-9]+"), "_")
+                    keyStore.removeKey(keyId)
+                    _toastMessage.value = "Connector deleted"
+                },
+                onFailure = { error ->
+                    _toastMessage.value = error.localizedMessage ?: "Unable to delete connector"
+                }
+            )
+        }
     }
 
     fun fetchGitHubRepo(input: String) {
