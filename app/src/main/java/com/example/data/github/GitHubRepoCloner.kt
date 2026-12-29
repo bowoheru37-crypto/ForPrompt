@@ -164,7 +164,8 @@ class GitHubRepoCloner(private val context: Context) {
                             if (fileCount >= MAX_FILES) {
                                 throw IllegalStateException("Repository contains more than 450 files; import rejected.")
                             }
-                            check(outFile.parentFile?.mkdirs() != false) {
+                            val parent = outFile.parentFile
+                            check(parent != null && (parent.mkdirs() || parent.isDirectory)) {
                                 "Could not create extracted file directory."
                             }
                             FileOutputStream(outFile).use { fos ->
@@ -264,11 +265,12 @@ class GitHubRepoCloner(private val context: Context) {
             runCatching {
                 val dir = resolveRepoDir(repoId)
                     ?: throw SecurityException("Invalid repository identifier")
-                require(relativePath.isNotBlank() && !relativePath.startsWith('/') &&
-                    relativePath.replace('\\', '/').split('/').none { it == "." || it == ".." }) {
+                val normalizedPath = relativePath.replace('\\', '/')
+                require(normalizedPath.isNotBlank() && !normalizedPath.startsWith('/') &&
+                    normalizedPath.split('/').none { it == "." || it == ".." }) {
                     "Invalid file path"
                 }
-                val target = File(dir, relativePath)
+                val target = File(dir, normalizedPath)
                 val rootCanon = dir.canonicalPath + File.separator
                 val targetCanon = target.canonicalPath
                 if (!targetCanon.startsWith(rootCanon) || !target.isFile) {
