@@ -18,7 +18,7 @@ Forge Studio is an Android application for AI-assisted project creation and work
 - Android SDK Platform 37 (compile SDK) and an Android SDK installation.
 - Android SDK Build Tools installed by the Android Gradle Plugin as needed.
 
-The repository currently records the Gradle distribution URL in `gradle/wrapper/gradle-wrapper.properties`, but does **not** track the Gradle wrapper scripts or wrapper JAR. Until the wrapper is restored and verified, install Gradle 9.3.1 and invoke `gradle` directly.
+The repository tracks `gradlew`, `gradlew.bat`, and `gradle/wrapper/gradle-wrapper.jar`. Use the checked-in wrapper so local development and CI use the same Gradle 9.3.1 distribution.
 
 ## Build and test
 
@@ -55,7 +55,7 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 - Optional provider credentials are encrypted with Android Keystore AES-GCM and stored in app-private SharedPreferences.
 - Android Auto Backup and device-transfer rules explicitly exclude the provider key vault because its ciphertext depends on a device-bound Keystore key.
 - Firestore snapshot reconciliation replaces only cloud-synced rows inside Room transactions and preserves pending local edits, including when a remote collection becomes empty.
-- Room v2 persists owner-scoped deletion tombstones and migrates v1 databases without destructive fallback. Cloud delete intents replay only for the matching authenticated UID; chat clears are server-only and timestamp-bounded.
+- Room v3 uses owner-scoped composite cache identities and persists owner-scoped deletion tombstones and migrates v1 databases without destructive fallback. Cloud delete intents replay only for the matching authenticated UID; chat clears are server-only and timestamp-bounded.
 - Local Ollama uses a dedicated no-redirect HTTP client restricted to `http://localhost:11434/v1`; Android cleartext is denied for every other destination.
 - Room destructive migration fallback is disabled. Any future schema version change must include and test an explicit data-preserving migration before release.
 - JKS and generic keystore files are ignored by Git.
@@ -63,4 +63,4 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 
 ## Current validation limits
 
-Android CI run #55 passed on commit `c15f61ec10f36a4016bf1808cc29efc7154588c6`, including unit/Robolectric, lint, debug APK, release-signing guard, Firestore emulator, and API 35 instrumented tests. Subsequent commits still require exact-head CI before merge. Emulator success is not physical-device acceptance: startup, memory, thermal, battery, jank, process-death recovery, and accessibility still require a real low-memory Android device in the itel A70 class.
+Latest recorded validation: Android CI run #67 passed on exact commit `5f949ae297bd0e9a96637a5c9eb01a30f6a35246`; run #66 also passed on `0afa94f836f96db596868afc82654c9c4d88adb4`. These runs include unit/Robolectric, lint, debug APK, release-signing guard, Firestore emulator, and API 35 instrumented tests, including Hub navigation without Firebase. Subsequent commits still require exact-head CI before merge. Emulator success is not physical-device acceptance: startup, memory, thermal, battery, jank, process-death recovery, and accessibility still require a real low-memory Android device in the itel A70 class.

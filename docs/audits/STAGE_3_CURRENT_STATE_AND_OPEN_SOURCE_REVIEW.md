@@ -165,3 +165,40 @@ Target device acceptance includes itel A70 class hardware (Android 13 / low-memo
 - 2026-12-29: Run #54 failed at Kotlin compilation because `WorkspaceBundleIo.kt:87` referenced unresolved `sequenceOfNotNull`; commit `c15f61ec10f36a4016bf1808cc29efc7154588c6` replaced it with nullable-safe `sequenceOf(...orEmpty())`, and run #55 passed.
 - 2026-12-29: Current tranche adds Firebase-optional auth guards, API-24-safe WebView renderer handling, local-guest Activity startup instrumentation, and generic release-task signing checks. Exact-head run #56 passed on `7d185d7967b5156185c615c784ed7a9f7d5762a1`: Firestore emulator tests, unit/Robolectric, lint, debug APK, release-signing guard, and API 35 instrumented tests all succeeded. Run duration was approximately 8m12s.
 - 2026-12-29: Remaining acceptance is not complete: physical itel A70-class performance/lifecycle/accessibility evidence, Maestro critical flows, deeper account-switch and Room/Firestore sync tests, adversarial import/clone and endpoint tests, dependency/license/SAST/secret scans, and final risk review remain open. No PR exists and `main` remains at `42ecbfecc7ce57ff82b808a260b20c3b34b42522`.
+
+
+## 6. Run ledger update — 2026-12-30
+
+### Exact-head CI history after the previous audit snapshot
+
+| Run | Commit | Result | Scope / interpretation |
+|---|---|---|---|
+| [#63](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52556680345) | `4619605ba463caa9003458ff17f913478177bb24` | Success | Android CI baseline before Hub-specific fix. |
+| [#64](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52559002004) | `a08ce2dac09cd7f4cccf5983fb581a7535d378e8` | Cancelled | Superseded by the next commit; not accepted as validation. |
+| [#65](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52559062945) | `1abf3a68a91fd052ebf9c356f5a24cac6d2bdabf` | Failure | Instrumented-test compilation used unavailable Compose `assertExists` import. |
+| [#66](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52564022926) | `0afa94f836f96db596868afc82654c9c4d88adb4` | Success | Fixed Compose semantics lookup; Hub UI regression test passed. |
+| [#67](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52585046164) | `5f949ae297bd0e9a96637a5c9eb01a30f6a35246` | Success | Added no-Firebase navigation journey through Skills, Brain, Providers, GitHub Installer, and Back navigation. |
+
+### Hub acceptance state
+
+- Direct Firebase default-instance access was removed from `HubScreen`; the authenticated user is passed from the guarded Activity setup.
+- Instrumented coverage verifies Hub opens without Firebase configuration.
+- Instrumented coverage exercises the four Hub manager destinations and Back navigation.
+- **Not yet proven:** reproduction and resolution on a physical itel A70, API 24–25 behavior, low-memory process recreation, thermal/jank/battery measurements, and all error/empty/loading states in each destination.
+- Do not re-run already-passing #66/#67 scenarios unchanged. Extend tests only for uncovered states or when implementation changes.
+
+### Documentation reconciliation
+
+- README previously contradicted the repository by claiming Gradle Wrapper scripts/JAR were absent while CI and the tracked tree use `./gradlew`; corrected to describe the checked-in wrapper.
+- README previously said Room v2; corrected to describe Room v3 composite owner-scoped cache identity and deletion tombstones.
+- README validation section updated to the latest successful exact-head CI runs #66 and #67.
+- Historical audit records remain preserved; this section appends evidence rather than rewriting prior conclusions.
+
+### Current control state and remaining acceptance
+
+- Working branch: `integration/forprompt-comprehensive-audit`.
+- Main branch remains unchanged at last verified SHA `42ecbfecc7ce57ff82b808a260b20c3b34b42522`.
+- Issue #1 remains open; no open PR; no merge or file deletion.
+- Remaining P0: validate Room v3 migration from all supported prior schemas; test owner-scoped deletion outbox replay across sign-out/account switch; test cloud snapshot conflict/empty/reconnect cases for all five entities; adversarial URL/DNS and archive/import tests; credential vault lifecycle and redaction.
+- Remaining P1: cancellation/retry behavior, process death recovery, audio/WebView/clone lifecycle, accessibility, startup and frame performance, memory/GC and battery/thermal profiling on a low-entry physical device.
+- Exact-head CI is required after this documentation commit. Emulator results are not physical-device acceptance.
