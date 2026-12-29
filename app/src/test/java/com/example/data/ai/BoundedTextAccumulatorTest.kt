@@ -20,7 +20,7 @@ class BoundedTextAccumulatorTest {
         accumulator.append("world")
 
         assertEquals("hello world", accumulator.finish())
-        assertEquals(listOf("hello", "hello world"), snapshots)
+        assertEquals(listOf("hello ", "hello world"), snapshots)
     }
 
     @Test

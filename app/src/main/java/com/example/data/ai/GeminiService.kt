@@ -192,27 +192,19 @@ class GeminiService {
 
         if (mode == AiMode.DEEP_THINK) {
             return withTimeout(DEEP_BUDGET_MS) {
-                val buffer = StringBuilder()
+                val accumulator = BoundedTextAccumulator(onSnapshot = onPartial)
                 chosen.startChat(history = history).sendMessageStream(payload).collect { part ->
-                    val piece = part.text
-                    if (!piece.isNullOrEmpty()) {
-                        buffer.append(piece)
-                        onPartial(buffer.toString())
-                    }
+                    accumulator.append(part.text.orEmpty())
                 }
-                buffer.toString()
+                accumulator.finish()
             }
         }
         return executeWithFailover(chosen, backup) { model ->
-            val buffer = StringBuilder()
+            val accumulator = BoundedTextAccumulator(onSnapshot = onPartial)
             model.startChat(history = history).sendMessageStream(payload).collect { part ->
-                val piece = part.text
-                if (!piece.isNullOrEmpty()) {
-                    buffer.append(piece)
-                    onPartial(buffer.toString())
-                }
+                accumulator.append(part.text.orEmpty())
             }
-            buffer.toString()
+            accumulator.finish()
         }
     }
 
@@ -233,15 +225,11 @@ class GeminiService {
             flashLiteBackup
         }
         return executeWithFailover(primary, backup) { model ->
-            val buffer = StringBuilder()
+            val accumulator = BoundedTextAccumulator(onSnapshot = onPartial)
             model.generateContentStream(prompt).collect { part ->
-                val piece = part.text
-                if (!piece.isNullOrEmpty()) {
-                    buffer.append(piece)
-                    onPartial(buffer.toString())
-                }
+                accumulator.append(part.text.orEmpty())
             }
-            buffer.toString()
+            accumulator.finish()
         }
     }
 
@@ -258,25 +246,21 @@ class GeminiService {
             text(prompt)
         }
         return executeWithFailover { model ->
-            val buffer = StringBuilder()
+            val accumulator = BoundedTextAccumulator(onSnapshot = onPartial)
             model.generateContentStream(request).collect { part ->
-                val piece = part.text
-                if (!piece.isNullOrEmpty()) {
-                    buffer.append(piece)
-                    onPartial(buffer.toString())
-                }
+                accumulator.append(part.text.orEmpty())
             }
-            buffer.toString()
+            accumulator.finish()
         }
     }
 
     suspend fun composeMusicScore(description: String): MusicScoreResult {
         val rawJson = executeWithFailover(musicPrimary, musicBackup) { model ->
-            val buffer = StringBuilder()
+            val accumulator = BoundedTextAccumulator()
             model.generateContentStream(
                 "Create a musical sketch JSON for: $description. Return 8 to 16 notesHz frequencies between 196 and 880."
-            ).collect { chunk -> buffer.append(chunk.text.orEmpty()) }
-            buffer.toString()
+            ).collect { chunk -> accumulator.append(chunk.text.orEmpty()) }
+            accumulator.finish()
         }
         if (rawJson.isBlank()) throw IllegalStateException("Empty composition returned.")
         val cleanedJson = rawJson.trim()
