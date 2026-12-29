@@ -55,17 +55,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.BrainCategory
 import com.example.data.CachedBrainItemEntity
+import com.example.data.EcosystemCatalog
 import com.example.ui.ForgeViewModel
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ForgeCard
 import com.example.ui.components.StatusPill
 import com.example.ui.components.SubScreenTopBar
-
-private val BRAIN_TEMPLATES = listOf(
-    Triple(BrainCategory.SKILL, "Itel A70 Optimizer", "Target 720p tile-based mobile GPUs: keep DOM shallow, prefer CSS transforms over box-shadow blur, use mediump shaders, and avoid heavy allocations per frame."),
-    Triple(BrainCategory.KNOWLEDGE, "Clean Code Standard", "Write concise, modular code with clear error handling, zero dead code, and responsive mobile-first layouts with 48dp touch targets."),
-    Triple(BrainCategory.MEMORY, "Brand Voice & Style", "Use minimalist, clear Indonesian/English copy with dark obsidian surfaces, cyan accents, and practical action-focused guidance.")
-)
 
 @Composable
 fun BrainScreen(
@@ -102,8 +97,9 @@ fun BrainScreen(
     val visible by remember(items, filterCat, searchQuery) {
         derivedStateOf {
             val q = searchQuery.trim().lowercase()
+            val activeCat = filterCat
             items.filter { item ->
-                val catOk = filterCat == null || item.category == filterCat!!.name
+                val catOk = activeCat == null || item.category == activeCat.name
                 val qOk = q.isEmpty() ||
                     item.title.lowercase().contains(q) ||
                     item.content.lowercase().contains(q) ||
@@ -316,7 +312,7 @@ fun BrainScreen(
                 }
             }
 
-            // Starter Templates
+            // Starter Templates from EcosystemCatalog
             item(key = "templates") {
                 Row(
                     modifier = Modifier
@@ -325,10 +321,22 @@ fun BrainScreen(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    BRAIN_TEMPLATES.forEach { (cat, title, content) ->
+                    AssistChip(
+                        onClick = { viewModel.installFullEcosystemPack() },
+                        label = { Text("Install Full Pack") },
+                        modifier = Modifier.testTag("brain_install_full_pack_chip")
+                    )
+                    (EcosystemCatalog.knowledgePack + EcosystemCatalog.memoryPack).forEach { seed ->
+                        val exists = items.any { it.title.equals(seed.title, ignoreCase = true) }
                         AssistChip(
-                            onClick = { viewModel.addBrainItem(cat, title, content, listOf("template")) },
-                            label = { Text("+ $title") }
+                            onClick = {
+                                if (!exists) {
+                                    viewModel.addBrainItem(seed.category, seed.title, seed.content, seed.tags)
+                                } else {
+                                    viewModel.showToast("'${seed.title}' is already installed")
+                                }
+                            },
+                            label = { Text(if (exists) "✓ ${seed.title}" else "+ ${seed.title}") }
                         )
                     }
                 }

@@ -3,12 +3,15 @@ package com.example.data.github
 import android.content.Context
 import com.example.data.ClonedFileEntry
 import com.example.data.ClonedRepoSummary
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
@@ -47,16 +50,21 @@ class GitHubRepoCloner(private val context: Context) {
     ): Result<ClonedRepoSummary> = withContext(Dispatchers.IO) {
         runCatching {
             val parts = fullName.trim('/').split("/")
-            require(parts.size == 2) { "Invalid repository slug: $fullName" }
+            val slugRegex = Regex("^[A-Za-z0-9._-]+$")
+            require(parts.size == 2 && slugRegex.matches(parts[0]) && slugRegex.matches(parts[1])) {
+                "Invalid repository slug: $fullName"
+            }
+            val safeBranch = branch.trim().ifBlank { "main" }
+            val encodedBranch = URLEncoder.encode(safeBranch, "UTF-8")
             val safeDirName = "${parts[0]}__${parts[1]}".replace(Regex("[^A-Za-z0-9._-]"), "_")
             val targetDir = File(reposRoot, safeDirName)
             val tempZip = File(context.cacheDir, "gh_${safeDirName}.zip")
 
             try {
-                onProgress("Downloading $fullName ($branch)…")
+                onProgress("Downloading $fullName ($safeBranch)…")
                 val urls = listOf(
-                    "https://codeload.github.com/$fullName/zip/refs/heads/$branch",
-                    "https://api.github.com/repos/$fullName/zipball/$branch"
+                    "https://codeload.github.com/${parts[0]}/${parts[1]}/zip/refs/heads/$encodedBranch",
+                    "https://api.github.com/repos/${parts[0]}/${parts[1]}/zipball/$encodedBranch"
                 )
                 var downloaded = false
                 var lastErr = "Download failed"
@@ -94,6 +102,7 @@ class GitHubRepoCloner(private val context: Context) {
                             totalRead > 0L
                         }
                     }.getOrElse { ex ->
+                        if (ex is CancellationException) throw ex
                         lastErr = ex.localizedMessage ?: lastErr
                         false
                     }
@@ -194,7 +203,10 @@ class GitHubRepoCloner(private val context: Context) {
 
     suspend fun listFiles(repoId: String): List<ClonedFileEntry> = withContext(Dispatchers.IO) {
         val dir = File(reposRoot, repoId)
-        if (!dir.exists() || !dir.isDirectory) return@withContext emptyList()
+        val reposCanon = reposRoot.canonicalPath + File.separator
+        if (!dir.canonicalPath.startsWith(reposCanon) || !dir.exists() || !dir.isDirectory) {
+            return@withContext emptyList()
+        }
         val rootPath = dir.canonicalPath + File.separator
         dir.walkTopDown()
             .filter { it.absolutePath != dir.absolutePath }
@@ -222,6 +234,10 @@ class GitHubRepoCloner(private val context: Context) {
         withContext(Dispatchers.IO) {
             runCatching {
                 val dir = File(reposRoot, repoId)
+                val reposCanon = reposRoot.canonicalPath + File.separator
+                if (!dir.canonicalPath.startsWith(reposCanon)) {
+                    throw SecurityException("Invalid repository path")
+                }
                 val target = File(dir, relativePath)
                 val rootCanon = dir.canonicalPath + File.separator
                 val targetCanon = target.canonicalPath
@@ -233,9 +249,15 @@ class GitHubRepoCloner(private val context: Context) {
                     throw IllegalStateException("Binary file (.$ext) cannot be opened in text editor.")
                 }
                 val bytes = target.inputStream().use { input ->
-                    val buf = ByteArray(minOf(target.length().toInt().coerceAtLeast(1), MAX_READ_BYTES))
-                    val read = input.read(buf)
-                    if (read > 0) buf.copyOf(read) else ByteArray(0)
+                    val out = ByteArrayOutputStream()
+                    val chunk = ByteArray(8192)
+                    while (out.size() < MAX_READ_BYTES) {
+                        val toRead = minOf(chunk.size, MAX_READ_BYTES - out.size())
+                        val read = input.read(chunk, 0, toRead)
+                        if (read == -1) break
+                        out.write(chunk, 0, read)
+                    }
+                    out.toByteArray()
                 }
                 val text = String(bytes, Charsets.UTF_8)
                 if (target.length() > MAX_READ_BYTES) {

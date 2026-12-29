@@ -1,6 +1,8 @@
 package com.example.ui.components
 
 import android.annotation.SuppressLint
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedVisibility
@@ -413,6 +415,12 @@ fun GenOutputPanel(
             }
         }
         is GenState.Success -> {
+            val previewLimit = 12_000
+            val displayText = if (state.text.length > previewLimit) {
+                state.text.take(previewLimit) + "\n\n… (preview truncated at 12,000 chars — open in Codex or export for full output)"
+            } else {
+                state.text
+            }
             ForgeCard(
                 modifier = modifier,
                 borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
@@ -430,7 +438,7 @@ fun GenOutputPanel(
                         .verticalScroll(rememberScrollState())
                 ) {
                     Text(
-                        text = state.text,
+                        text = displayText,
                         style = if (useMonospace) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -520,12 +528,35 @@ fun WebViewPreviewDialog(
                 AndroidView(
                     factory = { ctx ->
                         WebView(ctx).apply {
-                            webViewClient = WebViewClient()
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?,
+                                    request: WebResourceRequest?
+                                ): Boolean {
+                                    val scheme = request?.url?.scheme?.lowercase()
+                                    return scheme != "https" && scheme != "http" && scheme != "about" && scheme != "data"
+                                }
+                            }
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
                             settings.allowFileAccess = false
                             settings.allowContentAccess = false
+                            @Suppress("DEPRECATION")
+                            settings.allowFileAccessFromFileURLs = false
+                            @Suppress("DEPRECATION")
+                            settings.allowUniversalAccessFromFileURLs = false
+                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                            settings.javaScriptCanOpenWindowsAutomatically = false
+                            settings.setSupportMultipleWindows(false)
+                            tag = html.hashCode()
                             loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+                        }
+                    },
+                    update = { wv ->
+                        val nextTag = html.hashCode()
+                        if (wv.tag != nextTag) {
+                            wv.tag = nextTag
+                            wv.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
                         }
                     },
                     onRelease = { wv ->

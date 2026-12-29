@@ -33,16 +33,25 @@ import com.example.data.ClonedFileEntry
 import com.example.data.ClonedRepoSummary
 import com.example.data.deploy.DeployTemplates
 import com.example.data.github.GitHubRepoCloner
+import com.example.data.EcosystemCatalog
 import com.example.data.io.WorkspaceBundleIo
 import com.example.data.network.IntegrationsClient
 import com.example.data.repository.ForgeRepository
+import com.example.data.runtime.ExecutionMode
+import com.example.data.runtime.ExecutionResult
+import com.example.data.runtime.JsWasmSandboxRunner
+import com.example.data.runtime.PolyglotRuntimeEngine
+import com.example.data.runtime.RuntimeLanguage
+import com.example.data.runtime.RuntimeTemplates
 import com.example.data.visual.ScenePreset
 import com.example.data.visual.VisualLexiconEngine
 import com.example.data.visual.VisualTier
 import com.google.firebase.ai.type.content
 import java.io.OutputStream
+import com.example.ui.components.detectCodeLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -61,6 +70,9 @@ sealed interface GenState {
     data class Success(val text: String) : GenState
     data class Error(val message: String) : GenState
 }
+
+val GenState.isBusy: Boolean
+    get() = this is GenState.Loading || this is GenState.Streaming
 
 sealed interface ImageGenState {
     data object Idle : ImageGenState
@@ -95,9 +107,24 @@ enum class SubScreen {
     NONE,
     BRAIN,
     SKILLS,
+    RUNTIME,
     PROVIDERS,
     PLUGINS_GITHUB
 }
+
+sealed interface RuntimeRunState {
+    data object Idle : RuntimeRunState
+    data class Running(val language: RuntimeLanguage) : RuntimeRunState
+    data class Done(val result: ExecutionResult) : RuntimeRunState
+}
+
+data class CodexDebugRun(
+    val id: Int,
+    val label: String,
+    val ok: Boolean,
+    val exitCode: Int,
+    val elapsedMs: Long
+)
 
 class ForgeViewModel(
     private val appContext: Context,
@@ -107,6 +134,7 @@ class ForgeViewModel(
     private val audioEngine: AudioEngine,
     private val integrations: IntegrationsClient,
     private val cloner: GitHubRepoCloner,
+    private val runtimeEngine: PolyglotRuntimeEngine,
     val preferences: StudioPreferences,
     val keyStore: SecureKeyStore
 ) : ViewModel() {
@@ -116,6 +144,11 @@ class ForgeViewModel(
     companion object {
         private const val TAG = "ForgeViewModel"
         private const val MAX_INLINE_BYTES = 16 * 1024 * 1024
+        private val TITLE_CLEAN_REGEX = Regex("[^A-Za-z0-9 ]")
+        private val KEY_ID_REGEX = Regex("[^a-z0-9]+")
+
+        fun providerKeyId(name: String): String =
+            name.lowercase().replace(KEY_ID_REGEX, "_")
 
         fun provideFactory(context: Context, userId: String): ViewModelProvider.Factory =
             viewModelFactory {
@@ -129,6 +162,7 @@ class ForgeViewModel(
                         audioEngine = AudioEngine(app),
                         integrations = IntegrationsClient(),
                         cloner = GitHubRepoCloner(app),
+                        runtimeEngine = PolyglotRuntimeEngine(app),
                         preferences = StudioPreferences(app),
                         keyStore = SecureKeyStore(app)
                     )
@@ -167,6 +201,9 @@ class ForgeViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "mobileGame")
 
     val customInstruction: StateFlow<String> = preferences.customInstructionFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+    val customSandboxUrl: StateFlow<String> = preferences.sandboxUrlFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
     private val _scenePresets = MutableStateFlow<List<ScenePreset>>(emptyList())
@@ -223,6 +260,7 @@ class ForgeViewModel(
 
     private val _isPlayingMusic = MutableStateFlow(false)
     val isPlayingMusic: StateFlow<Boolean> = _isPlayingMusic.asStateFlow()
+    private var musicPlayJob: Job? = null
 
     private val _videoGenState = MutableStateFlow<GenState>(GenState.Idle)
     val videoGenState: StateFlow<GenState> = _videoGenState.asStateFlow()
@@ -288,6 +326,31 @@ class ForgeViewModel(
     private val _providerTestResult = MutableStateFlow<Map<String, String>>(emptyMap())
     val providerTestResult: StateFlow<Map<String, String>> = _providerTestResult.asStateFlow()
 
+    // --- Polyglot Runtime Lab State (Node.js, Python, Lua, Go, Rust, WASM, C) ---
+    private val _runtimeLanguage = MutableStateFlow(RuntimeLanguage.NODE_JS)
+    val runtimeLanguage: StateFlow<RuntimeLanguage> = _runtimeLanguage.asStateFlow()
+
+    private val _runtimeMode = MutableStateFlow(ExecutionMode.AUTO)
+    val runtimeMode: StateFlow<ExecutionMode> = _runtimeMode.asStateFlow()
+
+    private val _runtimeCode = MutableStateFlow(RuntimeTemplates.starterCode(RuntimeLanguage.NODE_JS))
+    val runtimeCode: StateFlow<String> = _runtimeCode.asStateFlow()
+
+    private val _runtimeStdin = MutableStateFlow("")
+    val runtimeStdin: StateFlow<String> = _runtimeStdin.asStateFlow()
+
+    private val _runtimeState = MutableStateFlow<RuntimeRunState>(RuntimeRunState.Idle)
+    val runtimeState: StateFlow<RuntimeRunState> = _runtimeState.asStateFlow()
+
+    private val _codexRunState = MutableStateFlow<RuntimeRunState>(RuntimeRunState.Idle)
+    val codexRunState: StateFlow<RuntimeRunState> = _codexRunState.asStateFlow()
+
+    private val _codexSandboxHistory = MutableStateFlow<List<CodexDebugRun>>(emptyList())
+    val codexSandboxHistory: StateFlow<List<CodexDebugRun>> = _codexSandboxHistory.asStateFlow()
+
+    private var codexRunJob: Job? = null
+    private var codexRunCounter: Int = 0
+
     init {
         viewModelScope.launch {
             runCatching { VisualLexiconEngine.ensureLoaded(appContext) }
@@ -307,10 +370,9 @@ class ForgeViewModel(
             viewModelScope.launch { repository.syncDeployRecordsFromCloud().collect {} }
         }
         viewModelScope.launch {
-            kotlinx.coroutines.delay(1000)
-            if (connectors.value.isEmpty()) {
-                repository.seedDefaultPluginsIfNeeded(false)
-            }
+            kotlinx.coroutines.delay(900)
+            val existingEndpoints = connectors.value.map { it.endpointOrRepo }.toSet()
+            repository.seedDefaultPluginsIfNeeded(existingEndpoints)
         }
     }
 
@@ -404,6 +466,7 @@ class ForgeViewModel(
 
     // --- Unified One-Prompt Forge ---
     fun runUnifiedForge(prompt: String, kind: ProjectKind) {
+        if (_studioGenState.value.isBusy) return
         val clean = prompt.trim()
         if (clean.isEmpty()) {
             _toastMessage.value = "Enter a prompt to forge"
@@ -448,7 +511,7 @@ class ForgeViewModel(
                     DeployTemplates.extractHtmlBlock(result)
                 } else result
 
-                val title = clean.take(40).replace(Regex("[^A-Za-z0-9 ]"), "").trim().ifBlank { kind.label }
+                val title = clean.take(40).replace(TITLE_CLEAN_REGEX, "").trim().ifBlank { kind.label }
                 val lang = if (kind == ProjectKind.WEB_APP || kind == ProjectKind.GAME) "html" else "markdown"
                 val saveRes = repository.saveProject(
                     title = title,
@@ -485,6 +548,7 @@ class ForgeViewModel(
         attachmentLabel: String = "",
         speakReply: Boolean = false
     ) {
+        if (_chatGenState.value.isBusy) return
         val clean = text.trim()
         if (clean.isEmpty() && attachmentUri == null) return
         val promptText = clean.ifEmpty { "Analyze the attached media and explain key insights." }
@@ -575,6 +639,7 @@ class ForgeViewModel(
         referenceUri: Uri? = null,
         proModel: Boolean = false
     ) {
+        if (_imageGenState.value is ImageGenState.Loading) return
         val clean = prompt.trim()
         if (clean.isEmpty()) {
             _toastMessage.value = "Describe the image you want to create"
@@ -628,6 +693,7 @@ class ForgeViewModel(
 
     // --- Web & Game Builder ---
     fun generateWebOrGame(prompt: String, isGame: Boolean) {
+        if (_webGenState.value.isBusy) return
         val clean = prompt.trim()
         if (clean.isEmpty()) {
             _toastMessage.value = "Describe the web app or game"
@@ -647,7 +713,7 @@ class ForgeViewModel(
                     _webGenState.value = GenState.Streaming(partial)
                 }
                 val html = DeployTemplates.extractHtmlBlock(raw)
-                val title = clean.take(40).replace(Regex("[^A-Za-z0-9 ]"), "").trim().ifBlank { kind.label }
+                val title = clean.take(40).replace(TITLE_CLEAN_REGEX, "").trim().ifBlank { kind.label }
                 val res = repository.saveProject(
                     title = title,
                     kind = kind,
@@ -690,6 +756,7 @@ class ForgeViewModel(
     }
 
     fun generateTtsScript(prompt: String, twoSpeaker: Boolean) {
+        if (_audioGenState.value.isBusy) return
         val clean = prompt.trim()
         if (clean.isEmpty()) return
         viewModelScope.launch {
@@ -722,6 +789,7 @@ class ForgeViewModel(
     }
 
     fun transcribeAudioFile(uri: Uri) {
+        if (_audioGenState.value.isBusy) return
         viewModelScope.launch {
             _audioGenState.value = GenState.Loading
             try {
@@ -744,6 +812,7 @@ class ForgeViewModel(
     }
 
     fun generateMusic(prompt: String) {
+        if (_audioGenState.value.isBusy) return
         val clean = prompt.trim()
         if (clean.isEmpty()) return
         viewModelScope.launch {
@@ -780,22 +849,31 @@ class ForgeViewModel(
     fun togglePlayMusic() {
         val score = _musicScore.value ?: return
         if (_isPlayingMusic.value) {
+            musicPlayJob?.cancel()
+            musicPlayJob = null
             audioEngine.stopMelody()
             _isPlayingMusic.value = false
             return
         }
-        viewModelScope.launch {
+        musicPlayJob?.cancel()
+        lateinit var launched: Job
+        launched = viewModelScope.launch {
             _isPlayingMusic.value = true
             try {
                 audioEngine.playMelody(score.notesHz, score.bpm)
             } finally {
-                _isPlayingMusic.value = false
+                if (musicPlayJob === launched) {
+                    _isPlayingMusic.value = false
+                    musicPlayJob = null
+                }
             }
         }
+        musicPlayJob = launched
     }
 
     // --- Video Analysis & Storyboard ---
     fun analyzeVideo(uri: Uri, prompt: String) {
+        if (_videoGenState.value.isBusy) return
         viewModelScope.launch {
             _videoGenState.value = GenState.Loading
             try {
@@ -821,6 +899,7 @@ class ForgeViewModel(
     }
 
     fun generateVideoStoryboard(prompt: String, aspectRatio: String) {
+        if (_videoGenState.value.isBusy) return
         val clean = prompt.trim()
         if (clean.isEmpty()) return
         viewModelScope.launch {
@@ -874,11 +953,12 @@ class ForgeViewModel(
 
     fun saveCodexProject(kind: ProjectKind = ProjectKind.WEB_APP) {
         viewModelScope.launch {
-            val lang = if (_codexCode.value.contains("<html", ignoreCase = true)) "html" else "markdown"
+            val lang = detectCodeLanguage(_codexTitle.value, _codexCode.value)
+            val resolvedKind = if (kind == ProjectKind.WEB_APP && lang != "html" && lang != "css") ProjectKind.CODE else kind
             val res = repository.saveProject(
                 existingId = _selectedProjectId.value,
                 title = _codexTitle.value,
-                kind = kind,
+                kind = resolvedKind,
                 prompt = "Edited in Codex",
                 code = _codexCode.value,
                 language = lang
@@ -897,25 +977,28 @@ class ForgeViewModel(
     }
 
     fun generateCodeFromPrompt(prompt: String) {
+        if (_codexAiState.value.isBusy) return
         val clean = prompt.trim()
         if (clean.isEmpty()) return
+        val currentTitle = _codexTitle.value
         val current = _codexCode.value
+        val isHtml = detectCodeLanguage(currentTitle, current) == "html"
         viewModelScope.launch {
             _codexAiState.value = GenState.Loading
             try {
                 val ctx = buildAiContextBlock(includeVisualRuntime = true)
                 val fullPrompt = """
                     User request: $clean
-                    Current file (${_codexTitle.value}):
+                    Current file ($currentTitle):
                     $current
-                    Produce a complete, clean, working single-file output optimized for mobile WebView on low-entry devices. Return the updated file only.$ctx
+                    Produce a complete, clean, working single-file output optimized for mobile on low-entry devices. Return the updated file only.$ctx
                 """.trimIndent()
                 val out = gemini.streamPrompt(fullPrompt) { partial ->
                     _codexAiState.value = GenState.Streaming(partial)
                 }
-                _codexCode.value = DeployTemplates.extractHtmlBlock(out)
-                _codexAiState.value = GenState.Success("Applied AI update to ${_codexTitle.value}.")
-                _toastMessage.value = "Code generated in ${_codexTitle.value}"
+                _codexCode.value = if (isHtml) DeployTemplates.extractHtmlBlock(out) else DeployTemplates.extractCodeBlock(out)
+                _codexAiState.value = GenState.Success("Applied AI update to $currentTitle.")
+                _toastMessage.value = "Code generated in $currentTitle"
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -925,8 +1008,10 @@ class ForgeViewModel(
     }
 
     fun transformCodexWithAi(action: String) {
+        if (_codexAiState.value.isBusy) return
         val code = _codexCode.value
         if (code.isBlank()) return
+        val isHtml = detectCodeLanguage(_codexTitle.value, code) == "html"
         viewModelScope.launch {
             _codexAiState.value = GenState.Loading
             try {
@@ -941,7 +1026,7 @@ class ForgeViewModel(
                     _codexAiState.value = GenState.Streaming(partial)
                 }
                 if (action != "EXPLAIN") {
-                    _codexCode.value = DeployTemplates.extractHtmlBlock(out)
+                    _codexCode.value = if (isHtml) DeployTemplates.extractHtmlBlock(out) else DeployTemplates.extractCodeBlock(out)
                 }
                 _codexAiState.value = GenState.Success(out)
             } catch (e: CancellationException) {
@@ -1017,6 +1102,330 @@ class ForgeViewModel(
         viewModelScope.launch { repository.deleteBrainItem(id) }
     }
 
+    // --- Polyglot Runtime Operations (Node.js, Python, Lua, Go, Rust, WASM, C) ---
+    fun selectRuntimeLanguage(language: RuntimeLanguage, loadTemplate: Boolean = true) {
+        _runtimeLanguage.value = language
+        if (loadTemplate) {
+            _runtimeCode.value = RuntimeTemplates.starterCode(language)
+        }
+        _runtimeState.value = RuntimeRunState.Idle
+    }
+
+    fun setRuntimeMode(mode: ExecutionMode) {
+        _runtimeMode.value = mode
+    }
+
+    fun updateRuntimeCode(code: String) {
+        _runtimeCode.value = code
+    }
+
+    fun updateRuntimeStdin(stdin: String) {
+        _runtimeStdin.value = stdin
+    }
+
+    fun saveCustomSandboxUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        if (trimmed.isNotBlank()) {
+            val validated = com.example.data.network.EndpointPolicy.validate(trimmed)
+            if (validated.isFailure) {
+                _toastMessage.value = validated.exceptionOrNull()?.message ?: "Invalid sandbox endpoint URL"
+                return false
+            }
+            val normalized = validated.getOrThrow().toString().trimEnd('/')
+            viewModelScope.launch {
+                preferences.setSandboxUrl(normalized)
+                _toastMessage.value = "Saved custom sandbox endpoint"
+            }
+            return true
+        }
+        viewModelScope.launch {
+            preferences.setSandboxUrl("")
+            _toastMessage.value = "Using default Wandbox free sandbox"
+        }
+        return true
+    }
+
+    fun saveSandboxConfig(url: String, apiKey: String) {
+        if (!saveCustomSandboxUrl(url)) return
+        val trimmedKey = apiKey.trim()
+        viewModelScope.launch(Dispatchers.IO) {
+            if (trimmedKey.isBlank()) {
+                keyStore.removeKey("custom_sandbox")
+            } else {
+                keyStore.saveKey("custom_sandbox", trimmedKey)
+            }
+        }
+    }
+
+    fun runRuntimeCode() {
+        if (_runtimeState.value is RuntimeRunState.Running) return
+        val lang = _runtimeLanguage.value
+        val code = _runtimeCode.value
+        val stdin = _runtimeStdin.value
+        val mode = _runtimeMode.value
+        val customUrl = customSandboxUrl.value
+        viewModelScope.launch {
+            _runtimeState.value = RuntimeRunState.Running(lang)
+            val apiKey = withContext(Dispatchers.IO) { keyStore.getKey("custom_sandbox") }
+            val res = runtimeEngine.execute(
+                language = lang,
+                code = code,
+                stdin = stdin,
+                mode = mode,
+                customSandboxUrl = customUrl,
+                sandboxApiKey = apiKey
+            )
+            _runtimeState.value = RuntimeRunState.Done(res)
+        }
+    }
+
+    fun runWasmBinaryUri(uri: Uri) {
+        if (_runtimeState.value is RuntimeRunState.Running) return
+        viewModelScope.launch {
+            _runtimeLanguage.value = RuntimeLanguage.WASM
+            _runtimeState.value = RuntimeRunState.Running(RuntimeLanguage.WASM)
+            val bytes = try {
+                withContext(Dispatchers.IO) {
+                    val maxBytes = 4 * 1024 * 1024
+                    appContext.contentResolver.openInputStream(uri)?.use { input ->
+                        val out = ByteArrayOutputStream()
+                        val chunk = ByteArray(8192)
+                        var read = input.read(chunk)
+                        while (read != -1) {
+                            out.write(chunk, 0, read)
+                            if (out.size() > maxBytes) {
+                                throw IllegalStateException("Selected .wasm binary exceeds 4 MB mobile limit.")
+                            }
+                            read = input.read(chunk)
+                        }
+                        out.toByteArray()
+                    } ?: throw IllegalStateException("Could not read .wasm binary")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _runtimeState.value = RuntimeRunState.Done(
+                    ExecutionResult(
+                        language = RuntimeLanguage.WASM,
+                        modeUsed = "ON-DEVICE",
+                        compilerName = "Chromium WebAssembly Engine",
+                        stdout = "",
+                        stderr = e.localizedMessage ?: "Failed to read .wasm file",
+                        exitCode = 1,
+                        elapsedMs = 0L,
+                        ok = false
+                    )
+                )
+                return@launch
+            }
+            _runtimeState.value = RuntimeRunState.Done(runtimeEngine.executeWasmBinary(bytes))
+        }
+    }
+
+    fun runCodexFile() {
+        val lang = RuntimeLanguage.fromFileName(_codexTitle.value, _codexCode.value)
+        if (lang == null) {
+            openPreview(_codexTitle.value, _codexCode.value)
+            return
+        }
+        if (_codexRunState.value is RuntimeRunState.Running) return
+        val code = _codexCode.value
+        val customUrl = customSandboxUrl.value
+        codexRunJob = viewModelScope.launch {
+            _codexRunState.value = RuntimeRunState.Running(lang)
+            try {
+                val apiKey = withContext(Dispatchers.IO) { keyStore.getKey("custom_sandbox") }
+                val res = runtimeEngine.execute(
+                    language = lang,
+                    code = code,
+                    mode = _runtimeMode.value,
+                    customSandboxUrl = customUrl,
+                    sandboxApiKey = apiKey
+                )
+                _codexRunState.value = RuntimeRunState.Done(res)
+                recordCodexRun(lang.extension.uppercase(), res)
+            } catch (e: CancellationException) {
+                throw e
+            }
+        }
+    }
+
+    fun runCodexJsSandbox(stdin: String = "", probeExpr: String = "") {
+        if (_codexRunState.value is RuntimeRunState.Running) return
+        val title = _codexTitle.value
+        val rawCode = _codexCode.value
+        val isHtml = detectCodeLanguage(title, rawCode) == "html"
+        val sourceToRun = if (isHtml) {
+            val extracted = JsWasmSandboxRunner.extractInlineScripts(rawCode)
+            if (extracted.isBlank()) {
+                val res = ExecutionResult(
+                    language = RuntimeLanguage.NODE_JS,
+                    modeUsed = "ON-DEVICE",
+                    compilerName = "HTML Inline <script> Extractor",
+                    stdout = "",
+                    stderr = "No inline <script> block found in '$title'. Add an inline <script> tag or load a JS debug template.",
+                    exitCode = 1,
+                    elapsedMs = 0L,
+                    ok = false
+                )
+                _codexRunState.value = RuntimeRunState.Done(res)
+                recordCodexRun("HTML", res)
+                return
+            }
+            extracted
+        } else {
+            rawCode
+        }
+
+        codexRunJob = viewModelScope.launch {
+            _codexRunState.value = RuntimeRunState.Running(RuntimeLanguage.NODE_JS)
+            try {
+                val res = runtimeEngine.executeJsDebug(
+                    code = sourceToRun,
+                    stdin = stdin,
+                    probeExpr = probeExpr
+                )
+                _codexRunState.value = RuntimeRunState.Done(res)
+                recordCodexRun(if (isHtml) "HTML" else "JS", res)
+            } catch (e: CancellationException) {
+                throw e
+            }
+        }
+    }
+
+    fun cancelCodexRun() {
+        codexRunJob?.cancel()
+        codexRunJob = null
+        if (_codexRunState.value is RuntimeRunState.Running) {
+            _codexRunState.value = RuntimeRunState.Done(
+                ExecutionResult(
+                    language = RuntimeLanguage.NODE_JS,
+                    modeUsed = "ON-DEVICE",
+                    compilerName = "Chromium V8 + Node.js Shims",
+                    stdout = "",
+                    stderr = "Execution cancelled by user.",
+                    exitCode = 130,
+                    elapsedMs = 0L,
+                    ok = false
+                )
+            )
+        }
+    }
+
+    fun clearCodexSandboxHistory() {
+        _codexSandboxHistory.value = emptyList()
+    }
+
+    fun loadJsDebugTemplate(templateId: String): String {
+        val template = JsWasmSandboxRunner.DEBUG_TEMPLATES.firstOrNull { it.id == templateId }
+            ?: JsWasmSandboxRunner.DEBUG_TEMPLATES.first()
+        _selectedProjectId.value = null
+        _codexTitle.value = "sandbox-${template.id}.js"
+        _codexCode.value = template.code
+        _codexRunState.value = RuntimeRunState.Idle
+        showToast("Loaded ${template.label} sandbox template")
+        return template.probeExpr
+    }
+
+    private fun recordCodexRun(label: String, result: ExecutionResult) {
+        codexRunCounter += 1
+        val entry = CodexDebugRun(
+            id = codexRunCounter,
+            label = label,
+            ok = result.ok,
+            exitCode = result.exitCode,
+            elapsedMs = result.elapsedMs
+        )
+        _codexSandboxHistory.value = (listOf(entry) + _codexSandboxHistory.value).take(5)
+    }
+
+    fun dismissCodexRunOutput() {
+        _codexRunState.value = RuntimeRunState.Idle
+    }
+
+    fun openRuntimeInCodex() {
+        val lang = _runtimeLanguage.value
+        _selectedProjectId.value = null
+        _codexTitle.value = "main.${lang.extension}"
+        _codexCode.value = _runtimeCode.value
+        _subScreen.value = SubScreen.NONE
+        _activeTab.value = AppTab.CODEX
+    }
+
+    fun loadCodeIntoRuntime(fileName: String, content: String) {
+        val lang = RuntimeLanguage.fromFileName(fileName, content) ?: RuntimeLanguage.NODE_JS
+        _runtimeLanguage.value = lang
+        _runtimeCode.value = content
+        _runtimeState.value = RuntimeRunState.Idle
+        _subScreen.value = SubScreen.RUNTIME
+    }
+
+    fun fixRuntimeCodeWithAi(errorMessage: String) {
+        if (_runtimeState.value is RuntimeRunState.Running) return
+        val lang = _runtimeLanguage.value
+        val src = _runtimeCode.value
+        if (src.isBlank()) return
+        viewModelScope.launch {
+            _runtimeState.value = RuntimeRunState.Running(lang)
+            try {
+                val prompt = "Fix this ${lang.label} code so it runs cleanly with zero errors. Return ONLY the corrected source code (no markdown explanation):\nError:\n$errorMessage\n\nCode:\n$src"
+                val raw = gemini.streamPrompt(prompt) {}
+                val cleaned = DeployTemplates.extractCodeBlock(raw)
+                if (cleaned.isNotBlank()) {
+                    _runtimeCode.value = cleaned
+                    _toastMessage.value = "AI fixed ${lang.label} code — tap Run!"
+                }
+                _runtimeState.value = RuntimeRunState.Idle
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _toastMessage.value = gemini.formatErrorMessage(e, "AI fix failed")
+                _runtimeState.value = RuntimeRunState.Idle
+            }
+        }
+    }
+
+    fun saveRuntimeSnippet() {
+        val lang = _runtimeLanguage.value
+        viewModelScope.launch {
+            repository.saveProject(
+                title = "main.${lang.extension}",
+                kind = ProjectKind.CODE,
+                prompt = "${lang.label} snippet from Runtime Lab",
+                code = _runtimeCode.value,
+                language = lang.extension,
+                tags = listOf(lang.id, "runtime")
+            )
+            _toastMessage.value = "Saved main.${lang.extension} to Workspace"
+        }
+    }
+
+    fun installFullEcosystemPack() {
+        viewModelScope.launch {
+            val existingTitles = brainItems.value.map { it.title.lowercase() }.toSet()
+            var added = 0
+            EcosystemCatalog.allBrainSeeds.forEach { seed ->
+                if (seed.title.lowercase() !in existingTitles) {
+                    repository.saveBrainItem(
+                        category = seed.category,
+                        title = seed.title,
+                        content = seed.content,
+                        enabled = true,
+                        tags = seed.tags
+                    )
+                    added++
+                }
+            }
+            val existingEndpoints = connectors.value.map { it.endpointOrRepo }.toSet()
+            repository.seedDefaultPluginsIfNeeded(existingEndpoints)
+            _toastMessage.value = if (added > 0) {
+                "Installed $added Knowledge, Memory & Skill items + Plugins"
+            } else {
+                "Full ecosystem pack is already up to date"
+            }
+        }
+    }
+
     fun duplicateBrainItem(item: CachedBrainItemEntity) {
         val cat = BrainCategory.safeParse(item.category)
         val tags = item.tagsCsv.split(",").map { it.trim() }.filter { it.isNotBlank() }
@@ -1024,6 +1433,7 @@ class ForgeViewModel(
     }
 
     fun runSkillPipeline(skills: List<CachedBrainItemEntity>, userInput: String) {
+        if (_skillRunState.value.isBusy) return
         val cleanInput = userInput.trim()
         if (skills.isEmpty()) {
             _toastMessage.value = "Select at least one skill to run"
@@ -1124,7 +1534,7 @@ class ForgeViewModel(
             }
             bundle.customInstruction?.let { preferences.setCustomInstruction(it) }
             bundle.projects.forEach { (title, kind, code) ->
-                val lang = if (code.contains("<html", ignoreCase = true)) "html" else "markdown"
+                val lang = detectCodeLanguage(title, code)
                 repository.saveProject(
                     title = title,
                     kind = kind,
@@ -1175,32 +1585,42 @@ class ForgeViewModel(
     }
 
     // --- Connectors, Providers, API Keys & GitHub Repo Installer ---
-    fun addProvider(name: String, baseUrl: String, modelId: String, apiKey: String, note: String) {
+    fun addProvider(name: String, baseUrl: String, modelId: String, apiKey: String, note: String): Boolean {
         if (name.isBlank() || baseUrl.isBlank()) {
             _toastMessage.value = "Enter provider name and endpoint URL"
-            return
+            return false
         }
-        val keyId = name.lowercase().replace(Regex("[^a-z0-9]+"), "_")
-        val savedKey = if (apiKey.isNotBlank()) keyStore.saveKey(keyId, apiKey) else false
+        val validated = com.example.data.network.EndpointPolicy.validate(baseUrl)
+        if (validated.isFailure) {
+            _toastMessage.value = validated.exceptionOrNull()?.message ?: "Invalid provider endpoint URL"
+            return false
+        }
+        val normalizedUrl = validated.getOrThrow().toString().trimEnd('/')
+        val keyId = providerKeyId(name)
         viewModelScope.launch {
+            val hasStoredKey = withContext(Dispatchers.IO) {
+                val saved = if (apiKey.isNotBlank()) keyStore.saveKey(keyId, apiKey) else false
+                saved || keyStore.getKey(keyId) != null
+            }
             repository.saveConnector(
                 kind = ConnectorKind.PROVIDER,
                 name = name,
-                endpointOrRepo = baseUrl,
+                endpointOrRepo = normalizedUrl,
                 modelId = modelId,
                 description = note.ifBlank { "OpenAI-compatible endpoint · Key encrypted on device" },
                 enabled = true,
-                hasKey = savedKey || keyStore.getKey(keyId) != null
+                hasKey = hasStoredKey
             )
             _toastMessage.value = "Saved provider '$name'"
         }
+        return true
     }
 
     fun testProvider(item: CachedConnectorEntity) {
-        val keyId = item.name.lowercase().replace(Regex("[^a-z0-9]+"), "_")
-        val apiKey = keyStore.getKey(keyId)
+        val keyId = providerKeyId(item.name)
         viewModelScope.launch {
             _providerTestResult.value = _providerTestResult.value + (item.id to "Testing…")
+            val apiKey = withContext(Dispatchers.IO) { keyStore.getKey(keyId) }
             val result = integrations.testProviderEndpoint(item.endpointOrRepo, apiKey)
             val msg = result.getOrElse { it.localizedMessage ?: "Connection failed" }
             _providerTestResult.value = _providerTestResult.value + (item.id to msg)
@@ -1208,13 +1628,13 @@ class ForgeViewModel(
     }
 
     fun rotateProviderKey(item: CachedConnectorEntity, newKey: String) {
-        val keyId = item.name.lowercase().replace(Regex("[^a-z0-9]+"), "_")
-        val ok = keyStore.saveKey(keyId, newKey)
-        if (!ok) {
-            _toastMessage.value = "Key encryption failed"
-            return
-        }
+        val keyId = providerKeyId(item.name)
         viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { keyStore.saveKey(keyId, newKey) }
+            if (!ok) {
+                _toastMessage.value = "Key encryption failed"
+                return@launch
+            }
             repository.saveConnector(
                 existingId = item.id,
                 kind = ConnectorKind.safeParse(item.kind),
@@ -1230,9 +1650,9 @@ class ForgeViewModel(
     }
 
     fun removeProviderKey(item: CachedConnectorEntity) {
-        val keyId = item.name.lowercase().replace(Regex("[^a-z0-9]+"), "_")
-        keyStore.removeKey(keyId)
+        val keyId = providerKeyId(item.name)
         viewModelScope.launch {
+            withContext(Dispatchers.IO) { keyStore.removeKey(keyId) }
             repository.saveConnector(
                 existingId = item.id,
                 kind = ConnectorKind.safeParse(item.kind),
@@ -1279,9 +1699,11 @@ class ForgeViewModel(
     }
 
     fun deleteConnector(item: CachedConnectorEntity) {
-        val keyId = item.name.lowercase().replace(Regex("[^a-z0-9]+"), "_")
-        keyStore.removeKey(keyId)
-        viewModelScope.launch { repository.deleteConnector(item.id) }
+        val keyId = providerKeyId(item.name)
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { keyStore.removeKey(keyId) }
+            repository.deleteConnector(item.id)
+        }
     }
 
     fun fetchGitHubRepo(input: String) {
@@ -1489,6 +1911,7 @@ class ForgeViewModel(
     }
 
     override fun onCleared() {
+        codexRunJob?.cancel()
         audioEngine.release()
         super.onCleared()
     }

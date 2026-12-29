@@ -64,63 +64,87 @@ class AudioEngine(context: Context) {
 
     suspend fun playMelody(notesHz: List<Double>, bpm: Int = 112) = withContext(Dispatchers.Default) {
         stopMelody()
-        if (notesHz.isEmpty()) return@withContext
+        val safeNotes = notesHz.take(MAX_MELODY_NOTES)
+        if (safeNotes.isEmpty()) return@withContext
         val sampleRate = 22050
-        val pcm = synthesizePcm(notesHz, bpm, sampleRate)
+        val pcm = synthesizePcm(safeNotes, bpm, sampleRate)
         val totalSamples = pcm.size
 
         val minBuf = AudioTrack.getMinBufferSize(
             sampleRate,
             AudioFormat.CHANNEL_OUT_MONO,
             AudioFormat.ENCODING_PCM_16BIT
-        )
-        val track = AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(sampleRate)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build()
-            )
-            .setBufferSizeInBytes(maxOf(minBuf, pcm.size * 2))
-            .setTransferMode(AudioTrack.MODE_STATIC)
-            .build()
-
-        synthTrack = track
-        track.write(pcm, 0, pcm.size)
-        track.play()
-
-        val durationMs = ((totalSamples.toDouble() / sampleRate) * 1000).toLong() + 120L
-        var elapsed = 0L
-        while (isActive && elapsed < durationMs) {
-            kotlinx.coroutines.delay(50)
-            elapsed += 50
+        ).coerceAtLeast(sampleRate / 2)
+        val track = try {
+            AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setBufferSizeInBytes(maxOf(minBuf, pcm.size * 2))
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build()
+        } catch (_: Exception) {
+            return@withContext
         }
-        stopMelody()
+
+        if (track.state != AudioTrack.STATE_INITIALIZED) {
+            runCatching { track.release() }
+            return@withContext
+        }
+
+        synchronized(this@AudioEngine) {
+            synthTrack = track
+        }
+        try {
+            track.write(pcm, 0, pcm.size)
+            track.play()
+
+            val durationMs = ((totalSamples.toDouble() / sampleRate) * 1000).toLong() + 120L
+            var elapsed = 0L
+            while (isActive && elapsed < durationMs) {
+                kotlinx.coroutines.delay(50)
+                elapsed += 50
+            }
+        } finally {
+            stopMelody()
+        }
     }
 
+    @Synchronized
     fun stopMelody() {
-        try {
-            synthTrack?.stop()
-            synthTrack?.release()
-        } catch (_: Exception) {
-        } finally {
-            synthTrack = null
+        val track = synthTrack
+        synthTrack = null
+        if (track != null) {
+            try {
+                if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                    track.stop()
+                }
+            } catch (_: Exception) {
+            }
+            try {
+                track.release()
+            } catch (_: Exception) {
+            }
         }
     }
 
     private fun synthesizePcm(notesHz: List<Double>, bpm: Int, sampleRate: Int = 22050): ShortArray {
+        val safeNotes = notesHz.take(MAX_MELODY_NOTES)
         val beatSec = (60.0 / bpm.coerceIn(60, 180)) * 0.5
         val noteSamples = (sampleRate * beatSec).toInt().coerceAtLeast(1000)
-        val totalSamples = noteSamples * notesHz.size
+        val totalSamples = noteSamples * safeNotes.size
         val pcm = ShortArray(totalSamples)
-        notesHz.forEachIndexed { idx, freq ->
+        safeNotes.forEachIndexed { idx, freq ->
             val safeFreq = freq.coerceIn(130.0, 1047.0)
             val start = idx * noteSamples
             for (i in 0 until noteSamples) {
@@ -142,8 +166,10 @@ class AudioEngine(context: Context) {
         bpm: Int,
         outputStream: OutputStream
     ) = withContext(Dispatchers.IO) {
+        val safeNotes = notesHz.take(MAX_MELODY_NOTES)
+        if (safeNotes.isEmpty()) return@withContext
         val sampleRate = 22050
-        val pcm = synthesizePcm(notesHz, bpm, sampleRate)
+        val pcm = synthesizePcm(safeNotes, bpm, sampleRate)
         val dataSize = pcm.size * 2
         val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
             put("RIFF".toByteArray(Charsets.US_ASCII))
@@ -167,11 +193,16 @@ class AudioEngine(context: Context) {
         outputStream.flush()
     }
 
+    @Synchronized
     fun release() {
         pendingUtterance = null
         stopMelody()
         tts?.stop()
         tts?.shutdown()
         tts = null
+    }
+
+    companion object {
+        private const val MAX_MELODY_NOTES = 64
     }
 }

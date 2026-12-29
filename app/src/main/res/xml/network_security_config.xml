@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Deny cleartext HTTP everywhere by default -->
+    <base-config cleartextTrafficPermitted="false" />
+
+    <!-- Narrowly allow cleartext HTTP solely for local on-device loopback providers (e.g. Ollama 127.0.0.1:11434) -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

@@ -46,6 +46,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,53 +62,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.BrainCategory
 import com.example.data.CachedBrainItemEntity
+import com.example.data.EcosystemCatalog
 import com.example.data.io.WorkspaceBundleIo
 import com.example.ui.ForgeViewModel
 import com.example.ui.GenState
+import com.example.ui.isBusy
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ForgeCard
 import com.example.ui.components.GenOutputPanel
 import com.example.ui.components.StatusPill
 import kotlinx.coroutines.launch
-
-private data class StarterSkill(
-    val title: String,
-    val directive: String,
-    val tags: List<String>
-)
-
-private val STARTER_SKILLS = listOf(
-    StarterSkill(
-        title = "Mobile Game Architect",
-        directive = "Design a crisp 60fps HTML5 Canvas mobile game loop with fixed-timestep physics, touch joystick or tap controls, score HUD, restart screen, and zero external assets. Optimize draw calls for 720p low-entry Android phones.",
-        tags = listOf("game", "html5", "mobile")
-    ),
-    StarterSkill(
-        title = "QEngine Potato Auditor",
-        directive = "Audit the input code or prompt for low-end GPU efficiency. Strip expensive blur/backdrop filters, cap particle budgets, use integer pixels where safe, prefer CSS transform/opacity animations, and return the hardened output.",
-        tags = listOf("qengine", "perf", "potato")
-    ),
-    StarterSkill(
-        title = "Video Director 5-Shot",
-        directive = "Transform the concept into a tight 5-shot cinematic storyboard (15-30s). For each shot specify Duration, Camera Motion, Lighting, On-Screen Action, Narration Line, and a concise Image Prompt.",
-        tags = listOf("video", "storyboard")
-    ),
-    StarterSkill(
-        title = "SFX & Music Composer",
-        directive = "Create a cohesive audio & music direction pack: tempo (BPM), musical key, chord progression, loopable ambience cues, 3 UI/game SFX descriptions, and ABC melody notation.",
-        tags = listOf("audio", "music", "sfx")
-    ),
-    StarterSkill(
-        title = "UI/UX A11y Reviewer",
-        directive = "Review the input UI layout for Material 3 polish, high contrast readability, 48dp minimum touch targets, concise mobile copy, and clean hierarchy. Return a prioritized action list plus fixed snippet.",
-        tags = listOf("ui", "a11y", "design")
-    ),
-    StarterSkill(
-        title = "Bug Hunter & Refactor",
-        directive = "Inspect the input code for null pointer risks, memory leaks, unhandled errors, logic bugs, and dead code. Fix every issue cleanly and return the streamlined production code.",
-        tags = listOf("code", "refactor", "security")
-    )
-)
 
 @Composable
 fun SkillsScreen(
@@ -153,8 +117,11 @@ fun SkillsScreen(
         }
     }
 
-    val orderedSelectedSkills = remember(skills, selectedOrder.toList()) {
-        selectedOrder.mapNotNull { id -> skills.firstOrNull { it.id == id } }
+    val activeSkillCount = remember(skills) { skills.count { it.enabled } }
+    val orderedSelectedSkills by remember(skills) {
+        derivedStateOf {
+            selectedOrder.mapNotNull { id -> skills.firstOrNull { it.id == id } }
+        }
     }
 
     LazyColumn(
@@ -188,7 +155,7 @@ fun SkillsScreen(
                         Column {
                             Text("Skills & Pipelines", style = MaterialTheme.typography.titleLarge)
                             Text(
-                                text = "${skills.size} saved · ${skills.count { it.enabled }} active in context",
+                                text = "${skills.size} saved · $activeSkillCount active in context",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -222,10 +189,21 @@ fun SkillsScreen(
             }
         }
 
-        // 1-Tap Starter Modular Skills
+        // 1-Tap Starter Modular Skills from EcosystemCatalog
         item(key = "starter_templates") {
             ForgeCard(modifier = Modifier.widthIn(max = 780.dp)) {
-                Text("Quick-Install Starter Skills", style = MaterialTheme.typography.titleSmall)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Quick-Install Starter Skills", style = MaterialTheme.typography.titleSmall)
+                    AssistChip(
+                        onClick = { viewModel.installFullEcosystemPack() },
+                        label = { Text("Install All") },
+                        modifier = Modifier.testTag("skills_install_all_chip")
+                    )
+                }
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(
                     modifier = Modifier
@@ -233,7 +211,7 @@ fun SkillsScreen(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    STARTER_SKILLS.forEach { tpl ->
+                    EcosystemCatalog.skillsPack.forEach { tpl ->
                         val exists = skills.any { it.title.equals(tpl.title, ignoreCase = true) }
                         AssistChip(
                             onClick = {
@@ -241,7 +219,7 @@ fun SkillsScreen(
                                     viewModel.addBrainItem(
                                         category = BrainCategory.SKILL,
                                         title = tpl.title,
-                                        content = tpl.directive,
+                                        content = tpl.content,
                                         tags = tpl.tags
                                     )
                                 } else {
@@ -310,7 +288,7 @@ fun SkillsScreen(
                 ) {
                     Button(
                         onClick = { viewModel.runSkillPipeline(orderedSelectedSkills, pipelineInput) },
-                        enabled = runState !is GenState.Loading && orderedSelectedSkills.isNotEmpty() && pipelineInput.isNotBlank(),
+                        enabled = !runState.isBusy && orderedSelectedSkills.isNotEmpty() && pipelineInput.isNotBlank(),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)

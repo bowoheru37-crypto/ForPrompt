@@ -121,7 +121,18 @@ class ForgeRepository(
                             synced = true
                         )
                     }
-                    if (items.isNotEmpty()) localDb.projectDao().upsertAll(items)
+                    SnapshotReconciler.reconcileCollection(
+                        db = localDb,
+                        userId = uid,
+                        collectionName = "projects",
+                        incoming = items,
+                        idOf = { it.id },
+                        getUnsyncedIds = { localDb.projectDao().getUnsynced(uid).mapTo(mutableSetOf()) { it.id } },
+                        getSyncedIds = { localDb.projectDao().getSyncedIds(uid).toSet() },
+                        upsertAll = { localDb.projectDao().upsertAll(it) },
+                        deleteById = { localDb.projectDao().deleteById(uid, it) }
+                    )
+                    refreshPendingCount()
                     markCloudConnected()
                 }
                 .catch { error -> handleStreamError(error, uid, path) }
@@ -151,7 +162,18 @@ class ForgeRepository(
                             synced = true
                         )
                     }
-                    if (items.isNotEmpty()) localDb.messageDao().upsertAll(items)
+                    SnapshotReconciler.reconcileCollection(
+                        db = localDb,
+                        userId = uid,
+                        collectionName = "messages",
+                        incoming = items,
+                        idOf = { it.id },
+                        getUnsyncedIds = { localDb.messageDao().getUnsynced(uid).mapTo(mutableSetOf()) { it.id } },
+                        getSyncedIds = { localDb.messageDao().getSyncedIds(uid).toSet() },
+                        upsertAll = { localDb.messageDao().upsertAll(it) },
+                        deleteById = { localDb.messageDao().deleteById(uid, it) }
+                    )
+                    refreshPendingCount()
                     markCloudConnected()
                 }
                 .catch { error -> handleStreamError(error, uid, path) }
@@ -181,7 +203,18 @@ class ForgeRepository(
                             synced = true
                         )
                     }
-                    if (items.isNotEmpty()) localDb.brainDao().upsertAll(items)
+                    SnapshotReconciler.reconcileCollection(
+                        db = localDb,
+                        userId = uid,
+                        collectionName = "brainItems",
+                        incoming = items,
+                        idOf = { it.id },
+                        getUnsyncedIds = { localDb.brainDao().getUnsynced(uid).mapTo(mutableSetOf()) { it.id } },
+                        getSyncedIds = { localDb.brainDao().getSyncedIds(uid).toSet() },
+                        upsertAll = { localDb.brainDao().upsertAll(it) },
+                        deleteById = { localDb.brainDao().deleteById(uid, it) }
+                    )
+                    refreshPendingCount()
                     markCloudConnected()
                 }
                 .catch { error -> handleStreamError(error, uid, path) }
@@ -213,7 +246,18 @@ class ForgeRepository(
                             synced = true
                         )
                     }
-                    if (items.isNotEmpty()) localDb.connectorDao().upsertAll(items)
+                    SnapshotReconciler.reconcileCollection(
+                        db = localDb,
+                        userId = uid,
+                        collectionName = "connectors",
+                        incoming = items,
+                        idOf = { it.id },
+                        getUnsyncedIds = { localDb.connectorDao().getUnsynced(uid).mapTo(mutableSetOf()) { it.id } },
+                        getSyncedIds = { localDb.connectorDao().getSyncedIds(uid).toSet() },
+                        upsertAll = { localDb.connectorDao().upsertAll(it) },
+                        deleteById = { localDb.connectorDao().deleteById(uid, it) }
+                    )
+                    refreshPendingCount()
                     markCloudConnected()
                 }
                 .catch { error -> handleStreamError(error, uid, path) }
@@ -242,7 +286,18 @@ class ForgeRepository(
                             synced = true
                         )
                     }
-                    if (items.isNotEmpty()) localDb.deployRecordDao().upsertAll(items)
+                    SnapshotReconciler.reconcileCollection(
+                        db = localDb,
+                        userId = uid,
+                        collectionName = "deployRecords",
+                        incoming = items,
+                        idOf = { it.id },
+                        getUnsyncedIds = { localDb.deployRecordDao().getUnsynced(uid).mapTo(mutableSetOf()) { it.id } },
+                        getSyncedIds = { localDb.deployRecordDao().getSyncedIds(uid).toSet() },
+                        upsertAll = { localDb.deployRecordDao().upsertAll(it) },
+                        deleteById = { localDb.deployRecordDao().deleteById(uid, it) }
+                    )
+                    refreshPendingCount()
                     markCloudConnected()
                 }
                 .catch { error -> handleStreamError(error, uid, path) }
@@ -275,24 +330,19 @@ class ForgeRepository(
 
     // --- Seed starter plugins locally if empty (never blocks offline use) ---
 
-    suspend fun seedDefaultPluginsIfNeeded(hasAny: Boolean) {
-        if (hasAny) return
-        val defaults = listOf(
-            Triple("Search Grounding", "tool://google-search", "Live web grounding for Gemini queries"),
-            Triple("WebView Sandbox", "tool://webview-preview", "Instant in-app preview for HTML5 apps & games"),
-            Triple("Brain Context", "tool://auto-brain", "Inject enabled Knowledge, Memory & Skills into prompts"),
-            Triple("SAF Export", "tool://saf-bundle", "Export projects as single HTML or full ZIP bundles")
-        )
-        defaults.forEach { (name, endpoint, desc) ->
-            saveConnector(
-                kind = ConnectorKind.PLUGIN,
-                name = name,
-                endpointOrRepo = endpoint,
-                modelId = "",
-                description = desc,
-                enabled = true,
-                hasKey = false
-            )
+    suspend fun seedDefaultPluginsIfNeeded(existingEndpoints: Set<String> = emptySet()) {
+        com.example.data.EcosystemCatalog.defaultPlugins.forEach { seed ->
+            if (seed.endpoint !in existingEndpoints) {
+                saveConnector(
+                    kind = ConnectorKind.PLUGIN,
+                    name = seed.name,
+                    endpointOrRepo = seed.endpoint,
+                    modelId = "",
+                    description = seed.description,
+                    enabled = true,
+                    hasKey = false
+                )
+            }
         }
     }
 
@@ -402,18 +452,30 @@ class ForgeRepository(
     }
 
     suspend fun deleteProject(projectId: String): Result<Unit> {
-        localDb.projectDao().deleteById(projectId)
+        SnapshotReconciler.queueDeleteAndRemoveLocal(
+            db = localDb,
+            userId = userId,
+            collectionName = "projects",
+            docIds = listOf(projectId),
+            queueTombstones = isCloudAuthorized,
+            deleteLocal = { localDb.projectDao().deleteById(userId, it) }
+        )
+        refreshPendingCount()
         if (!isCloudAuthorized) return Result.success(Unit)
         val path = "users/$userId/projects/$projectId"
         return try {
             val uid = requireUserId()
             userRoot(uid).collection("projects").document(projectId).delete().await()
+            localDb.pendingDeleteDao().delete(uid, "projects", projectId)
             refreshPendingCount()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.DELETE, path)
+            _syncStatus.value = _syncStatus.value.copy(
+                lastError = "Delete queued offline (will sync when online)"
+            )
             Result.failure(e)
         }
     }
@@ -466,16 +528,38 @@ class ForgeRepository(
     }
 
     suspend fun clearChatHistory(ids: List<String>): Result<Unit> {
+        SnapshotReconciler.queueDeleteAndRemoveLocal(
+            db = localDb,
+            userId = userId,
+            collectionName = "messages",
+            docIds = ids,
+            queueTombstones = isCloudAuthorized,
+            deleteLocal = { localDb.messageDao().deleteById(userId, it) }
+        )
         localDb.messageDao().clearUser(userId)
+        refreshPendingCount()
         if (!isCloudAuthorized) return Result.success(Unit)
         val path = "users/$userId/messages"
         return try {
             val uid = requireUserId()
             val col = userRoot(uid).collection("messages")
-            ids.forEach { id ->
-                try { col.document(id).delete().await() } catch (_: Exception) {}
+            var failed = 0
+            ids.distinct().forEach { id ->
+                try {
+                    col.document(id).delete().await()
+                    localDb.pendingDeleteDao().delete(uid, "messages", id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    failed++
+                }
             }
             refreshPendingCount()
+            if (failed > 0) {
+                _syncStatus.value = _syncStatus.value.copy(
+                    lastError = "$failed message delete(s) queued offline"
+                )
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -568,18 +652,30 @@ class ForgeRepository(
     }
 
     suspend fun deleteBrainItem(id: String): Result<Unit> {
-        localDb.brainDao().deleteById(id)
+        SnapshotReconciler.queueDeleteAndRemoveLocal(
+            db = localDb,
+            userId = userId,
+            collectionName = "brainItems",
+            docIds = listOf(id),
+            queueTombstones = isCloudAuthorized,
+            deleteLocal = { localDb.brainDao().deleteById(userId, it) }
+        )
+        refreshPendingCount()
         if (!isCloudAuthorized) return Result.success(Unit)
         val path = "users/$userId/brainItems/$id"
         return try {
             val uid = requireUserId()
             userRoot(uid).collection("brainItems").document(id).delete().await()
+            localDb.pendingDeleteDao().delete(uid, "brainItems", id)
             refreshPendingCount()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.DELETE, path)
+            _syncStatus.value = _syncStatus.value.copy(
+                lastError = "Delete queued offline (will sync when online)"
+            )
             Result.failure(e)
         }
     }
@@ -674,18 +770,30 @@ class ForgeRepository(
     }
 
     suspend fun deleteConnector(id: String): Result<Unit> {
-        localDb.connectorDao().deleteById(id)
+        SnapshotReconciler.queueDeleteAndRemoveLocal(
+            db = localDb,
+            userId = userId,
+            collectionName = "connectors",
+            docIds = listOf(id),
+            queueTombstones = isCloudAuthorized,
+            deleteLocal = { localDb.connectorDao().deleteById(userId, it) }
+        )
+        refreshPendingCount()
         if (!isCloudAuthorized) return Result.success(Unit)
         val path = "users/$userId/connectors/$id"
         return try {
             val uid = requireUserId()
             userRoot(uid).collection("connectors").document(id).delete().await()
+            localDb.pendingDeleteDao().delete(uid, "connectors", id)
             refreshPendingCount()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.DELETE, path)
+            _syncStatus.value = _syncStatus.value.copy(
+                lastError = "Delete queued offline (will sync when online)"
+            )
             Result.failure(e)
         }
     }
@@ -751,6 +859,13 @@ class ForgeRepository(
         return try {
             val uid = requireUserId()
             val root = userRoot(uid)
+
+            // Flush durable offline deletes FIRST so subsequent snapshots/uploads stay consistent.
+            localDb.pendingDeleteDao().getAllForUser(uid).forEach { pending ->
+                root.collection(pending.collectionName).document(pending.docId).delete().await()
+                localDb.pendingDeleteDao().delete(uid, pending.collectionName, pending.docId)
+                syncedCount++
+            }
 
             localDb.projectDao().getUnsynced(uid).forEach { p ->
                 val model = ForgeProject(
@@ -843,6 +958,7 @@ class ForgeRepository(
 
     private suspend fun refreshPendingCount() {
         val pending =
+            localDb.pendingDeleteDao().countForUser(userId) +
             localDb.projectDao().getUnsynced(userId).size +
             localDb.messageDao().getUnsynced(userId).size +
             localDb.brainDao().getUnsynced(userId).size +

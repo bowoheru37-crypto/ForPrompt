@@ -57,6 +57,7 @@ import com.example.ui.screens.CreateScreen
 import com.example.ui.screens.HubScreen
 import com.example.ui.screens.PluginsGitHubScreen
 import com.example.ui.screens.ProvidersScreen
+import com.example.ui.screens.RuntimeScreen
 import com.example.ui.screens.SkillsScreen
 import com.example.ui.screens.StudioScreen
 import com.example.ui.theme.ForgeStudioTheme
@@ -209,6 +210,11 @@ private fun ForgeMainShell(viewModel: ForgeViewModel) {
                         onBack = { viewModel.closeSubScreen() }
                     )
                     SubScreen.SKILLS -> SkillsScreen(
+                        viewModel = viewModel,
+                        contentPadding = adjustedPadding,
+                        onBack = { viewModel.closeSubScreen() }
+                    )
+                    SubScreen.RUNTIME -> RuntimeScreen(
                         viewModel = viewModel,
                         contentPadding = adjustedPadding,
                         onBack = { viewModel.closeSubScreen() }

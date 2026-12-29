@@ -31,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Close
@@ -39,7 +40,6 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -69,6 +69,7 @@ import com.example.data.CachedMessageEntity
 import com.example.data.DefaultChatRoles
 import com.example.ui.ForgeViewModel
 import com.example.ui.GenState
+import com.example.ui.isBusy
 import androidx.compose.runtime.rememberCoroutineScope
 import com.example.data.io.WorkspaceBundleIo
 import com.example.ui.components.EmptyStateCard
@@ -287,7 +288,7 @@ fun ChatScreen(
                     modifier = Modifier.widthIn(max = 720.dp)
                 )
             }
-            if (genState is GenState.Loading || genState is GenState.Streaming) {
+            if (genState.isBusy) {
                 item {
                     Surface(
                         shape = RoundedCornerShape(18.dp),
@@ -415,7 +416,7 @@ fun ChatScreen(
                             attachedMime = null
                             attachedLabel = ""
                         },
-                        enabled = genState !is GenState.Loading && (input.isNotBlank() || attachedUri != null),
+                        enabled = !genState.isBusy && (input.isNotBlank() || attachedUri != null),
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
@@ -486,7 +487,7 @@ private fun ChatBubble(
                         Row {
                             IconButton(onClick = onSpeak) {
                                 Icon(
-                                    Icons.Rounded.VolumeUp,
+                                    Icons.AutoMirrored.Rounded.VolumeUp,
                                     contentDescription = "Read aloud",
                                     modifier = Modifier.size(18.dp)
                                 )

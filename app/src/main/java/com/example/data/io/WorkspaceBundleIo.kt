@@ -87,6 +87,7 @@ object WorkspaceBundleIo {
     }
 
     fun parseImportedJson(raw: String): Result<ImportedBundle> = runCatching {
+        require(raw.length <= 1_000_000) { "Backup JSON exceeds 1 MB limit." }
         val obj = JSONObject(raw.trim())
         val projectsList = mutableListOf<Triple<String, ProjectKind, String>>()
         val brainList = mutableListOf<Triple<BrainCategory, String, Pair<String, List<String>>>>()

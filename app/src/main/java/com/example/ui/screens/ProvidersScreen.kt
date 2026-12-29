@@ -235,12 +235,13 @@ fun ProvidersScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                     Button(
                         onClick = {
-                            viewModel.addProvider(provName, provUrl, provModel, provKey, "")
-                            provName = ""
-                            provUrl = ""
-                            provModel = ""
-                            provKey = ""
-                            showKeyInput = false
+                            if (viewModel.addProvider(provName, provUrl, provModel, provKey, "")) {
+                                provName = ""
+                                provUrl = ""
+                                provModel = ""
+                                provKey = ""
+                                showKeyInput = false
+                            }
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -265,12 +266,14 @@ fun ProvidersScreen(
                 }
             } else {
                 items(providers, key = { it.id }) { p ->
-                    val keyId = p.name.lowercase().replace(Regex("[^a-z0-9]+"), "_")
+                    val keyId = remember(p.name) { ForgeViewModel.providerKeyId(p.name) }
                     val isRevealed = p.id in revealedKeyIds
-                    val keyDisplay = if (isRevealed) {
-                        viewModel.keyStore.getKey(keyId) ?: "No key saved"
-                    } else {
-                        viewModel.keyStore.getMaskedHint(keyId)
+                    val keyDisplay = remember(isRevealed, keyId, p.hasKey, rotatingProvider) {
+                        if (isRevealed) {
+                            viewModel.keyStore.getKey(keyId) ?: "No key saved"
+                        } else {
+                            viewModel.keyStore.getMaskedHint(keyId)
+                        }
                     }
                     val testMsg = testResults[p.id]
                     val isActive = activeProviderId == p.id

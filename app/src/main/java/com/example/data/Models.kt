@@ -87,23 +87,20 @@ data class ForgeProject(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
-    fun toCreateMap(ownerUid: String): Map<String, Any> {
-        val map = mutableMapOf<String, Any?>(
-            "userId" to ownerUid,
-            "title" to title.trim().take(120).ifBlank { "Untitled Project" },
-            "kind" to ProjectKind.safeParse(kind).name,
-            "prompt" to prompt.take(8000),
-            "code" to code.take(200000),
-            "language" to language.trim().take(32).ifBlank { "html" },
-            "aspectRatio" to aspectRatio.take(16).ifBlank { null },
-            "resolution" to resolution.take(16).ifBlank { null },
-            "modelName" to modelName.take(80).ifBlank { null },
-            "tags" to tags.map { it.take(24) }.take(10),
-            "starred" to starred,
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
-        )
-        return map.filterValues { it != null }.mapValues { it.value!! }
+    fun toCreateMap(ownerUid: String): Map<String, Any> = buildMap {
+        put("userId", ownerUid)
+        put("title", title.trim().take(120).ifBlank { "Untitled Project" })
+        put("kind", ProjectKind.safeParse(kind).name)
+        put("prompt", prompt.take(8000))
+        put("code", code.take(200000))
+        put("language", language.trim().take(32).ifBlank { "html" })
+        aspectRatio.take(16).takeIf { it.isNotBlank() }?.let { put("aspectRatio", it) }
+        resolution.take(16).takeIf { it.isNotBlank() }?.let { put("resolution", it) }
+        modelName.take(80).takeIf { it.isNotBlank() }?.let { put("modelName", it) }
+        put("tags", tags.map { it.take(24) }.take(10))
+        put("starred", starred)
+        put("createdAt", FieldValue.serverTimestamp())
+        put("updatedAt", FieldValue.serverTimestamp())
     }
 }
 
@@ -120,18 +117,15 @@ data class ChatMessage(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
-    fun toCreateMap(ownerUid: String): Map<String, Any> {
-        val map = mutableMapOf<String, Any?>(
-            "userId" to ownerUid,
-            "sessionId" to sessionId.take(64).ifBlank { "default" },
-            "role" to if (role == "model") "model" else "user",
-            "text" to text.take(40000).ifBlank { " " },
-            "modelName" to modelName.take(80).ifBlank { "gemini-4-hydrogen" },
-            "attachmentLabel" to attachmentLabel.take(160).ifBlank { null },
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
-        )
-        return map.filterValues { it != null }.mapValues { it.value!! }
+    fun toCreateMap(ownerUid: String): Map<String, Any> = buildMap {
+        put("userId", ownerUid)
+        put("sessionId", sessionId.take(64).ifBlank { "default" })
+        put("role", if (role == "model") "model" else "user")
+        put("text", text.take(40000).ifBlank { " " })
+        put("modelName", modelName.take(80).ifBlank { "gemini-4-hydrogen" })
+        attachmentLabel.take(160).takeIf { it.isNotBlank() }?.let { put("attachmentLabel", it) }
+        put("createdAt", FieldValue.serverTimestamp())
+        put("updatedAt", FieldValue.serverTimestamp())
     }
 }
 
@@ -220,9 +214,9 @@ data class DeployRecord(
 
 // --- Room Entities (Offline-First Local Cache) ---
 
-@Entity(tableName = "cached_projects")
+@Entity(tableName = "cached_projects", primaryKeys = ["userId", "id"])
 data class CachedProjectEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val userId: String,
     val title: String,
     val kind: String,
@@ -238,9 +232,9 @@ data class CachedProjectEntity(
     val synced: Boolean
 )
 
-@Entity(tableName = "cached_messages")
+@Entity(tableName = "cached_messages", primaryKeys = ["userId", "id"])
 data class CachedMessageEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val userId: String,
     val sessionId: String,
     val role: String,
@@ -251,9 +245,9 @@ data class CachedMessageEntity(
     val synced: Boolean
 )
 
-@Entity(tableName = "cached_brain_items")
+@Entity(tableName = "cached_brain_items", primaryKeys = ["userId", "id"])
 data class CachedBrainItemEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val userId: String,
     val category: String,
     val title: String,
@@ -264,9 +258,9 @@ data class CachedBrainItemEntity(
     val synced: Boolean
 )
 
-@Entity(tableName = "cached_connectors")
+@Entity(tableName = "cached_connectors", primaryKeys = ["userId", "id"])
 data class CachedConnectorEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val userId: String,
     val kind: String,
     val name: String,
@@ -279,9 +273,9 @@ data class CachedConnectorEntity(
     val synced: Boolean
 )
 
-@Entity(tableName = "cached_deploy_records")
+@Entity(tableName = "cached_deploy_records", primaryKeys = ["userId", "id"])
 data class CachedDeployRecordEntity(
-    @PrimaryKey val id: String,
+    val id: String,
     val userId: String,
     val projectTitle: String,
     val target: String,
@@ -289,6 +283,17 @@ data class CachedDeployRecordEntity(
     val status: String,
     val updatedAtMs: Long,
     val synced: Boolean
+)
+
+@Entity(
+    tableName = "pending_deletes",
+    primaryKeys = ["userId", "collectionName", "docId"]
+)
+data class PendingDeleteEntity(
+    val userId: String,
+    val collectionName: String,
+    val docId: String,
+    val queuedAtMs: Long
 )
 
 data class ChatRolePreset(val id: String, val label: String, val systemPrompt: String)

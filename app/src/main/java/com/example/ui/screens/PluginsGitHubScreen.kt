@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -43,10 +43,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,6 +65,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.ClonedFileEntry
 import com.example.data.ClonedRepoSummary
 import com.example.data.ConnectorKind
+import com.example.data.runtime.RuntimeLanguage
 import com.example.ui.CloneState
 import com.example.ui.ForgeViewModel
 import com.example.ui.RepoState
@@ -128,7 +129,7 @@ fun PluginsGitHubScreen(
             onBack = onBack
         )
 
-        TabRow(selectedTabIndex = selectedTab, containerColor = MaterialTheme.colorScheme.surface) {
+        PrimaryTabRow(selectedTabIndex = selectedTab, containerColor = MaterialTheme.colorScheme.surface) {
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
@@ -185,13 +186,15 @@ fun PluginsGitHubScreen(
                 },
                 onToggle = { viewModel.toggleConnector(it) },
                 onTrigger = { viewModel.triggerWebhook(it) },
-                onDelete = { viewModel.deleteConnector(it) }
+                onDelete = { viewModel.deleteConnector(it) },
+                onInstallCorePlugins = { viewModel.installFullEcosystemPack() }
             )
         }
     }
 
     previewedFile?.let { (relPath, content) ->
         val isHtml = relPath.endsWith(".html", ignoreCase = true) || relPath.endsWith(".htm", ignoreCase = true)
+        val runtimeLang = RuntimeLanguage.fromFileName(relPath, content)
         AlertDialog(
             onDismissRequest = { viewModel.dismissPreviewedRepoFile() },
             title = {
@@ -228,17 +231,21 @@ fun PluginsGitHubScreen(
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (isHtml) {
+                    if (isHtml || runtimeLang != null) {
                         TextButton(
                             onClick = {
                                 viewModel.dismissPreviewedRepoFile()
-                                viewModel.openPreview(relPath.substringAfterLast("/"), content)
+                                if (isHtml) {
+                                    viewModel.openPreview(relPath.substringAfterLast("/"), content)
+                                } else {
+                                    viewModel.loadCodeIntoRuntime(relPath, content)
+                                }
                             },
                             modifier = Modifier.height(48.dp)
                         ) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Run")
+                            Text(if (isHtml) "Run" else "Run ${runtimeLang?.shortLabel}")
                         }
                     }
                     TextButton(
@@ -611,7 +618,8 @@ private fun PluginsTab(
     onAdd: () -> Unit,
     onToggle: (com.example.data.CachedConnectorEntity) -> Unit,
     onTrigger: (com.example.data.CachedConnectorEntity) -> Unit,
-    onDelete: (com.example.data.CachedConnectorEntity) -> Unit
+    onDelete: (com.example.data.CachedConnectorEntity) -> Unit,
+    onInstallCorePlugins: () -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -639,15 +647,28 @@ private fun PluginsTab(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                Button(
-                    onClick = onAdd,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Rounded.Extension, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Add Connector")
+                    Button(
+                        onClick = onAdd,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.Rounded.Extension, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Add Connector")
+                    }
+                    OutlinedButton(
+                        onClick = onInstallCorePlugins,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("plugins_install_core_button")
+                    ) {
+                        Text("Core Pack")
+                    }
                 }
             }
         }
@@ -682,7 +703,7 @@ private fun PluginsTab(
                         Switch(checked = item.enabled, onCheckedChange = { onToggle(item) })
                         if (item.endpointOrRepo.startsWith("http")) {
                             IconButton(onClick = { onTrigger(item) }) {
-                                Icon(Icons.Rounded.Send, contentDescription = "Trigger webhook")
+                                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Trigger webhook")
                             }
                         }
                         IconButton(onClick = { onDelete(item) }) {

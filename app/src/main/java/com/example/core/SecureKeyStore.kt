@@ -26,6 +26,7 @@ class StudioPreferences(private val context: Context) {
     private val keyVisualTier = stringPreferencesKey("visual_tier")
     private val keySelectedPresetKey = stringPreferencesKey("selected_preset_key")
     private val keyCustomInstruction = stringPreferencesKey("custom_instruction")
+    private val keySandboxUrl = stringPreferencesKey("custom_sandbox_url")
 
     val darkModeFlow: Flow<Boolean> = context.forgeDataStore.data.map { prefs ->
         prefs[keyDarkMode] ?: true
@@ -51,6 +52,10 @@ class StudioPreferences(private val context: Context) {
         prefs[keyCustomInstruction] ?: ""
     }
 
+    val sandboxUrlFlow: Flow<String> = context.forgeDataStore.data.map { prefs ->
+        prefs[keySandboxUrl] ?: ""
+    }
+
     suspend fun setDarkMode(enabled: Boolean) {
         context.forgeDataStore.edit { it[keyDarkMode] = enabled }
     }
@@ -74,6 +79,10 @@ class StudioPreferences(private val context: Context) {
     suspend fun setCustomInstruction(instruction: String) {
         context.forgeDataStore.edit { it[keyCustomInstruction] = instruction.take(4000) }
     }
+
+    suspend fun setSandboxUrl(url: String) {
+        context.forgeDataStore.edit { it[keySandboxUrl] = url.trim().take(300) }
+    }
 }
 
 /**
@@ -84,24 +93,39 @@ class StudioPreferences(private val context: Context) {
 class SecureKeyStore(context: Context) {
     private val prefs = context.getSharedPreferences("forge_key_vault", Context.MODE_PRIVATE)
     private val keyAlias = "forge_studio_vault_key"
+    private val vaultLock = Any()
+
+    @Volatile
+    private var cachedSecretKey: SecretKey? = null
 
     private fun getOrCreateSecretKey(): SecretKey {
-        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        keyStore.getKey(keyAlias, null)?.let { return it as SecretKey }
-        val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        val spec = KeyGenParameterSpec.Builder(
-            keyAlias,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-        )
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(256)
-            .build()
-        keyGen.init(spec)
-        return keyGen.generateKey()
+        cachedSecretKey?.let { return it }
+        synchronized(vaultLock) {
+            cachedSecretKey?.let { return it }
+            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            val existing = keyStore.getKey(keyAlias, null) as? SecretKey
+            if (existing != null) {
+                cachedSecretKey = existing
+                return existing
+            }
+            val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+            val spec = KeyGenParameterSpec.Builder(
+                keyAlias,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build()
+            keyGen.init(spec)
+            val created = keyGen.generateKey()
+            cachedSecretKey = created
+            return created
+        }
     }
 
-    fun saveKey(providerId: String, rawKey: String): Boolean {
+    fun saveKey(providerId: String, rawKey: String): Boolean = synchronized(vaultLock) {
+        if (providerId.isBlank()) return false
         return try {
             if (rawKey.isBlank()) {
                 prefs.edit().remove("k_$providerId").apply()
@@ -123,7 +147,8 @@ class SecureKeyStore(context: Context) {
         }
     }
 
-    fun getKey(providerId: String): String? {
+    fun getKey(providerId: String): String? = synchronized(vaultLock) {
+        if (providerId.isBlank()) return null
         return try {
             val encoded = prefs.getString("k_$providerId", null) ?: return null
             val combined = Base64.decode(encoded, Base64.NO_WRAP)
@@ -139,7 +164,8 @@ class SecureKeyStore(context: Context) {
         }
     }
 
-    fun removeKey(providerId: String) {
+    fun removeKey(providerId: String) = synchronized(vaultLock) {
+        if (providerId.isBlank()) return
         prefs.edit().remove("k_$providerId").apply()
     }
 

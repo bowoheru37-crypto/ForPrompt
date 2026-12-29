@@ -123,10 +123,8 @@ class IntegrationsClient {
         apiKey: String?
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            val cleanBase = baseUrl.trim().trimEnd('/')
-            require(cleanBase.startsWith("http://") || cleanBase.startsWith("https://")) {
-                "Base URL must start with http:// or https://"
-            }
+            val parsed = EndpointPolicy.validate(baseUrl).getOrThrow()
+            val cleanBase = parsed.toString().trimEnd('/')
             val startMs = System.currentTimeMillis()
             val reqBuilder = Request.Builder()
                 .url("$cleanBase/models")
@@ -155,17 +153,14 @@ class IntegrationsClient {
     suspend fun sendWebhook(url: String, eventName: String, payloadText: String): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val target = url.trim()
-                require(target.startsWith("https://") || target.startsWith("http://")) {
-                    "Enter a valid webhook URL"
-                }
+                val parsed = EndpointPolicy.validate(url).getOrThrow()
                 val bodyJson = JSONObject().apply {
                     put("event", eventName)
                     put("source", "ForgeStudio-Android")
                     put("content", payloadText.take(2000))
                 }.toString()
                 val req = Request.Builder()
-                    .url(target)
+                    .url(parsed)
                     .post(bodyJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
                     .build()
                 client.newCall(req).execute().use { res ->
@@ -177,6 +172,8 @@ class IntegrationsClient {
 
     fun normalizeGitHubSlug(raw: String): String {
         val cleaned = raw.trim()
+            .substringBefore("?")
+            .substringBefore("#")
             .removePrefix("https://github.com/")
             .removePrefix("http://github.com/")
             .removePrefix("github.com/")

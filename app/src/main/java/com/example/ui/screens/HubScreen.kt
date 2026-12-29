@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -42,9 +43,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -67,10 +71,13 @@ import com.example.ui.SubScreen
 import com.example.ui.components.ForgeCard
 import com.example.ui.components.StatusPill
 import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private val ZIP_SLUG_REGEX = Regex("[^a-z0-9]+")
 
 @Composable
 fun HubScreen(
@@ -80,7 +87,14 @@ fun HubScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
-    val user = Firebase.auth.currentUser
+    var user by remember { mutableStateOf(Firebase.auth.currentUser) }
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            user = auth.currentUser
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
 
     val darkMode by viewModel.darkMode.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
@@ -92,8 +106,18 @@ fun HubScreen(
     val codexCode by viewModel.codexCode.collectAsStateWithLifecycle()
     val visualTier by viewModel.visualTier.collectAsStateWithLifecycle()
 
-    val providerCount = connectors.count { it.kind == ConnectorKind.PROVIDER.name }
-    val pluginCount = connectors.count { it.kind != ConnectorKind.PROVIDER.name }
+    val providerCount = remember(connectors) {
+        connectors.count { it.kind == ConnectorKind.PROVIDER.name }
+    }
+    val pluginCount = remember(connectors) {
+        connectors.count { it.kind != ConnectorKind.PROVIDER.name }
+    }
+    val skillCount = remember(brainItems) {
+        brainItems.count { it.category == BrainCategory.SKILL.name }
+    }
+    val enabledBrainCount = remember(brainItems) {
+        brainItems.count { it.enabled }
+    }
 
     val exportZipLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
@@ -270,7 +294,6 @@ fun HubScreen(
 
         // Dedicated Manager Navigation Cards
         item(key = "manager_skills") {
-            val skillCount = brainItems.count { it.category == BrainCategory.SKILL.name }
             HubNavCard(
                 icon = Icons.Rounded.AutoAwesome,
                 title = "Skills & Pipeline Runner",
@@ -285,7 +308,7 @@ fun HubScreen(
             HubNavCard(
                 icon = Icons.Rounded.Psychology,
                 title = "Knowledge Base & Memory",
-                subtitle = "${brainItems.count { it.enabled }} active · Custom instructions & prompt library",
+                subtitle = "$enabledBrainCount active · Custom instructions & prompt library",
                 onClick = { viewModel.openSubScreen(SubScreen.BRAIN) },
                 modifier = Modifier
                     .widthIn(max = 760.dp)
@@ -303,6 +326,17 @@ fun HubScreen(
                     .testTag("open_providers_screen_card")
             )
         }
+        item(key = "manager_runtime") {
+            HubNavCard(
+                icon = Icons.Rounded.Terminal,
+                title = "Polyglot Runtime Lab",
+                subtitle = "Node.js · Python · Lua · Go · Rust · WASM · C",
+                onClick = { viewModel.openSubScreen(SubScreen.RUNTIME) },
+                modifier = Modifier
+                    .widthIn(max = 760.dp)
+                    .testTag("open_runtime_screen_card")
+            )
+        }
         item(key = "manager_plugins") {
             HubNavCard(
                 icon = Icons.Rounded.Extension,
@@ -313,6 +347,20 @@ fun HubScreen(
                     .widthIn(max = 760.dp)
                     .testTag("open_plugins_screen_card")
             )
+        }
+        item(key = "ecosystem_pack") {
+            OutlinedButton(
+                onClick = { viewModel.installFullEcosystemPack() },
+                modifier = Modifier
+                    .widthIn(max = 760.dp)
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("hub_install_ecosystem_pack_button")
+            ) {
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Install Full Knowledge, Memory, Skills & Plugins Pack")
+            }
         }
 
         // Offline Cache & Cloud Sync Card
@@ -399,7 +447,7 @@ fun HubScreen(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
-                            val name = codexTitle.lowercase().replace(Regex("[^a-z0-9]+"), "-").ifBlank { "forge-app" }
+                            val name = codexTitle.lowercase().replace(ZIP_SLUG_REGEX, "-").ifBlank { "forge-app" }
                             exportZipLauncher.launch("$name.zip")
                         },
                         modifier = Modifier

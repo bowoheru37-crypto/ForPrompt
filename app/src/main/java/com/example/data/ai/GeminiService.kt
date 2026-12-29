@@ -192,28 +192,33 @@ class GeminiService {
 
         if (mode == AiMode.DEEP_THINK) {
             return withTimeout(DEEP_BUDGET_MS) {
-                val buffer = StringBuilder()
-                chosen.startChat(history = history).sendMessageStream(payload).collect { part ->
-                    val piece = part.text
-                    if (!piece.isNullOrEmpty()) {
-                        buffer.append(piece)
-                        onPartial(buffer.toString())
-                    }
-                }
-                buffer.toString()
+                collectStreamText(
+                    chosen.startChat(history = history).sendMessageStream(payload),
+                    onPartial
+                )
             }
         }
         return executeWithFailover(chosen, backup) { model ->
-            val buffer = StringBuilder()
-            model.startChat(history = history).sendMessageStream(payload).collect { part ->
-                val piece = part.text
-                if (!piece.isNullOrEmpty()) {
-                    buffer.append(piece)
-                    onPartial(buffer.toString())
-                }
-            }
-            buffer.toString()
+            collectStreamText(
+                model.startChat(history = history).sendMessageStream(payload),
+                onPartial
+            )
         }
+    }
+
+    private suspend fun collectStreamText(
+        stream: kotlinx.coroutines.flow.Flow<com.google.firebase.ai.type.GenerateContentResponse>,
+        onPartial: (String) -> Unit
+    ): String {
+        val buffer = StringBuilder()
+        stream.collect { part ->
+            val piece = part.text
+            if (!piece.isNullOrEmpty()) {
+                buffer.append(piece)
+                onPartial(buffer.toString())
+            }
+        }
+        return buffer.toString()
     }
 
     suspend fun streamPrompt(
@@ -233,15 +238,7 @@ class GeminiService {
             flashLiteBackup
         }
         return executeWithFailover(primary, backup) { model ->
-            val buffer = StringBuilder()
-            model.generateContentStream(prompt).collect { part ->
-                val piece = part.text
-                if (!piece.isNullOrEmpty()) {
-                    buffer.append(piece)
-                    onPartial(buffer.toString())
-                }
-            }
-            buffer.toString()
+            collectStreamText(model.generateContentStream(prompt), onPartial)
         }
     }
 
@@ -258,15 +255,7 @@ class GeminiService {
             text(prompt)
         }
         return executeWithFailover { model ->
-            val buffer = StringBuilder()
-            model.generateContentStream(request).collect { part ->
-                val piece = part.text
-                if (!piece.isNullOrEmpty()) {
-                    buffer.append(piece)
-                    onPartial(buffer.toString())
-                }
-            }
-            buffer.toString()
+            collectStreamText(model.generateContentStream(request), onPartial)
         }
     }
 
@@ -293,7 +282,8 @@ class GeminiService {
         val arr = obj.optJSONArray("notesHz")
         val freqs = buildList {
             if (arr != null) {
-                for (i in 0 until arr.length()) {
+                val limit = minOf(arr.length(), 32)
+                for (i in 0 until limit) {
                     add(arr.optDouble(i, 440.0).coerceIn(130.0, 1047.0))
                 }
             }
