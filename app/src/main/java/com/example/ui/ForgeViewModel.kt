@@ -1148,35 +1148,58 @@ class ForgeViewModel(
 
             var savedProjects = 0
             var savedBrainItems = 0
-            var failedItems = 0
+            var cloudSyncFailures = 0
+            var localSaveFailures = 0
             bundle.projects.forEach { project ->
-                val result = repository.saveProject(
-                    title = project.title,
-                    kind = project.kind,
-                    prompt = project.prompt,
-                    code = project.code,
-                    language = project.language,
-                    aspectRatio = project.aspectRatio,
-                    resolution = project.resolution,
-                    modelName = project.modelName,
-                    tags = project.tags,
-                    starred = project.starred
-                )
-                if (result.isSuccess) savedProjects++ else failedItems++
+                try {
+                    val result = repository.saveProject(
+                        title = project.title,
+                        kind = project.kind,
+                        prompt = project.prompt,
+                        code = project.code,
+                        language = project.language,
+                        aspectRatio = project.aspectRatio,
+                        resolution = project.resolution,
+                        modelName = project.modelName,
+                        tags = project.tags,
+                        starred = project.starred
+                    )
+                    savedProjects++
+                    if (result.isFailure) cloudSyncFailures++
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    localSaveFailures++
+                }
             }
             bundle.brainItems.forEach { item ->
-                val result = repository.saveBrainItem(
-                    category = item.category,
-                    title = item.title,
-                    content = item.content,
-                    enabled = item.enabled,
-                    tags = item.tags
-                )
-                if (result.isSuccess) savedBrainItems++ else failedItems++
+                try {
+                    val result = repository.saveBrainItem(
+                        category = item.category,
+                        title = item.title,
+                        content = item.content,
+                        enabled = item.enabled,
+                        tags = item.tags
+                    )
+                    savedBrainItems++
+                    if (result.isFailure) cloudSyncFailures++
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    localSaveFailures++
+                }
             }
-            val summary = "Imported $savedProjects/${bundle.projects.size} project(s) and " +
-                "$savedBrainItems/${bundle.brainItems.size} brain/skill item(s)"
-            _toastMessage.value = if (failedItems == 0) summary else "$summary; $failedItems item(s) failed to save."
+            val summary = "Imported locally: $savedProjects/${bundle.projects.size} project(s) and " +
+                "$savedBrainItems/${bundle.brainItems.size} brain/skill item(s)."
+            val warnings = buildList {
+                if (cloudSyncFailures > 0) {
+                    add("Cloud sync pending/failed for $cloudSyncFailures item(s); local copies are retained.")
+                }
+                if (localSaveFailures > 0) {
+                    add("Local save operation reported errors for $localSaveFailures item(s).")
+                }
+            }
+            _toastMessage.value = if (warnings.isEmpty()) summary else "$summary ${warnings.joinToString(" ")}"
         }
     }
 
