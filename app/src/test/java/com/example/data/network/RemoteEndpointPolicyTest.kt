@@ -58,4 +58,19 @@ class RemoteEndpointPolicyTest {
         assertThrows(IllegalArgumentException::class.java) { loopbackDns.lookup("host.example") }
         assertThrows(IllegalArgumentException::class.java) { linkLocalDns.lookup("host.example") }
     }
+    @Test
+    fun rejectsReservedIpv6SpecialPurposeAndDocumentationRanges() {
+        val reservedIetfDns = RemoteEndpointPolicy.guardedDns(fixedDns("2001:0001::1"))
+        val documentationDns = RemoteEndpointPolicy.guardedDns(fixedDns("3fff:0001::1"))
+        val publicDns = RemoteEndpointPolicy.guardedDns(fixedDns("2606:4700:4700::1111"))
+
+        assertThrows(IllegalArgumentException::class.java) {
+            reservedIetfDns.lookup("reserved.example")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            documentationDns.lookup("documentation.example")
+        }
+        assertEquals(1, publicDns.lookup("public.example").size)
+    }
+
 }
