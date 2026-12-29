@@ -90,7 +90,7 @@ internal object RemoteEndpointPolicy {
             // other special-purpose ranges); 3fff::/20 is documentation space.
             val isSpecialPurpose = first == 0x20 && second == 0x01 &&
                 (bytes[2] and 0xfe) == 0x00
-            val isDocumentation = first == 0x3f && (second and 0xf0) == 0xf0
+            val isDocumentation = first == 0x3f && second == 0xff && (bytes[2] and 0xf0) == 0x00
             val isTransitionRange = first == 0x20 && second == 0x02 ||
                 first == 0x20 && second == 0x01 && bytes[2] == 0x00 && bytes[3] == 0x00
             val isGlobalUnicast = first in 0x20..0x3f
