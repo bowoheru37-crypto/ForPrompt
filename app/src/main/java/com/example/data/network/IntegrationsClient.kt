@@ -23,6 +23,9 @@ class IntegrationsClient {
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .dns(RemoteEndpointPolicy.guardedDns())
         .build()
 
     suspend fun fetchGitHubRepo(input: String): Result<GitHubRepoInfo> = withContext(Dispatchers.IO) {
@@ -123,13 +126,11 @@ class IntegrationsClient {
         apiKey: String?
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            val cleanBase = baseUrl.trim().trimEnd('/')
-            require(cleanBase.startsWith("http://") || cleanBase.startsWith("https://")) {
-                "Base URL must start with http:// or https://"
-            }
+            val cleanBase = RemoteEndpointPolicy.parseHttpsUrl(baseUrl)
+            val modelsUrl = cleanBase.newBuilder().addPathSegment("models").build()
             val startMs = System.currentTimeMillis()
             val reqBuilder = Request.Builder()
-                .url("$cleanBase/models")
+                .url(modelsUrl)
                 .header("Accept", "application/json")
             if (!apiKey.isNullOrBlank()) {
                 reqBuilder.header("Authorization", "Bearer ${apiKey.trim()}")
@@ -155,10 +156,7 @@ class IntegrationsClient {
     suspend fun sendWebhook(url: String, eventName: String, payloadText: String): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val target = url.trim()
-                require(target.startsWith("https://") || target.startsWith("http://")) {
-                    "Enter a valid webhook URL"
-                }
+                val target = RemoteEndpointPolicy.parseHttpsUrl(url)
                 val bodyJson = JSONObject().apply {
                     put("event", eventName)
                     put("source", "ForgeStudio-Android")
