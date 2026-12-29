@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import android.annotation.SuppressLint
+import android.annotation.TargetApi
 import android.os.Build
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
@@ -75,6 +76,30 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.core.onGoogleSignInClicked
 import com.example.ui.GenState
+
+
+private open class PreviewWebViewClient : WebViewClient() {
+    override fun shouldOverrideUrlLoading(
+        view: WebView?,
+        request: WebResourceRequest?
+    ): Boolean {
+        val target = request?.url ?: return true
+        return target.scheme != "https" || target.host != "preview.invalid"
+    }
+}
+
+@TargetApi(Build.VERSION_CODES.O)
+private class RendererAwarePreviewWebViewClient(
+    private val onRendererGone: () -> Unit
+) : PreviewWebViewClient() {
+    override fun onRenderProcessGone(
+        view: WebView?,
+        detail: RenderProcessGoneDetail?
+    ): Boolean {
+        onRendererGone()
+        return true
+    }
+}
 
 @Composable
 fun AuthScreen(
@@ -524,22 +549,10 @@ fun WebViewPreviewDialog(
                 AndroidView(
                     factory = { ctx ->
                         WebView(ctx).apply {
-                            webViewClient = object : WebViewClient() {
-                                override fun shouldOverrideUrlLoading(
-                                    view: WebView?,
-                                    request: WebResourceRequest?
-                                ): Boolean {
-                                    val target = request?.url ?: return true
-                                    return target.scheme != "https" || target.host != "preview.invalid"
-                                }
-
-                                override fun onRenderProcessGone(
-                                    view: WebView?,
-                                    detail: RenderProcessGoneDetail?
-                                ): Boolean {
-                                    onDismiss()
-                                    return true
-                                }
+                            webViewClient = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                RendererAwarePreviewWebViewClient(onDismiss)
+                            } else {
+                                PreviewWebViewClient()
                             }
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true

@@ -19,7 +19,8 @@ val releaseSigningConfigured = !releaseKeystorePath.isNullOrBlank() &&
     !releaseKeyPassword.isNullOrBlank()
 
 val releaseTaskRequested = gradle.startParameter.taskNames.any { taskName ->
-  taskName.contains("release", ignoreCase = true)
+  val taskLeaf = taskName.substringAfterLast(':').lowercase()
+  taskLeaf.contains("release") || taskLeaf in setOf("build", "assemble", "bundle")
 }
 if (releaseTaskRequested) {
   check(

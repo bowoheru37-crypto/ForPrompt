@@ -3,7 +3,7 @@
 - Audit date: 2026-12-29
 - Repository: `bowoheru37-crypto/ForPrompt`
 - Working branch: `integration/forprompt-comprehensive-audit`
-- Audited branch head: `5a1ba573d064df46f860f1dd3ddaa0b203b0f882`
+- Last fully validated branch head: `c15f61ec10f36a4016bf1808cc29efc7154588c6` (Android CI run #55 success)
 - Scope: reconcile the earlier Stage 1–2 static audit against the current branch, record current CI evidence, prioritize remaining system work, and evaluate reusable open-source tooling.
 - Status: current-state source review recorded; full runtime and device acceptance remains in progress.
 
@@ -34,24 +34,25 @@ Current build baseline from `gradle/libs.versions.toml` and `app/build.gradle.kt
 - Firebase BOM 35.1.0; Room 2.7.0; Coroutines 1.10.2.
 - Retrofit 2.12.0, OkHttp 4.10.0, Moshi 1.15.2, Coil 2.7.0.
 - JDK 17 in Android CI; Java source/target compatibility 11.
-- `gradle-wrapper.properties` exists, but wrapper scripts and wrapper JAR are not tracked. Builds currently invoke a separately installed Gradle 9.3.1.
-- `package.json` exists for Firestore tests, but there is no npm lockfile; transitive Node dependency reproducibility remains incomplete.
+- The Gradle 9.3.1 Wrapper scripts and JAR are tracked; the wrapper JAR and distribution checksum are verified, and CI invokes `./gradlew`.
+- `package-lock.json` is committed; Firestore CI installs the exact dependency tree with `npm ci`.
 - `app/src/main/AndroidManifest.xml` declares `RECORD_AUDIO`; verify the app has a user-visible, just-in-time permission rationale and only requests microphone access for active audio features.
 - `namespace = com.example` and application ID `com.aistudio.forgestudio.kvrpzx` are identity placeholders. Do not change them until the intended production identity and Firebase package registration are confirmed.
-- Release signing reads environment variables but defaults the keystore path to a repository-root JKS path. Release build must fail closed if release signing secrets are absent; generic keystore patterns should be ignored and secret scanning enabled.
+- Release signing reads environment variables only and fails closed when secrets or the configured keystore file are absent; CI tests explicit Release and generic build tasks without secrets.
 - `MainActivity` intentionally allows local guest mode. Cloud writes are guarded by Firebase UID equality in `ForgeRepository`; test account switch, sign-out, local data isolation, and guest-to-account semantics.
 
 ## 3. Current CI evidence
 
-Workflow: [Android CI run 52436818179](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52436818179)
+The Android CI workflow has completed multiple successful exact-head runs on the integration branch:
 
-Latest observed status at the time this document was written:
-- Firestore Security Rules Emulator Tests: **success**.
-- Android unit and Robolectric tests: **success**.
-- Android lint: **in progress**.
-- Ephemeral debug keystore, APK assembly/upload, and API 35 instrumented tests: **pending**.
+| Run | Tested commit | Result | Evidence |
+|---|---|---|---|
+| [#36](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52521792412) | `9ad171148814bc11ed16be8e79a3bef8cee541f0` | Success, 10m 6s | Unit/Robolectric, lint, debug APK, Firestore rules, emulator API 35, 2/2 instrumented tests. KVM unavailable; TCG fallback booted in 41.2s. |
+| [#50](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52540881083) | `85d59f9a5646ffd105f964ce54b3f0563bc3a2d4` | Success, 10m 57s | Gradle Wrapper, npm lockfile/`npm ci`, release signing guard, Firestore rules, and 2/2 instrumented tests. |
+| [#52](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52543737431) | `ea85fd3e2d86375962b80bb501573c5f4437be67` | Success, 8m 27s | Unit/Robolectric, lint, debug APK, release signing guard, Firestore rules, emulator API 35, 2/2 instrumented tests. KVM unavailable; TCG fallback booted in 26.8s. Actions pinned to immutable Node 24-compatible SHAs. |
+| [#55](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52547491007) | `c15f61ec10f36a4016bf1808cc29efc7154588c6` | Success, 9m 26s | Unit/Robolectric, lint, debug APK, release signing guard, Firestore rules, emulator API 35, 2/2 instrumented tests. |
 
-This is partial evidence only. Do not label the workflow, app, or branch fully green until every required job completes successfully on the exact commit. The previous emulator failure was caused by software CPU emulation being disabled on the hosted runner; the current workflow sets `ANDROID_I_WANT_MY_TCG=yes` and a 900-second boot timeout. This workaround still requires successful emulator boot and actual instrumentation results.
+The workflow probes KVM access and enables TCG only when KVM is unavailable. Hosted runners tested so far did not expose usable KVM, but emulator boot and instrumentation completed successfully. The latest successful run is evidence for commit `c15f61e` only; every subsequent implementation commit requires a new exact-head run. No merge to `main` has been performed.
 
 ## 4. Open-source repositories and adoption decisions
 
@@ -78,12 +79,12 @@ Use upstream repositories as reference implementations and development tools. Do
 ## 5. Remaining implementation priorities
 
 ### P0 — Reproducibility and CI completion
-1. Finish workflow 52436818179 and fix any exact-head failures.
-2. Restore a verified Gradle wrapper (wrapper scripts and JAR generated by the matching Gradle distribution); verify distribution checksum and use `./gradlew` in CI.
-3. Generate and commit an npm lockfile with deterministic npm install/ci workflow.
-4. Validate AGP/Gradle/Kotlin/KSP/JDK/SDK compatibility from a clean runner.
-5. Make debug and release signing behavior explicit: debug keystore ephemeral; release signing must fail closed without injected secrets and must never use a repository fallback.
-6. Keep CI permissions least-privileged and pin third-party GitHub Actions to reviewed immutable commit SHAs.
+1. **Completed baseline:** Android CI runs #36, #50, #52, and #55 succeeded on their recorded commits; every subsequent commit still needs exact-head validation.
+2. **Completed:** Gradle 9.3.1 wrapper scripts/JAR are tracked, the JAR and distribution checksum are verified, and CI uses `./gradlew`.
+3. **Completed:** `package-lock.json` is committed and the Firestore job uses `npm ci`.
+4. **Baseline validated:** AGP/Gradle/Kotlin/KSP/JDK/SDK combination builds and tests successfully on a clean hosted runner; broader supported-device/JDK matrix remains future work.
+5. **Completed baseline:** debug keystore is ephemeral; release signing fails closed without injected secrets. Generic `:app:build` rejection is added in the current pending commit.
+6. **Completed baseline:** third-party GitHub Actions are pinned to reviewed immutable SHAs and Node 24-compatible releases. Continue reviewing pins during dependency updates.
 
 ### P0 — Identity, account isolation and data integrity
 1. Verify local guest data never appears in another user's cloud workspace.
@@ -95,8 +96,8 @@ Use upstream repositories as reference implementations and development tools. Do
 ### P0 — Security boundaries
 1. Add adversarial tests for URL parser, DNS resolution, IPv4/IPv6 special-purpose ranges, redirect handling, metadata endpoints, malformed ports, credentials, fragments and encoded path inputs.
 2. Add ZIP/import tests for traversal, symlink-like entries, duplicate paths, archive bombs, corrupt archives, file/byte caps, disk-full, cancellation, rollback and concurrent operations.
-3. Verify GitHub slug/branch validation and ensure imported content is treated as untrusted data (never executed automatically).
-4. Audit WebView preview: JavaScript bridge disabled unless strictly required, file/content access disabled, mixed content denied, safe base URL/origin, external links opened explicitly, and renderer crashes handled.
+3. **Implemented baseline:** GitHub slug/branch validation rejects traversal and URL syntax; imported content remains data and is never executed automatically. Archive duplicate/path/size limits and cancellation are enforced.
+4. **Implemented baseline:** WebView renderer-gone callback is isolated in an API-26 guarded client; file/content access remains disabled and preview navigation is origin-restricted. Revalidate on API 24/25 and API 35 devices.
 5. Verify provider key lifecycle: encryption/authentication, rotation, deletion, restore failure, logs redaction, no cloud sync and no accidental clipboard/analytics exposure.
 6. Add secret scanning, dependency SCA, Kotlin/Android SAST and license inventory.
 
@@ -128,9 +129,9 @@ Target device acceptance includes itel A70 class hardware (Android 13 / low-memo
 
 ## 6. Acceptance evidence required before merge
 
-- [ ] Clean Gradle sync/build using checked-in wrapper and pinned JDK/SDK.
-- [ ] Debug and release assemble; release signing fails closed when secrets are absent.
-- [ ] Unit, Robolectric, Android instrumented and Firestore emulator tests pass.
+- [x] Clean Gradle sync/build using checked-in wrapper and pinned JDK/SDK (CI run #55).
+- [x] Debug APK assembles; release signing fails closed when secrets are absent (CI run #55).
+- [x] Unit, Robolectric, Android instrumented and Firestore emulator tests pass (CI run #55).
 - [ ] Maestro critical-path flows pass on emulator and a physical low-memory Android device.
 - [ ] Room migrations and offline sync/deletion/replay regression tests pass.
 - [ ] Import/export security and endpoint SSRF regression tests pass.
@@ -143,7 +144,11 @@ Target device acceptance includes itel A70 class hardware (Android 13 / low-memo
 ## 7. Execution record
 
 - 2026-12-29: Reconciled earlier static audit against current branch code and marked superseded findings.
-- 2026-12-29: Confirmed current Room v2 explicit migration, snapshot reconciliation/tombstones, staged GitHub clone promotion, canonical path checks, guarded remote DNS/redirect policy, and backup exclusions by source inspection.
-- 2026-12-29: Confirmed Firestore emulator tests and Android unit/Robolectric tests passed in workflow 52436818179; Android lint was still running and remaining Android steps were pending at last observation.
-- 2026-12-29: Evaluated candidate open-source repositories and license evidence. No third-party runtime dependency or copied source has been added by this review.
-- Next action: finish exact-head CI run, then implement the highest-risk uncovered regression tests and fixes in small commits on this integration branch.
+- 2026-12-29: Confirmed Room v2 explicit migration, snapshot reconciliation/tombstones, staged GitHub clone promotion, canonical path checks, guarded remote DNS/redirect policy, and backup exclusions by source inspection.
+- 2026-12-29: CI run #36 passed in 10m 6s; KVM was unavailable, TCG fallback booted in 41.2s, and 2/2 API 35 instrumented tests passed.
+- 2026-12-29: Added Gradle 9.3.1 wrapper with verified JAR/distribution checksums; generated and committed npm lockfile; Firestore CI now uses `npm ci`.
+- 2026-12-29: CI run #50 passed in 10m 57s, including wrapper, npm ci, release guard, and 2/2 instrumented tests.
+- 2026-12-29: Bounded GitHub/provider HTTP response reads, added byte-limit regression tests, validated Git branch names, preserved cancellation during repository clone/extraction, serialized clone/delete, and optimized PCM oscillator CPU use.
+- 2026-12-29: Updated GitHub Actions to Node 24-compatible immutable SHAs; CI run #52 passed in 8m 27s with all required jobs and 2/2 instrumented tests.
+- 2026-12-29: Workspace bundle import restores selected presets, preflights text budgets, streams text export, and reports local persistence separately from cloud sync status; CI run #55 passed in 9m 26s.
+- 2026-12-29: Current tranche adds Firebase-optional auth guards, API-24-safe WebView renderer handling, local-guest Activity startup instrumentation, generic release-task signing checks, and consolidated documentation; this commit requires exact-head CI before acceptance.

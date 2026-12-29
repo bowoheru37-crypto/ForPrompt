@@ -71,23 +71,24 @@ jobs:
       - name: Verify release signing fails closed without secrets
         run: |
           set +e
-          output="$(env -u KEYSTORE_PATH -u STORE_PASSWORD -u KEY_PASSWORD -u KEY_ALIAS ./gradlew --no-daemon :app:assembleRelease 2>&1)"
-          status=$?
-          set -e
+          for task in :app:assembleRelease :app:build; do
+            output="$(env -u KEYSTORE_PATH -u STORE_PASSWORD -u KEY_PASSWORD -u KEY_ALIAS ./gradlew --no-daemon "$task" 2>&1)"
+            status=$?
 
-          if [ "$status" -eq 0 ]; then
-            printf '%s\n' "$output"
-            echo "Release build unexpectedly succeeded without signing secrets."
-            exit 1
-          fi
+            if [ "$status" -eq 0 ]; then
+              printf '%s\\n' "$output"
+              echo "$task unexpectedly succeeded without release signing secrets."
+              exit 1
+            fi
 
-          if ! printf '%s\n' "$output" | grep -Fq "Release signing is not configured."; then
-            printf '%s\n' "$output"
-            echo "Release build failed for an unexpected reason."
-            exit 1
-          fi
+            if ! printf '%s\\n' "$output" | grep -Fq "Release signing is not configured."; then
+              printf '%s\\n' "$output"
+              echo "$task failed for an unexpected reason."
+              exit 1
+            fi
 
-          echo "Release signing guard rejected missing secrets as expected."
+            echo "Release signing guard rejected $task without secrets as expected."
+          done
 
       - name: Upload debug APK
         if: success()

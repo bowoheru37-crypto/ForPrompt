@@ -22,31 +22,26 @@ The repository currently records the Gradle distribution URL in `gradle/wrapper/
 
 ## Build and test
 
-From the repository root:
+Use the checked-in Gradle 9.3.1 Wrapper so local development and CI use the same verified distribution:
 
 ```bash
-gradle --version
-gradle :app:testDebugUnitTest
-gradle :app:lintDebug
-gradle :app:assembleDebug
+./gradlew --no-daemon --version
+./gradlew --no-daemon :app:testDebugUnitTest
+./gradlew --no-daemon :app:lintDebug
+./gradlew --no-daemon :app:assembleDebug
+./gradlew --no-daemon :app:connectedDebugAndroidTest
 ```
 
-The Android CI workflow runs JVM/Robolectric tests, Android lint, debug APK assembly, and API 35 Android instrumentation tests. A separate job runs Firestore security rules against the local emulator. CI evidence is authoritative only after every required job completes successfully on the exact commit being evaluated.
+On Windows, use `gradlew.bat` with the same task arguments. Android instrumentation requires an emulator or physical device.
 
-Instrumented tests require an Android emulator or device:
-
-```bash
-gradle :app:connectedDebugAndroidTest
-```
-
-Firestore rules tests use the direct dependency versions pinned in `package.json` and the emulator configuration in `firebase.json`. Run locally with Node.js 24 and JDK 25:
+Firestore rules tests use the committed npm lockfile and the emulator configuration in `firebase.json`. Run locally with Node.js 24 and JDK 25:
 
 ```bash
-npm install
+npm ci --no-audit --no-fund
 npm run test:rules
 ```
 
-The test project is the local demo project `demo-forprompt`; no production Firebase credentials or network services are used. Direct npm dependencies are pinned; a committed npm lockfile remains an acceptance improvement for fully frozen transitive dependencies.
+The test project is the local demo project `demo-forprompt`; no production Firebase credentials or network services are used. Release builds require externally supplied `KEYSTORE_PATH`, `STORE_PASSWORD`, and `KEY_PASSWORD`; `KEY_ALIAS` is optional and defaults to `upload`. The build fails closed when release signing is not configured. No signing keystore or password is stored in the repository.
 
 ## Firebase configuration
 
@@ -68,25 +63,4 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 
 ## Current validation limits
 
-The project is undergoing staged audit and stabilization on `integration/forprompt-comprehensive-audit`. A static inventory and architecture audit is recorded in the audit document. Build, emulator, security regression, and low-memory device acceptance must be established by actual CI/device runs; source presence alone is not proof that a feature works. Robolectric smoke tests target API 35 on JDK 17; newer Android SDKs may require a newer JDK and matching Robolectric release.
-
-## Reproducible build and test commands
-
-The repository includes the Gradle 9.3.1 Wrapper. Use the wrapper so local development and CI run the same Gradle distribution:
-
-```sh
-./gradlew --no-daemon :app:testDebugUnitTest
-./gradlew --no-daemon :app:lintDebug
-./gradlew --no-daemon :app:assembleDebug
-```
-
-On Windows, use `gradlew.bat` with the same task arguments.
-
-Firestore rules tests use the committed npm lockfile:
-
-```sh
-npm ci --no-audit --no-fund
-npm run test:rules
-```
-
-Release builds require externally supplied `KEYSTORE_PATH`, `STORE_PASSWORD`, and `KEY_PASSWORD`; `KEY_ALIAS` is optional and defaults to `upload`. No signing keystore or password is stored in the repository.
+Android CI run #55 passed on commit `c15f61ec10f36a4016bf1808cc29efc7154588c6`, including unit/Robolectric, lint, debug APK, release-signing guard, Firestore emulator, and API 35 instrumented tests. Subsequent commits still require exact-head CI before merge. Emulator success is not physical-device acceptance: startup, memory, thermal, battery, jank, process-death recovery, and accessibility still require a real low-memory Android device in the itel A70 class.
