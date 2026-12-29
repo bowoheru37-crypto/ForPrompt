@@ -291,6 +291,15 @@ data class CachedDeployRecordEntity(
     val synced: Boolean
 )
 
+/** Durable owner-scoped cloud delete intent. "*" is a collection-clear sentinel. */
+@Entity(tableName = "pending_deletions", primaryKeys = ["userId", "collectionName", "documentId"])
+data class PendingDeletionEntity(
+    val userId: String,
+    val collectionName: String,
+    val documentId: String,
+    val createdAtMs: Long
+)
+
 data class ChatRolePreset(val id: String, val label: String, val systemPrompt: String)
 
 val DefaultChatRoles = listOf(

@@ -14,6 +14,9 @@ import com.example.data.CachedConnectorEntity
 import com.example.data.CachedDeployRecordEntity
 import com.example.data.CachedMessageEntity
 import com.example.data.CachedProjectEntity
+import com.example.data.PendingDeletionEntity
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -37,8 +40,9 @@ interface ProjectDao {
     suspend fun clearSynced(uid: String)
 
     @Transaction
-    suspend fun replaceSynced(uid: String, items: List<CachedProjectEntity>) {
+    suspend fun replaceSynced(uid: String, items: List<CachedProjectEntity>, excludedIds: Set<String> = emptySet()) {
         val pendingIds = getUnsynced(uid).mapTo(hashSetOf()) { it.id }
+        pendingIds.addAll(excludedIds)
         clearSynced(uid)
         upsertAll(items.filterNot { it.id in pendingIds })
     }
@@ -68,8 +72,9 @@ interface MessageDao {
     suspend fun clearSynced(uid: String)
 
     @Transaction
-    suspend fun replaceSynced(uid: String, items: List<CachedMessageEntity>) {
+    suspend fun replaceSynced(uid: String, items: List<CachedMessageEntity>, excludedIds: Set<String> = emptySet()) {
         val pendingIds = getUnsynced(uid).mapTo(hashSetOf()) { it.id }
+        pendingIds.addAll(excludedIds)
         clearSynced(uid)
         upsertAll(items.filterNot { it.id in pendingIds })
     }
@@ -96,8 +101,9 @@ interface BrainDao {
     suspend fun clearSynced(uid: String)
 
     @Transaction
-    suspend fun replaceSynced(uid: String, items: List<CachedBrainItemEntity>) {
+    suspend fun replaceSynced(uid: String, items: List<CachedBrainItemEntity>, excludedIds: Set<String> = emptySet()) {
         val pendingIds = getUnsynced(uid).mapTo(hashSetOf()) { it.id }
+        pendingIds.addAll(excludedIds)
         clearSynced(uid)
         upsertAll(items.filterNot { it.id in pendingIds })
     }
@@ -124,8 +130,9 @@ interface ConnectorDao {
     suspend fun clearSynced(uid: String)
 
     @Transaction
-    suspend fun replaceSynced(uid: String, items: List<CachedConnectorEntity>) {
+    suspend fun replaceSynced(uid: String, items: List<CachedConnectorEntity>, excludedIds: Set<String> = emptySet()) {
         val pendingIds = getUnsynced(uid).mapTo(hashSetOf()) { it.id }
+        pendingIds.addAll(excludedIds)
         clearSynced(uid)
         upsertAll(items.filterNot { it.id in pendingIds })
     }
@@ -152,11 +159,30 @@ interface DeployRecordDao {
     suspend fun clearSynced(uid: String)
 
     @Transaction
-    suspend fun replaceSynced(uid: String, items: List<CachedDeployRecordEntity>) {
+    suspend fun replaceSynced(uid: String, items: List<CachedDeployRecordEntity>, excludedIds: Set<String> = emptySet()) {
         val pendingIds = getUnsynced(uid).mapTo(hashSetOf()) { it.id }
+        pendingIds.addAll(excludedIds)
         clearSynced(uid)
         upsertAll(items.filterNot { it.id in pendingIds })
     }
+}
+
+@Dao
+interface PendingDeletionDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun enqueue(item: PendingDeletionEntity)
+
+    @Query("SELECT * FROM pending_deletions WHERE userId = :uid ORDER BY createdAtMs ASC")
+    suspend fun getForUser(uid: String): List<PendingDeletionEntity>
+
+    @Query("SELECT documentId FROM pending_deletions WHERE userId = :uid AND collectionName = :collectionName")
+    suspend fun getDocumentIds(uid: String, collectionName: String): List<String>
+
+    @Query("DELETE FROM pending_deletions WHERE userId = :uid AND collectionName = :collectionName AND documentId = :documentId")
+    suspend fun remove(uid: String, collectionName: String, documentId: String)
+
+    @Query("SELECT COUNT(*) FROM pending_deletions WHERE userId = :uid")
+    suspend fun countForUser(uid: String): Int
 }
 
 @Database(
@@ -165,9 +191,10 @@ interface DeployRecordDao {
         CachedMessageEntity::class,
         CachedBrainItemEntity::class,
         CachedConnectorEntity::class,
-        CachedDeployRecordEntity::class
+        CachedDeployRecordEntity::class,
+        PendingDeletionEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class ForgeDatabase : RoomDatabase() {
@@ -176,8 +203,25 @@ abstract class ForgeDatabase : RoomDatabase() {
     abstract fun brainDao(): BrainDao
     abstract fun connectorDao(): ConnectorDao
     abstract fun deployRecordDao(): DeployRecordDao
+    abstract fun pendingDeletionDao(): PendingDeletionDao
 
     companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS pending_deletions (
+                        userId TEXT NOT NULL,
+                        collectionName TEXT NOT NULL,
+                        documentId TEXT NOT NULL,
+                        createdAtMs INTEGER NOT NULL,
+                        PRIMARY KEY(userId, collectionName, documentId)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: ForgeDatabase? = null
 
@@ -187,7 +231,7 @@ abstract class ForgeDatabase : RoomDatabase() {
                     context.applicationContext,
                     ForgeDatabase::class.java,
                     "forge_studio_offline.db"
-                ).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
             }
         }
     }

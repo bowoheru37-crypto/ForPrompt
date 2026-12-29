@@ -28,6 +28,14 @@ class IntegrationsClient {
         .dns(RemoteEndpointPolicy.guardedDns())
         .build()
 
+    private val localOllamaClient = OkHttpClient.Builder()
+        .connectTimeout(3, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .dns(RemoteEndpointPolicy.guardedLoopbackDns())
+        .build()
+
     suspend fun fetchGitHubRepo(input: String): Result<GitHubRepoInfo> = withContext(Dispatchers.IO) {
         runCatching {
             val slug = normalizeGitHubSlug(input)
@@ -126,7 +134,12 @@ class IntegrationsClient {
         apiKey: String?
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            val cleanBase = RemoteEndpointPolicy.parseHttpsUrl(baseUrl)
+            val cleanBase = if (baseUrl.trim().startsWith("http://", ignoreCase = true)) {
+                RemoteEndpointPolicy.parseLocalOllamaUrl(baseUrl)
+            } else {
+                RemoteEndpointPolicy.parseHttpsUrl(baseUrl)
+            }
+            val requestClient = if (cleanBase.isHttps) client else localOllamaClient
             val modelsUrl = cleanBase.newBuilder().addPathSegment("models").build()
             val startMs = System.currentTimeMillis()
             val reqBuilder = Request.Builder()
@@ -135,7 +148,7 @@ class IntegrationsClient {
             if (!apiKey.isNullOrBlank()) {
                 reqBuilder.header("Authorization", "Bearer ${apiKey.trim()}")
             }
-            client.newCall(reqBuilder.build()).execute().use { res ->
+            requestClient.newCall(reqBuilder.build()).execute().use { res ->
                 val elapsedMs = System.currentTimeMillis() - startMs
                 val text = res.body?.string().orEmpty()
                 if (!res.isSuccessful) {

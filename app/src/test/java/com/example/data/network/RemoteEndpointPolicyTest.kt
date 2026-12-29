@@ -73,4 +73,32 @@ class RemoteEndpointPolicyTest {
         assertEquals(1, publicDns.lookup("public.example").size)
     }
 
+    @Test
+    fun acceptsOnlyTheExactLocalOllamaLoopbackTemplate() {
+        val url = RemoteEndpointPolicy.parseLocalOllamaUrl("http://127.0.0.1:11434/v1")
+        assertEquals("http", url.scheme)
+        assertEquals(11434, url.port)
+        assertEquals("/v1", url.encodedPath)
+        assertThrows(IllegalArgumentException::class.java) {
+            RemoteEndpointPolicy.parseLocalOllamaUrl("http://192.168.1.20:11434/v1")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            RemoteEndpointPolicy.parseLocalOllamaUrl("http://127.0.0.1:11435/v1")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            RemoteEndpointPolicy.parseLocalOllamaUrl("http://example.com/v1")
+        }
+    }
+
+    @Test
+    fun loopbackDnsRejectsNonLoopbackResolution() {
+        val accepted = RemoteEndpointPolicy.guardedLoopbackDns(fixedDns("127.0.0.1"))
+        val rejected = RemoteEndpointPolicy.guardedLoopbackDns(fixedDns("10.0.0.8"))
+        assertEquals(1, accepted.lookup("127.0.0.1").size)
+        assertThrows(IllegalArgumentException::class.java) { rejected.lookup("127.0.0.1") }
+        assertThrows(IllegalArgumentException::class.java) {
+            RemoteEndpointPolicy.guardedLoopbackDns(fixedDns("127.0.0.1")).lookup("attacker.example")
+        }
+    }
+
 }

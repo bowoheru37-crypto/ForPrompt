@@ -42,6 +42,38 @@ internal object RemoteEndpointPolicy {
         }
     }
 
+    /** Restrict the sole supported cleartext exception to the device's Ollama loopback. */
+    fun parseLocalOllamaUrl(raw: String): HttpUrl {
+        val url = raw.trim().toHttpUrlOrNull()
+            ?: throw IllegalArgumentException("Enter a valid local Ollama URL.")
+        require(url.scheme == "http") { "Local Ollama must use HTTP on loopback only." }
+        require(url.host == "127.0.0.1" || url.host == "::1" || url.host == "localhost") {
+            "Local Ollama must use this device's loopback interface."
+        }
+        require(url.port == 11434) { "Local Ollama must use port 11434." }
+        require(url.username.isEmpty() && url.password.isEmpty() &&
+            url.encodedQuery == null && url.encodedFragment == null) {
+            "Credentials, query strings, and fragments are not allowed in local Ollama URLs."
+        }
+        require(url.encodedPath == "/v1" || url.encodedPath.startsWith("/v1/")) {
+            "Local Ollama URL must target the /v1 API path."
+        }
+        return url
+    }
+
+    fun guardedLoopbackDns(systemDns: Dns = Dns.SYSTEM): Dns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+            require(hostname == "127.0.0.1" || hostname == "::1" || hostname == "localhost") {
+                "Local Ollama DNS may resolve only loopback hostnames."
+            }
+            val addresses = systemDns.lookup(hostname)
+            require(addresses.isNotEmpty() && addresses.all { it.isLoopbackAddress }) {
+                "Local Ollama DNS resolved outside the loopback interface."
+            }
+            return addresses
+        }
+    }
+
     private fun isLocalHostname(host: String): Boolean {
         val normalized = host.trimEnd('.').lowercase()
         if (normalized == "localhost" || normalized.endsWith(".localhost")) return true

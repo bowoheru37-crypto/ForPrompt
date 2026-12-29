@@ -1,9 +1,17 @@
 package com.example.data.local
 
+import androidx.room.Database
 import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import android.content.Context
 import com.example.data.CachedProjectEntity
+import com.example.data.CachedMessageEntity
+import com.example.data.CachedBrainItemEntity
+import com.example.data.CachedConnectorEntity
+import com.example.data.CachedDeployRecordEntity
+import com.example.data.PendingDeletionEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -62,6 +70,71 @@ class ForgeDatabaseSyncTest {
         assertEquals("Local edit", afterEmptySnapshot.single().title)
     }
 
+
+    @Test
+    fun pendingDeletionTombstoneBlocksRemoteSnapshotUntilAcknowledged() = runBlocking {
+        val dao = database.projectDao()
+        val outbox = database.pendingDeletionDao()
+        dao.upsertAll(
+            listOf(
+                project(id = "deleted", title = "Locally deleted", synced = true),
+                project(id = "keep", title = "Keep", synced = true)
+            )
+        )
+        outbox.enqueue(PendingDeletionEntity("user-1", "projects", "deleted", 10L))
+        database.withTransaction {
+            val tombstones = outbox.getDocumentIds("user-1", "projects").toSet()
+            val remote = listOf(
+                project(id = "deleted", title = "Still in cloud", synced = true),
+                project(id = "keep", title = "Updated cloud value", synced = true),
+                project(id = "fresh", title = "Fresh cloud record", synced = true)
+            )
+            dao.replaceSynced(
+                uid = "user-1",
+                items = remote.filterNot { it.id in tombstones },
+                excludedIds = tombstones
+            )
+        }
+        val visible = dao.observeAll("user-1").first().associateBy { it.id }
+        assertEquals(setOf("keep", "fresh"), visible.keys)
+        assertEquals(1, outbox.countForUser("user-1"))
+        assertEquals(listOf("deleted"), outbox.getDocumentIds("user-1", "projects"))
+    }
+
+    @Test
+    fun versionOneRoomDatabaseMigratesWithoutLosingCachedProjects() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "forge-migration-test.db"
+        context.deleteDatabase(name)
+        val oldDatabase = Room.databaseBuilder(context, ForgeDatabaseV1::class.java, name)
+            .allowMainThreadQueries()
+            .build()
+        runBlocking {
+            oldDatabase.projectDao().upsert(
+                project(id = "preserved", title = "Existing offline project", synced = false)
+            )
+        }
+        oldDatabase.close()
+
+        val migrated = Room.databaseBuilder(context, ForgeDatabase::class.java, name)
+            .addMigrations(ForgeDatabase.MIGRATION_1_2)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val rows = runBlocking { migrated.projectDao().observeAll("user-1").first() }
+            assertEquals("Existing offline project", rows.single().title)
+            runBlocking {
+                migrated.pendingDeletionDao().enqueue(
+                    PendingDeletionEntity("user-1", "projects", "queued", 20L)
+                )
+            }
+            assertEquals(1, runBlocking { migrated.pendingDeletionDao().countForUser("user-1") })
+        } finally {
+            migrated.close()
+            context.deleteDatabase(name)
+        }
+    }
+
     private fun project(id: String, title: String, synced: Boolean) = CachedProjectEntity(
         id = id,
         userId = "user-1",
@@ -78,4 +151,20 @@ class ForgeDatabaseSyncTest {
         updatedAtMs = 1L,
         synced = synced
     )
+}
+
+
+@Database(
+    entities = [
+        CachedProjectEntity::class,
+        CachedMessageEntity::class,
+        CachedBrainItemEntity::class,
+        CachedConnectorEntity::class,
+        CachedDeployRecordEntity::class
+    ],
+    version = 1,
+    exportSchema = false
+)
+abstract class ForgeDatabaseV1 : RoomDatabase() {
+    abstract fun projectDao(): ProjectDao
 }
