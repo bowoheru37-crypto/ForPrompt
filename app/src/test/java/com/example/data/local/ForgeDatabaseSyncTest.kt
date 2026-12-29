@@ -72,6 +72,24 @@ class ForgeDatabaseSyncTest {
 
 
     @Test
+    fun identicalProjectIdsRemainIsolatedAcrossUsers() = runBlocking {
+        val dao = database.projectDao()
+        dao.upsertAll(
+            listOf(
+                project(id = "shared-document", title = "Account one", synced = true, userId = "user-1"),
+                project(id = "shared-document", title = "Account two", synced = true, userId = "user-2")
+            )
+        )
+
+        assertEquals("Account one", dao.observeAll("user-1").first().single().title)
+        assertEquals("Account two", dao.observeAll("user-2").first().single().title)
+
+        dao.deleteById("user-1", "shared-document")
+        assertTrue(dao.observeAll("user-1").first().isEmpty())
+        assertEquals("Account two", dao.observeAll("user-2").first().single().title)
+    }
+
+    @Test
     fun pendingDeletionTombstoneBlocksRemoteSnapshotUntilAcknowledged() = runBlocking {
         val dao = database.projectDao()
         val outbox = database.pendingDeletionDao()
@@ -138,7 +156,7 @@ class ForgeDatabaseSyncTest {
         oldDatabase.close()
 
         val migrated = Room.databaseBuilder(context, ForgeDatabase::class.java, name)
-            .addMigrations(ForgeDatabase.MIGRATION_1_2)
+            .addMigrations(ForgeDatabase.MIGRATION_1_2, ForgeDatabase.MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
         try {
@@ -168,9 +186,9 @@ class ForgeDatabaseSyncTest {
         synced = synced
     )
 
-    private fun project(id: String, title: String, synced: Boolean) = CachedProjectEntity(
+    private fun project(id: String, title: String, synced: Boolean, userId: String = "user-1") = CachedProjectEntity(
         id = id,
-        userId = "user-1",
+        userId = userId,
         title = title,
         kind = "WEB_APP",
         prompt = "",
