@@ -1142,24 +1142,27 @@ class ForgeViewModel(
                 VisualTier.entries.firstOrNull { it.id == tid }?.let { preferences.setVisualTier(it.id) }
             }
             bundle.customInstruction?.let { preferences.setCustomInstruction(it) }
-            bundle.projects.forEach { (title, kind, code) ->
-                val lang = if (code.contains("<html", ignoreCase = true)) "html" else "markdown"
+            bundle.projects.forEach { project ->
                 repository.saveProject(
-                    title = title,
-                    kind = kind,
-                    prompt = "Imported from backup JSON",
-                    code = code,
-                    language = lang,
-                    tags = listOf("imported")
+                    title = project.title,
+                    kind = project.kind,
+                    prompt = project.prompt,
+                    code = project.code,
+                    language = project.language,
+                    aspectRatio = project.aspectRatio,
+                    resolution = project.resolution,
+                    modelName = project.modelName,
+                    tags = project.tags,
+                    starred = project.starred
                 )
             }
-            bundle.brainItems.forEach { (cat, title, pair) ->
+            bundle.brainItems.forEach { item ->
                 repository.saveBrainItem(
-                    category = cat,
-                    title = title,
-                    content = pair.first,
-                    enabled = true,
-                    tags = pair.second
+                    category = item.category,
+                    title = item.title,
+                    content = item.content,
+                    enabled = item.enabled,
+                    tags = item.tags
                 )
             }
             _toastMessage.value = "Imported ${bundle.projects.size} project(s) & ${bundle.brainItems.size} brain/skill item(s)"
