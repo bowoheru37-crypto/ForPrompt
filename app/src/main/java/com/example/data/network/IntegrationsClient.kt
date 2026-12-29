@@ -199,14 +199,21 @@ class IntegrationsClient {
 
     fun normalizeGitHubSlug(raw: String): String {
         val cleaned = raw.trim()
+            .substringBefore("?")
+            .substringBefore("#")
             .removePrefix("https://github.com/")
             .removePrefix("http://github.com/")
             .removePrefix("github.com/")
-            .removeSuffix(".git")
             .trim('/')
-        val parts = cleaned.split("/")
-        if (parts.size != 2 || parts.any { !it.matches(Regex("[A-Za-z0-9._-]+")) }) return ""
-        return "${parts[0]}/${parts[1]}"
+        val parts = cleaned.split('/')
+        if (parts.size < 2) return ""
+
+        val owner = parts[0]
+        val repository = parts[1].removeSuffix(".git")
+        val safeSegment = Regex("[A-Za-z0-9._-]+")
+        if (!safeSegment.matches(owner) || !safeSegment.matches(repository)) return ""
+        if (owner == "." || owner == ".." || repository == "." || repository == "..") return ""
+        return "$owner/$repository"
     }
 }
 
