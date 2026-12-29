@@ -237,7 +237,7 @@ internal object PcmMelodySynthesizer {
                 pcm[start + i] = (sample * Short.MAX_VALUE).toInt().toShort()
 
                 val nextSin = sinPhase * stepCos + cosPhase * stepSin
-                val nextCos = cosPhase * stepCos - sinPhase * stepCos + sinPhase * stepSin
+                val nextCos = cosPhase * stepCos - sinPhase * stepSin
                 sinPhase = nextSin
                 cosPhase = nextCos
                 // Correct small floating-point drift occasionally without paying per-sample sqrt.
