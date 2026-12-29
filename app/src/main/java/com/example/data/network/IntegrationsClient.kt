@@ -2,6 +2,7 @@ package com.example.data.network
 
 import android.util.Base64
 import com.example.data.GitHubRepoInfo
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -144,7 +145,7 @@ class IntegrationsClient {
         baseUrl: String,
         apiKey: String?
     ): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val cleanBase = if (baseUrl.trim().startsWith("http://", ignoreCase = true)) {
                 RemoteEndpointPolicy.parseLocalOllamaUrl(baseUrl)
             } else {
@@ -159,14 +160,14 @@ class IntegrationsClient {
             if (!apiKey.isNullOrBlank()) {
                 reqBuilder.header("Authorization", "Bearer ${apiKey.trim()}")
             }
-            requestClient.newCall(reqBuilder.build()).execute().use { res ->
+            val message = requestClient.newCall(reqBuilder.build()).execute().use { res ->
                 val elapsedMs = System.currentTimeMillis() - startMs
-                val text = res.body.readUtf8Bounded(MAX_PROVIDER_MODELS_BYTES)
+                val bodyText = res.body.readUtf8Bounded(MAX_PROVIDER_MODELS_BYTES)
                 if (!res.isSuccessful) {
                     throw IllegalStateException("HTTP ${res.code} (${elapsedMs}ms): verify URL or key")
                 }
                 val count = runCatching {
-                    JSONObject(text).optJSONArray("data")?.length() ?: 0
+                    JSONObject(bodyText).optJSONArray("data")?.length() ?: 0
                 }.getOrDefault(0)
                 if (count > 0) {
                     "HTTP ${res.code} · ${elapsedMs}ms · $count models"
@@ -174,6 +175,11 @@ class IntegrationsClient {
                     "HTTP ${res.code} · ${elapsedMs}ms · Connected"
                 }
             }
+            Result.success(message)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
         }
     }
 

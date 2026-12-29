@@ -1296,6 +1296,11 @@ class ForgeViewModel(
     fun addProvider(name: String, baseUrl: String, modelId: String, apiKey: String, note: String): Boolean {
         val cleanName = name.trim().take(100)
         val rawEndpoint = baseUrl.trim()
+        val suppliedKey = apiKey.trim()
+        if (suppliedKey.length > 8192) {
+            _toastMessage.value = "Provider keys must be 8,192 characters or fewer."
+            return false
+        }
         if (cleanName.isBlank() || rawEndpoint.isBlank()) {
             _toastMessage.value = "Enter provider name and endpoint URL"
             return false
@@ -1320,10 +1325,18 @@ class ForgeViewModel(
         val cleanModelId = modelId.trim().take(120)
         val cleanDescription = note.trim().take(1000)
         viewModelScope.launch {
-            val hasStoredKey = withContext(Dispatchers.IO) {
-                val saved = apiKey.isNotBlank() && keyStore.saveKey(keyId, apiKey)
-                saved || keyStore.getKey(keyId) != null
+            val storedKeyState: Boolean? = withContext(Dispatchers.IO) {
+                if (suppliedKey.isNotBlank()) {
+                    if (keyStore.saveKey(keyId, suppliedKey)) true else null
+                } else {
+                    keyStore.getKey(keyId) != null
+                }
             }
+            if (storedKeyState == null) {
+                _toastMessage.value = "Could not encrypt the supplied key; provider was not saved."
+                return@launch
+            }
+            val hasStoredKey = storedKeyState
             val result = repository.saveConnector(
                 kind = ConnectorKind.PROVIDER,
                 name = cleanName,
@@ -1346,26 +1359,41 @@ class ForgeViewModel(
         return true
     }
 
+    suspend fun loadProviderKeyDisplay(providerName: String, reveal: Boolean): String =
+        withContext(Dispatchers.IO) {
+            val keyId = providerKeyId(providerName)
+            if (reveal) keyStore.getKey(keyId) ?: "No key saved"
+            else keyStore.getMaskedHint(keyId)
+        }
+
     fun testProvider(item: CachedConnectorEntity) {
-        val keyId = item.name.lowercase().replace(Regex("[^a-z0-9]+"), "_")
-        val apiKey = keyStore.getKey(keyId)
         viewModelScope.launch {
             _providerTestResult.value = _providerTestResult.value + (item.id to "Testing…")
-            val result = integrations.testProviderEndpoint(item.endpointOrRepo, apiKey)
-            val msg = result.getOrElse { it.localizedMessage ?: "Connection failed" }
-            _providerTestResult.value = _providerTestResult.value + (item.id to msg)
+            try {
+                val apiKey = withContext(Dispatchers.IO) {
+                    keyStore.getKey(providerKeyId(item.name))
+                }
+                val result = integrations.testProviderEndpoint(item.endpointOrRepo, apiKey)
+                val msg = result.getOrElse { it.localizedMessage ?: "Connection failed" }
+                _providerTestResult.value = _providerTestResult.value + (item.id to msg)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _providerTestResult.value = _providerTestResult.value +
+                    (item.id to (error.localizedMessage ?: "Connection failed"))
+            }
         }
     }
 
     fun rotateProviderKey(item: CachedConnectorEntity, newKey: String) {
-        val keyId = item.name.lowercase().replace(Regex("[^a-z0-9]+"), "_")
-        val ok = keyStore.saveKey(keyId, newKey)
-        if (!ok) {
-            _toastMessage.value = "Key encryption failed"
-            return
-        }
         viewModelScope.launch {
-            repository.saveConnector(
+            val keyId = providerKeyId(item.name)
+            val saved = withContext(Dispatchers.IO) { keyStore.saveKey(keyId, newKey) }
+            if (!saved) {
+                _toastMessage.value = "Key encryption failed; provider was not updated."
+                return@launch
+            }
+            val result = repository.saveConnector(
                 existingId = item.id,
                 kind = ConnectorKind.safeParse(item.kind),
                 name = item.name,
@@ -1375,15 +1403,19 @@ class ForgeViewModel(
                 enabled = item.enabled,
                 hasKey = true
             )
-            _toastMessage.value = "Updated encrypted key for ${item.name}"
+            result.fold(
+                onSuccess = { _toastMessage.value = "Updated encrypted key for ${item.name}" },
+                onFailure = { error ->
+                    _toastMessage.value = error.localizedMessage ?: "Key saved locally; provider sync is pending."
+                }
+            )
         }
     }
 
     fun removeProviderKey(item: CachedConnectorEntity) {
-        val keyId = item.name.lowercase().replace(Regex("[^a-z0-9]+"), "_")
-        keyStore.removeKey(keyId)
         viewModelScope.launch {
-            repository.saveConnector(
+            withContext(Dispatchers.IO) { keyStore.removeKey(providerKeyId(item.name)) }
+            val result = repository.saveConnector(
                 existingId = item.id,
                 kind = ConnectorKind.safeParse(item.kind),
                 name = item.name,
@@ -1393,7 +1425,12 @@ class ForgeViewModel(
                 enabled = item.enabled,
                 hasKey = false
             )
-            _toastMessage.value = "Removed local key for ${item.name}"
+            result.fold(
+                onSuccess = { _toastMessage.value = "Removed local key for ${item.name}" },
+                onFailure = { error ->
+                    _toastMessage.value = error.localizedMessage ?: "Key removed locally; provider sync is pending."
+                }
+            )
         }
     }
 

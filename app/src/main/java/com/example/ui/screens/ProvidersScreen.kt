@@ -37,6 +37,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -266,13 +267,15 @@ fun ProvidersScreen(
                 }
             } else {
                 items(providers, key = { it.id }) { p ->
-                    val keyId = remember(p.name) { ForgeViewModel.providerKeyId(p.name) }
                     val isRevealed = p.id in revealedKeyIds
-                    val keyDisplay = remember(isRevealed, keyId, p.hasKey, rotatingProvider) {
-                        if (isRevealed) {
-                            viewModel.keyStore.getKey(keyId) ?: "No key saved"
+                    var keyDisplay by remember(p.id) {
+                        mutableStateOf(if (p.hasKey) "Loading…" else "No key saved")
+                    }
+                    LaunchedEffect(p.id, p.name, p.hasKey, isRevealed) {
+                        keyDisplay = if (p.hasKey) {
+                            viewModel.loadProviderKeyDisplay(p.name, isRevealed)
                         } else {
-                            viewModel.keyStore.getMaskedHint(keyId)
+                            "No key saved"
                         }
                     }
                     val testMsg = testResults[p.id]
