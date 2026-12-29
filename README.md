@@ -6,7 +6,7 @@ Forge Studio is an Android application for AI-assisted project creation and work
 
 - `app/` — Android application module, UI, ViewModel, repositories, integrations, and Android resources.
 - `app/src/main/assets/visual_lexicon_v2.json` — bundled Visual Lexicon data.
-- `app/src/test/` — local JVM and Robolectric tests.
+- `app/src/test/` — local JVM and Robolectric tests, including offline-first snapshot reconciliation regression coverage.
 - `app/src/androidTest/` — Android instrumentation tests.
 - `firestore.rules` and `firestore.test.js` — Firestore security rules and emulator-based rules tests.
 - `docs/audits/STAGE_1_2_REPOSITORY_ARCHITECTURE_AUDIT.md` — repository inventory, architecture map, dependency baseline, and static audit findings.
@@ -52,9 +52,11 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 - Firestore rules enforce authenticated user ownership and validate document schemas.
 - Optional provider credentials are encrypted with Android Keystore AES-GCM and stored in app-private SharedPreferences.
 - Android Auto Backup and device-transfer rules explicitly exclude the provider key vault because its ciphertext depends on a device-bound Keystore key.
+- Firestore snapshot reconciliation replaces only cloud-synced rows inside Room transactions and preserves pending local edits, including when a remote collection becomes empty.
+- Room destructive migration fallback is disabled. Any future schema version change must include and test an explicit data-preserving migration before release.
 - JKS and generic keystore files are ignored by Git.
 - Do not disable TLS verification or bypass the Firestore ownership checks to work around integration failures.
 
 ## Current validation limits
 
-The project is undergoing staged audit and stabilization on `integration/forprompt-comprehensive-audit`. A static inventory and architecture audit is recorded in the audit document. Build, emulator, security regression, and low-memory device acceptance must be established by actual CI/device runs; source presence alone is not proof that a feature works.
+The project is undergoing staged audit and stabilization on `integration/forprompt-comprehensive-audit`. A static inventory and architecture audit is recorded in the audit document. Build, emulator, security regression, and low-memory device acceptance must be established by actual CI/device runs; source presence alone is not proof that a feature works. Robolectric smoke tests target API 35 on JDK 17; newer Android SDKs may require a newer JDK and matching Robolectric release.
