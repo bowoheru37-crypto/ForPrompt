@@ -19,8 +19,15 @@ import java.util.zip.ZipInputStream
 
 /**
  * Downloads and safely extracts public GitHub repositories into app-private storage.
- * Enforces Zip-Slip protection, file count caps, and disk size caps for low-entry devices.
+ * Enforces Zip-Slip protection, archive-entry/path-complexity caps, file count caps, and disk size caps.
  */
+internal const val MAX_ARCHIVE_ENTRY_COUNT = 1_500
+internal const val MAX_ARCHIVE_PATH_SEGMENTS = 6_000L
+
+internal fun isWithinArchiveExtractionBudget(entryCount: Int, totalPathSegments: Long): Boolean =
+    entryCount in 0..MAX_ARCHIVE_ENTRY_COUNT &&
+        totalPathSegments in 0..MAX_ARCHIVE_PATH_SEGMENTS
+
 class GitHubRepoCloner(private val context: Context) {
 
     private val cloneMutex = Mutex()
@@ -140,15 +147,22 @@ class GitHubRepoCloner(private val context: Context) {
                 onProgress("Extracting files safely…")
                 val canonicalRoot = stagingDir.canonicalPath + File.separator
                 var fileCount = 0
+                var archiveEntryCount = 0
+                var archivePathSegments = 0L
                 var extractedBytes = 0L
                 val seenArchivePaths = HashSet<String>()
                 val buf = ByteArray(8192)
-
                 ZipInputStream(tempZip.inputStream().buffered()).use { zis ->
                     var entry = zis.nextEntry
                     while (entry != null) {
                         coroutineContext.ensureActive()
-                        // Strip top-level GitHub wrapper folder (repo-branch/...).
+                        archiveEntryCount++
+                        if (!isWithinArchiveExtractionBudget(archiveEntryCount, archivePathSegments)) {
+                            throw IllegalStateException("Repository archive exceeds the 1,500-entry safety limit.")
+                        }
+
+                        // Strip top-level GitHub wrapper folder (repo-branch/...). Count the wrapper
+                        // entry as well so directory-only archives cannot evade the entry budget.
                         val normalized = entry.name.replace('\\', '/')
                         val slashIdx = normalized.indexOf('/')
                         val relative = if (slashIdx >= 0 && slashIdx + 1 < normalized.length) {
@@ -158,15 +172,23 @@ class GitHubRepoCloner(private val context: Context) {
                             continue
                         }
 
-                        val segments = relative.split('/')
                         val normalizedRelative = relative.trimEnd('/')
-                        if (relative.isBlank() || relative.startsWith('/') ||
-                            segments.any { it == "." || it == ".." } ||
-                            !seenArchivePaths.add(normalizedRelative)) {
+                        if (normalizedRelative.isBlank() || relative.startsWith('/')) {
                             throw SecurityException("Blocked unsafe path in archive.")
                         }
+                        val segments = normalizedRelative.split('/')
+                        if (segments.any { it.isEmpty() || it == "." || it == ".." }) {
+                            throw SecurityException("Blocked unsafe path in archive.")
+                        }
+                        archivePathSegments += segments.size
+                        if (!isWithinArchiveExtractionBudget(archiveEntryCount, archivePathSegments)) {
+                            throw IllegalStateException("Repository archive exceeds the path complexity safety limit.")
+                        }
+                        if (!seenArchivePaths.add(normalizedRelative)) {
+                            throw SecurityException("Blocked duplicate path in archive.")
+                        }
 
-                        val outFile = File(stagingDir, relative)
+                        val outFile = File(stagingDir, normalizedRelative)
                         val canonicalOut = outFile.canonicalPath
                         if (!canonicalOut.startsWith(canonicalRoot)) {
                             throw SecurityException("Blocked unsafe path in archive.")
