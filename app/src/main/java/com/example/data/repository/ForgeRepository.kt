@@ -542,7 +542,7 @@ class ForgeRepository(
         val path = "users/$userId/projects/$projectId"
         return try {
             queueDeletion("projects", projectId) {
-                localDb.projectDao().deleteById(projectId)
+                localDb.projectDao().deleteById(userId, projectId)
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -702,7 +702,7 @@ class ForgeRepository(
         val path = "users/$userId/brainItems/$id"
         return try {
             queueDeletion("brainItems", id) {
-                localDb.brainDao().deleteById(id)
+                localDb.brainDao().deleteById(userId, id)
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -806,7 +806,7 @@ class ForgeRepository(
         val path = "users/$userId/connectors/$id"
         return try {
             queueDeletion("connectors", id) {
-                localDb.connectorDao().deleteById(id)
+                localDb.connectorDao().deleteById(userId, id)
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
