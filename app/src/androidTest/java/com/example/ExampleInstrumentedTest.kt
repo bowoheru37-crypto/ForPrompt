@@ -63,6 +63,7 @@ class ExampleInstrumentedTest {
             "open_skills_screen_card" to "Skills & Pipelines",
             "open_brain_screen_card" to "Knowledge & Memory",
             "open_providers_screen_card" to "API Keys & Providers",
+            "open_runtime_screen_card" to "Polyglot Runtime Lab",
             "open_plugins_screen_card" to "GitHub Installer"
         )
 
