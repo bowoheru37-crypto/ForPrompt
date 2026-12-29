@@ -47,8 +47,8 @@ internal object RemoteEndpointPolicy {
         val url = raw.trim().toHttpUrlOrNull()
             ?: throw IllegalArgumentException("Enter a valid local Ollama URL.")
         require(url.scheme == "http") { "Local Ollama must use HTTP on loopback only." }
-        require(url.host == "127.0.0.1" || url.host == "::1" || url.host == "localhost") {
-            "Local Ollama must use this device's loopback interface."
+        require(url.host == "localhost") {
+            "Local Ollama must use localhost on this device."
         }
         require(url.port == 11434) { "Local Ollama must use port 11434." }
         require(url.username.isEmpty() && url.password.isEmpty() &&
@@ -63,8 +63,8 @@ internal object RemoteEndpointPolicy {
 
     fun guardedLoopbackDns(systemDns: Dns = Dns.SYSTEM): Dns = object : Dns {
         override fun lookup(hostname: String): List<InetAddress> {
-            require(hostname == "127.0.0.1" || hostname == "::1" || hostname == "localhost") {
-                "Local Ollama DNS may resolve only loopback hostnames."
+            require(hostname == "localhost") {
+                "Local Ollama DNS may resolve only localhost."
             }
             val addresses = systemDns.lookup(hostname)
             require(addresses.isNotEmpty() && addresses.all { it.isLoopbackAddress }) {
@@ -120,7 +120,9 @@ internal object RemoteEndpointPolicy {
             // other special-purpose ranges); 3fff::/20 is documentation space.
             val isSpecialPurpose = first == 0x20 && second == 0x01 &&
                 (bytes[2] and 0xfe) == 0x00
-            val isDocumentation = first == 0x3f && second == 0xff && (bytes[2] and 0xf0) == 0x00
+            val isDocumentation =
+                (first == 0x20 && second == 0x01 && bytes[2] == 0x0d && bytes[3] == 0xb8) ||
+                    (first == 0x3f && second == 0xff && (bytes[2] and 0xf0) == 0x00)
             val isTransitionRange = first == 0x20 && second == 0x02 ||
                 first == 0x20 && second == 0x01 && bytes[2] == 0x00 && bytes[3] == 0x00
             val isGlobalUnicast = first in 0x20..0x3f

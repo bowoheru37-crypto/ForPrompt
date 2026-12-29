@@ -28,6 +28,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
@@ -40,6 +41,8 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -89,22 +92,29 @@ class ForgeRepository(
     private val deletableCollections = setOf(
         "projects", "messages", "brainItems", "connectors", "deployRecords"
     )
+    private val deletionReplayMutex = Mutex()
 
     private suspend fun <T> reconcileCloudSnapshot(
         uid: String,
         collectionName: String,
         items: List<T>,
         idOf: (T) -> String,
+        timestampMsOf: ((T) -> Long?)? = null,
         replace: suspend (List<T>, Set<String>) -> Unit
     ) {
         localDb.withTransaction {
-            val tombstones = localDb.pendingDeletionDao()
-                .getDocumentIds(uid, collectionName)
-                .toSet()
-            val visibleItems = if ("*" in tombstones) {
-                emptyList()
-            } else {
-                items.filterNot { idOf(it) in tombstones }
+            val pending = localDb.pendingDeletionDao()
+                .getForUser(uid)
+                .filter { it.collectionName == collectionName }
+            val tombstones = pending.mapTo(hashSetOf()) { it.documentId }
+            val clearCutoffMs = pending
+                .filter { it.documentId == "*" }
+                .maxOfOrNull { it.createdAtMs }
+            val visibleItems = items.filterNot { item ->
+                val deletedById = idOf(item) in tombstones
+                val predatesClear = clearCutoffMs != null &&
+                    (timestampMsOf?.invoke(item)?.let { it <= clearCutoffMs } ?: true)
+                deletedById || predatesClear
             }
             replace(visibleItems, tombstones)
         }
@@ -134,8 +144,8 @@ class ForgeRepository(
         refreshPendingCount()
     }
 
-    private suspend fun flushPendingDeletions(uid: String) {
-        if (auth.currentUser?.uid != uid) return
+    private suspend fun flushPendingDeletions(uid: String) = deletionReplayMutex.withLock {
+        if (auth.currentUser?.uid != uid) return@withLock
         val dao = localDb.pendingDeletionDao()
         var failed = false
         dao.getForUser(uid).forEach { pending ->
@@ -146,12 +156,20 @@ class ForgeRepository(
             try {
                 val collection = userRoot(uid).collection(pending.collectionName)
                 if (pending.documentId == "*") {
-                    val documents = collection.get(Source.SERVER).await().documents
-                    documents.forEach { document ->
-                        val createdAtMs = document.getTimestamp("createdAt")?.toDate()?.time
-                        if (createdAtMs == null || createdAtMs <= pending.createdAtMs) {
-                            document.reference.delete().await()
+                    var lastDocumentId: String? = null
+                    while (true) {
+                        var query = collection.orderBy(FieldPath.documentId()).limit(400)
+                        if (lastDocumentId != null) query = query.startAfter(lastDocumentId)
+                        val documents = query.get(Source.SERVER).await().documents
+                        if (documents.isEmpty()) break
+                        documents.forEach { document ->
+                            val createdAtMs = document.getTimestamp("createdAt")?.toDate()?.time
+                            if (createdAtMs == null || createdAtMs <= pending.createdAtMs) {
+                                document.reference.delete().await()
+                            }
                         }
+                        lastDocumentId = documents.last().id
+                        if (documents.size < 400) break
                     }
                 } else {
                     collection.document(pending.documentId).delete().await()
@@ -244,7 +262,9 @@ class ForgeRepository(
                             synced = true
                         )
                     }
-                    reconcileCloudSnapshot(uid, "messages", items, { it.id }) { rows, excluded ->
+                    reconcileCloudSnapshot(
+                        uid, "messages", items, { it.id }, timestampMsOf = { it.createdAtMs }
+                    ) { rows, excluded ->
                         localDb.messageDao().replaceSynced(uid, rows, excluded)
                     }
                     markCloudConnected()

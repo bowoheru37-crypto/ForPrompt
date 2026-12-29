@@ -102,6 +102,27 @@ class ForgeDatabaseSyncTest {
     }
 
     @Test
+    fun queuedChatClearKeepsMessagesCreatedAfterRequestCutoff() = runBlocking {
+        val dao = database.messageDao()
+        val outbox = database.pendingDeletionDao()
+        outbox.enqueue(PendingDeletionEntity("user-1", "messages", "*", 100L))
+        val remote = listOf(
+            message(id = "before", createdAtMs = 90L, synced = true),
+            message(id = "after", createdAtMs = 110L, synced = true)
+        )
+        val pending = outbox.getForUser("user-1").filter { it.collectionName == "messages" }
+        val tombstones = pending.mapTo(hashSetOf()) { it.documentId }
+        val cutoff = pending.filter { it.documentId == "*" }.maxOfOrNull { it.createdAtMs }
+        val visible = remote.filterNot { item ->
+            item.id in tombstones || (cutoff != null && item.createdAtMs <= cutoff)
+        }
+        dao.replaceSynced("user-1", visible, tombstones)
+
+        val rows = dao.observeAll("user-1").first()
+        assertEquals(listOf("after"), rows.map { it.id })
+    }
+
+    @Test
     fun versionOneRoomDatabaseMigratesWithoutLosingCachedProjects() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "forge-migration-test.db"
@@ -134,6 +155,18 @@ class ForgeDatabaseSyncTest {
             context.deleteDatabase(name)
         }
     }
+
+    private fun message(id: String, createdAtMs: Long, synced: Boolean) = CachedMessageEntity(
+        id = id,
+        userId = "user-1",
+        sessionId = "default",
+        role = "user",
+        text = id,
+        modelName = "test",
+        attachmentLabel = "",
+        createdAtMs = createdAtMs,
+        synced = synced
+    )
 
     private fun project(id: String, title: String, synced: Boolean) = CachedProjectEntity(
         id = id,

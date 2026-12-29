@@ -365,7 +365,7 @@ val FreeProviderTemplates = listOf(
     ProviderTemplate(
         id = "ollama",
         name = "Ollama Local",
-        baseUrl = "http://127.0.0.1:11434/v1",
+        baseUrl = "http://localhost:11434/v1",
         defaultModel = "qwen2.5-coder:7b",
         tierNote = "100% offline · Local host"
     )
