@@ -236,3 +236,104 @@ test("Messages, BrainItems, Connectors, and DeployRecords validate schemas", asy
     })
   );
 });
+
+
+test("Tags are bounded strings and entity timestamps are monotonic", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const base = aliceDb.collection("users").doc(ALICE_UID);
+  const created = new Date(Date.now() - 5000);
+  const updated = new Date(Date.now() - 1000);
+
+  const validProject = {
+    userId: ALICE_UID,
+    title: "Valid tags",
+    kind: "WEB_APP",
+    prompt: "p",
+    code: "c",
+    language: "html",
+    starred: false,
+    createdAt: created,
+    updatedAt: updated,
+  };
+  await assertSucceeds(
+    base.collection("projects").doc("valid_tags").set({
+      ...validProject,
+      tags: ["game", "mobile"],
+    })
+  );
+  await assertFails(
+    base.collection("projects").doc("object_tag").set({
+      ...validProject,
+      tags: ["valid", { unexpected: true }],
+    })
+  );
+  await assertFails(
+    base.collection("brainItems").doc("long_tag").set({
+      userId: ALICE_UID,
+      category: "SKILL",
+      title: "Long tag",
+      content: "Must be rejected",
+      enabled: true,
+      tags: ["x".repeat(25)],
+      createdAt: created,
+      updatedAt: updated,
+    })
+  );
+
+  const reversedCreated = new Date(Date.now() - 1000);
+  const reversedUpdated = new Date(Date.now() - 3000);
+  await assertFails(
+    base.collection("projects").doc("reversed_project").set({
+      ...validProject,
+      createdAt: reversedCreated,
+      updatedAt: reversedUpdated,
+    })
+  );
+  await assertFails(
+    base.collection("messages").doc("reversed_message").set({
+      userId: ALICE_UID,
+      sessionId: "default",
+      role: "user",
+      text: "Invalid time order",
+      modelName: "test-model",
+      createdAt: reversedCreated,
+      updatedAt: reversedUpdated,
+    })
+  );
+  await assertFails(
+    base.collection("brainItems").doc("reversed_brain").set({
+      userId: ALICE_UID,
+      category: "MEMORY",
+      title: "Invalid time order",
+      content: "Must be rejected",
+      enabled: true,
+      createdAt: reversedCreated,
+      updatedAt: reversedUpdated,
+    })
+  );
+  await assertFails(
+    base.collection("connectors").doc("reversed_connector").set({
+      userId: ALICE_UID,
+      kind: "PLUGIN",
+      name: "Invalid time order",
+      endpointOrRepo: "webhook://local",
+      modelId: "",
+      description: "",
+      enabled: true,
+      hasKey: false,
+      createdAt: reversedCreated,
+      updatedAt: reversedUpdated,
+    })
+  );
+  await assertFails(
+    base.collection("deployRecords").doc("reversed_deploy").set({
+      userId: ALICE_UID,
+      projectTitle: "Invalid time order",
+      target: "WEB_ZIP",
+      configText: "{}",
+      status: "READY",
+      createdAt: reversedCreated,
+      updatedAt: reversedUpdated,
+    })
+  );
+});
