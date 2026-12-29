@@ -12,9 +12,30 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class ImportedProject(
+    val title: String,
+    val kind: ProjectKind,
+    val prompt: String,
+    val code: String,
+    val language: String,
+    val aspectRatio: String,
+    val resolution: String,
+    val modelName: String,
+    val tags: List<String>,
+    val starred: Boolean
+)
+
+data class ImportedBrainItem(
+    val category: BrainCategory,
+    val title: String,
+    val content: String,
+    val enabled: Boolean,
+    val tags: List<String>
+)
+
 data class ImportedBundle(
-    val projects: List<Triple<String, ProjectKind, String>>, // title, kind, code
-    val brainItems: List<Triple<BrainCategory, String, Pair<String, List<String>>>>, // cat, title, content+tags
+    val projects: List<ImportedProject>,
+    val brainItems: List<ImportedBrainItem>,
     val customInstruction: String?,
     val visualTierId: String?
 )
@@ -65,7 +86,11 @@ object WorkspaceBundleIo {
                         put("prompt", p.prompt)
                         put("code", p.code)
                         put("language", p.language)
+                        put("aspectRatio", p.aspectRatio)
+                        put("resolution", p.resolution)
+                        put("modelName", p.modelName)
                         put("tags", p.tagsCsv)
+                        put("starred", p.starred)
                     })
                 }
             })
@@ -118,8 +143,8 @@ object WorkspaceBundleIo {
             "Unsupported workspace format or version. Expected Forge Studio backup v2 or skills v1."
         }
 
-        val projectsList = mutableListOf<Triple<String, ProjectKind, String>>()
-        val brainList = mutableListOf<Triple<BrainCategory, String, Pair<String, List<String>>>>()
+        val projectsList = mutableListOf<ImportedProject>()
+        val brainList = mutableListOf<ImportedBrainItem>()
 
         val pArr = if (isBackup) obj.optJSONArray("projects") else null
         require(pArr == null || pArr.length() <= MAX_PROJECTS) {
@@ -133,7 +158,20 @@ object WorkspaceBundleIo {
                 require(title.isNotBlank() && code.isNotBlank()) {
                     "Project entry $i is missing a title or code."
                 }
-                projectsList.add(Triple(title, ProjectKind.safeParse(p.optString("kind")), code))
+                projectsList.add(
+                    ImportedProject(
+                        title = title,
+                        kind = ProjectKind.safeParse(p.optString("kind")),
+                        prompt = p.optString("prompt"),
+                        code = code,
+                        language = p.optString("language").ifBlank { "html" },
+                        aspectRatio = p.optString("aspectRatio"),
+                        resolution = p.optString("resolution"),
+                        modelName = p.optString("modelName").ifBlank { "gemini-4-hydrogen" },
+                        tags = p.optString("tags").split(",").map { it.trim() }.filter { it.isNotBlank() }.take(10),
+                        starred = p.optBoolean("starred", false)
+                    )
+                )
             }
         }
 
@@ -150,7 +188,15 @@ object WorkspaceBundleIo {
                     "Brain item $i is missing a title or content."
                 }
                 val tags = b.optString("tags").split(",").map { it.trim() }.filter { it.isNotBlank() }
-                brainList.add(Triple(BrainCategory.safeParse(b.optString("category")), title, itemContent to tags))
+                brainList.add(
+                    ImportedBrainItem(
+                        category = BrainCategory.safeParse(b.optString("category")),
+                        title = title,
+                        content = itemContent,
+                        enabled = b.optBoolean("enabled", true),
+                        tags = tags.take(10)
+                    )
+                )
             }
         }
 
@@ -167,7 +213,15 @@ object WorkspaceBundleIo {
                     "Skill entry $i is missing a title or content."
                 }
                 val tags = s.optString("tags").split(",").map { it.trim() }.filter { it.isNotBlank() }
-                brainList.add(Triple(BrainCategory.SKILL, title, itemContent to tags))
+                brainList.add(
+                    ImportedBrainItem(
+                        category = BrainCategory.SKILL,
+                        title = title,
+                        content = itemContent,
+                        enabled = s.optBoolean("enabled", true),
+                        tags = tags.take(10)
+                    )
+                )
             }
         }
 
