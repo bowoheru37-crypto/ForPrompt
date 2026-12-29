@@ -76,13 +76,13 @@ jobs:
           set -e
 
           if [ "$status" -eq 0 ]; then
-            printf '%s\\n' "$output"
+            printf '%s\n' "$output"
             echo "Release build unexpectedly succeeded without signing secrets."
             exit 1
           fi
 
-          if ! printf '%s\\n' "$output" | grep -Fq "Release signing is not configured."; then
-            printf '%s\\n' "$output"
+          if ! printf '%s\n' "$output" | grep -Fq "Release signing is not configured."; then
+            printf '%s\n' "$output"
             echo "Release build failed for an unexpected reason."
             exit 1
           fi
