@@ -164,7 +164,7 @@ class ForgeViewModel(
                         cloner = GitHubRepoCloner(app),
                         runtimeEngine = PolyglotRuntimeEngine(app),
                         preferences = StudioPreferences(app),
-                        keyStore = SecureKeyStore(app)
+                        keyStore = SecureKeyStore(app, userId)
                     )
                 }
             }
@@ -1414,7 +1414,13 @@ class ForgeViewModel(
 
     fun removeProviderKey(item: CachedConnectorEntity) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { keyStore.removeKey(providerKeyId(item.name)) }
+            val removed = withContext(Dispatchers.IO) {
+                keyStore.removeKey(providerKeyId(item.name))
+            }
+            if (!removed) {
+                _toastMessage.value = "Unable to remove the encrypted provider key."
+                return@launch
+            }
             val result = repository.saveConnector(
                 existingId = item.id,
                 kind = ConnectorKind.safeParse(item.kind),
@@ -1426,7 +1432,7 @@ class ForgeViewModel(
                 hasKey = false
             )
             result.fold(
-                onSuccess = { _toastMessage.value = "Removed local key for ${item.name}" },
+                onSuccess = { _toastMessage.value = "Removed local key for " + item.name },
                 onFailure = { error ->
                     _toastMessage.value = error.localizedMessage ?: "Key removed locally; provider sync is pending."
                 }
@@ -1467,16 +1473,24 @@ class ForgeViewModel(
 
     fun deleteConnector(item: CachedConnectorEntity) {
         viewModelScope.launch {
-            repository.deleteConnector(item.id).fold(
-                onSuccess = {
-                    val keyId = item.name.lowercase().replace(Regex("[^a-z0-9]+"), "_")
-                    keyStore.removeKey(keyId)
-                    _toastMessage.value = "Connector deleted"
-                },
-                onFailure = { error ->
-                    _toastMessage.value = error.localizedMessage ?: "Unable to delete connector"
+            val result = repository.deleteConnector(item.id)
+            if (result.isSuccess) {
+                val keyRemoved = if (ConnectorKind.safeParse(item.kind) == ConnectorKind.PROVIDER) {
+                    withContext(Dispatchers.IO) {
+                        keyStore.removeKey(providerKeyId(item.name))
+                    }
+                } else {
+                    true
                 }
-            )
+                _toastMessage.value = if (keyRemoved) {
+                    "Connector deleted"
+                } else {
+                    "Connector deleted, but its encrypted local credential could not be removed."
+                }
+            } else {
+                _toastMessage.value = result.exceptionOrNull()?.localizedMessage
+                    ?: "Unable to delete connector"
+            }
         }
     }
 
@@ -1736,7 +1750,6 @@ class ForgeViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             val saved = if (cleanKey.isBlank()) {
                 keyStore.removeKey("custom_sandbox")
-                true
             } else {
                 keyStore.saveKey("custom_sandbox", cleanKey)
             }
