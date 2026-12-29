@@ -10,7 +10,11 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
 import java.util.concurrent.TimeUnit
+import okhttp3.ResponseBody
 
 /**
  * Real HTTP client for:
@@ -19,6 +23,13 @@ import java.util.concurrent.TimeUnit
  * 3. Plugin webhook trigger execution
  */
 class IntegrationsClient {
+
+    private companion object {
+        const val MAX_GITHUB_METADATA_BYTES = 512 * 1024
+        const val MAX_GITHUB_TREE_BYTES = 2 * 1024 * 1024
+        const val MAX_GITHUB_CONTENTS_BYTES = 512 * 1024
+        const val MAX_PROVIDER_MODELS_BYTES = 256 * 1024
+    }
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -47,7 +58,7 @@ class IntegrationsClient {
                 .header("User-Agent", "ForgeStudio-Android")
                 .build()
             val metaBody = client.newCall(metaReq).execute().use { res ->
-                val body = res.body?.string().orEmpty()
+                val body = res.body.readUtf8Bounded(MAX_GITHUB_METADATA_BYTES)
                 if (!res.isSuccessful) {
                     val hint = if (res.code == 403) " (rate limit reached, retry shortly)" else if (res.code == 404) " (repository not found or private)" else ""
                     throw IllegalStateException("GitHub API ${res.code}$hint")
@@ -67,7 +78,7 @@ class IntegrationsClient {
             runCatching {
                 client.newCall(treeReq).execute().use { res ->
                     if (res.isSuccessful) {
-                        val arr = JSONObject(res.body?.string().orEmpty()).optJSONArray("tree") ?: JSONArray()
+                        val arr = JSONObject(res.body.readUtf8Bounded(MAX_GITHUB_TREE_BYTES)).optJSONArray("tree") ?: JSONArray()
                         for (i in 0 until minOf(arr.length(), 80)) {
                             val item = arr.optJSONObject(i)
                             val path = item?.optString("path").orEmpty()
@@ -86,7 +97,7 @@ class IntegrationsClient {
                 runCatching {
                     client.newCall(contentsReq).execute().use { res ->
                         if (res.isSuccessful) {
-                            val arr = JSONArray(res.body?.string().orEmpty())
+                            val arr = JSONArray(res.body.readUtf8Bounded(MAX_GITHUB_CONTENTS_BYTES))
                             for (i in 0 until minOf(arr.length(), 40)) {
                                 val item = arr.optJSONObject(i)
                                 val name = item?.optString("name").orEmpty()
@@ -107,7 +118,7 @@ class IntegrationsClient {
             runCatching {
                 client.newCall(readmeReq).execute().use { res ->
                     if (res.isSuccessful) {
-                        val obj = JSONObject(res.body?.string().orEmpty())
+                        val obj = JSONObject(res.body.readUtf8Bounded(MAX_GITHUB_CONTENTS_BYTES))
                         val encoded = obj.optString("content").replace("\n", "")
                         if (encoded.isNotBlank()) {
                             readme = String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8).take(12000)
@@ -150,7 +161,7 @@ class IntegrationsClient {
             }
             requestClient.newCall(reqBuilder.build()).execute().use { res ->
                 val elapsedMs = System.currentTimeMillis() - startMs
-                val text = res.body?.string().orEmpty()
+                val text = res.body.readUtf8Bounded(MAX_PROVIDER_MODELS_BYTES)
                 if (!res.isSuccessful) {
                     throw IllegalStateException("HTTP ${res.code} (${elapsedMs}ms): verify URL or key")
                 }
@@ -194,6 +205,38 @@ class IntegrationsClient {
             .removeSuffix(".git")
             .trim('/')
         val parts = cleaned.split("/")
-        return if (parts.size >= 2) "${parts[0]}/${parts[1]}" else cleaned
+        if (parts.size != 2 || parts.any { !it.matches(Regex("[A-Za-z0-9._-]+")) }) return ""
+        return "${parts[0]}/${parts[1]}"
     }
+}
+
+
+/** Reads an HTTP response incrementally and rejects oversized bodies before unbounded allocation. */
+internal fun readUtf8Bounded(input: InputStream, maxBytes: Int): String {
+    require(maxBytes > 0) { "Response byte limit must be positive." }
+    val output = ByteArrayOutputStream(minOf(maxBytes, 8 * 1024))
+    val buffer = ByteArray(8 * 1024)
+    var total = 0
+    input.use { stream ->
+        while (true) {
+            val count = stream.read(buffer)
+            if (count < 0) break
+            if (count == 0) continue
+            if (count > maxBytes - total) {
+                throw IOException("HTTP response exceeds the $maxBytes-byte safety limit.")
+            }
+            output.write(buffer, 0, count)
+            total += count
+        }
+    }
+    return String(output.toByteArray(), Charsets.UTF_8)
+}
+
+private fun ResponseBody?.readUtf8Bounded(maxBytes: Int): String {
+    val responseBody = this ?: return ""
+    val declaredLength = responseBody.contentLength()
+    if (declaredLength > maxBytes) {
+        throw IOException("HTTP response exceeds the $maxBytes-byte safety limit.")
+    }
+    return readUtf8Bounded(responseBody.byteStream(), maxBytes)
 }

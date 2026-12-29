@@ -20,6 +20,13 @@ class PcmMelodySynthesizerTest {
     }
 
     @Test
+    fun oscillatorProducesNonSilentPcmForAudibleNotes() {
+        val pcm = PcmMelodySynthesizer.synthesize(listOf(440.0, 660.0), bpm = 112)
+
+        assertTrue(pcm.any { it.toInt() != 0 })
+    }
+
+    @Test
     fun acceptsEmptyMelodyWithoutAllocatingSamples() {
         assertTrue(PcmMelodySynthesizer.synthesize(emptyList(), bpm = 112).isEmpty())
     }

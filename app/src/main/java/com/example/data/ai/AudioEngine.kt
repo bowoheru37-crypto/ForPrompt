@@ -12,6 +12,10 @@ import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * On-device audio engine providing:
@@ -143,40 +147,45 @@ class AudioEngine(context: Context) {
         notesHz: List<Double>,
         bpm: Int,
         outputStream: OutputStream
-    ) = withContext(Dispatchers.IO) {
+    ) {
         val sampleRate = 22050
-        val pcm = PcmMelodySynthesizer.synthesize(notesHz, bpm, sampleRate)
-        val dataSize = pcm.size * 2
-        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
-            put("RIFF".toByteArray(Charsets.US_ASCII))
-            putInt(36 + dataSize)
-            put("WAVE".toByteArray(Charsets.US_ASCII))
-            put("fmt ".toByteArray(Charsets.US_ASCII))
-            putInt(16) // PCM chunk size
-            putShort(1) // PCM format
-            putShort(1) // mono
-            putInt(sampleRate)
-            putInt(sampleRate * 2) // byte rate
-            putShort(2) // block align
-            putShort(16) // bits per sample
-            put("data".toByteArray(Charsets.US_ASCII))
-            putInt(dataSize)
-        }.array()
-        outputStream.write(header)
-        // Stream PCM in bounded chunks instead of allocating a second full-size audio buffer.
-        val pcmBytes = ByteArray(16 * 1024)
-        var sampleIndex = 0
-        while (sampleIndex < pcm.size) {
-            val sampleCount = minOf(pcmBytes.size / 2, pcm.size - sampleIndex)
-            for (i in 0 until sampleCount) {
-                val sample = pcm[sampleIndex + i].toInt()
-                pcmBytes[i * 2] = sample.toByte()
-                pcmBytes[i * 2 + 1] = (sample shr 8).toByte()
-            }
-            outputStream.write(pcmBytes, 0, sampleCount * 2)
-            sampleIndex += sampleCount
+        // Synthesis is CPU work; keep it off the IO dispatcher used for SAF writes.
+        val pcm = withContext(Dispatchers.Default) {
+            PcmMelodySynthesizer.synthesize(notesHz, bpm, sampleRate)
         }
-        outputStream.flush()
+        withContext(Dispatchers.IO) {
+            val dataSize = Math.multiplyExact(pcm.size, 2)
+            val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
+                put("RIFF".toByteArray(Charsets.US_ASCII))
+                putInt(36 + dataSize)
+                put("WAVE".toByteArray(Charsets.US_ASCII))
+                put("fmt ".toByteArray(Charsets.US_ASCII))
+                putInt(16) // PCM chunk size
+                putShort(1) // PCM format
+                putShort(1) // mono
+                putInt(sampleRate)
+                putInt(sampleRate * 2) // byte rate
+                putShort(2) // block align
+                putShort(16) // bits per sample
+                put("data".toByteArray(Charsets.US_ASCII))
+                putInt(dataSize)
+            }.array()
+            outputStream.write(header)
+            // Stream PCM in bounded chunks instead of allocating a second full-size audio buffer.
+            val pcmBytes = ByteArray(16 * 1024)
+            var sampleIndex = 0
+            while (sampleIndex < pcm.size) {
+                val sampleCount = minOf(pcmBytes.size / 2, pcm.size - sampleIndex)
+                for (i in 0 until sampleCount) {
+                    val sample = pcm[sampleIndex + i].toInt()
+                    pcmBytes[i * 2] = sample.toByte()
+                    pcmBytes[i * 2 + 1] = (sample shr 8).toByte()
+                }
+                outputStream.write(pcmBytes, 0, sampleCount * 2)
+                sampleIndex += sampleCount
+            }
+            outputStream.flush()
+        }
     }
 
     fun release() {
@@ -212,15 +221,33 @@ internal object PcmMelodySynthesizer {
         notesHz.forEachIndexed { idx, freq ->
             val safeFreq = freq.coerceIn(130.0, 1047.0)
             val start = idx * noteSamples
+            val phaseStep = 2.0 * PI * safeFreq / sampleRate
+            val stepSin = sin(phaseStep)
+            val stepCos = cos(phaseStep)
+            var sinPhase = 0.0
+            var cosPhase = 1.0
             for (i in 0 until noteSamples) {
-                val t = i.toDouble() / sampleRate
                 val attack = (i.toDouble() / (noteSamples * 0.08)).coerceAtMost(1.0)
                 val release = ((noteSamples - i).toDouble() / (noteSamples * 0.25)).coerceAtMost(1.0)
                 val env = (attack * release).coerceIn(0.0, 1.0)
-                val fundamental = kotlin.math.sin(2.0 * Math.PI * safeFreq * t)
-                val harmonic = 0.25 * kotlin.math.sin(4.0 * Math.PI * safeFreq * t)
+                val fundamental = sinPhase
+                // sin(2θ) = 2 sin(θ) cos(θ), avoiding per-sample trigonometric calls.
+                val harmonic = 0.25 * (2.0 * sinPhase * cosPhase)
                 val sample = (fundamental + harmonic) * env * 0.45
                 pcm[start + i] = (sample * Short.MAX_VALUE).toInt().toShort()
+
+                val nextSin = sinPhase * stepCos + cosPhase * stepSin
+                val nextCos = cosPhase * stepCos - sinPhase * stepCos + sinPhase * stepSin
+                sinPhase = nextSin
+                cosPhase = nextCos
+                // Correct small floating-point drift occasionally without paying per-sample sqrt.
+                if ((i and 1023) == 1023) {
+                    val magnitude = sqrt(sinPhase * sinPhase + cosPhase * cosPhase)
+                    if (magnitude > 0.0) {
+                        sinPhase /= magnitude
+                        cosPhase /= magnitude
+                    }
+                }
             }
         }
         return pcm

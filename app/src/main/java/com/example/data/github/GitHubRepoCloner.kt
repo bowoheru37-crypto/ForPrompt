@@ -3,7 +3,12 @@ package com.example.data.github
 import android.content.Context
 import com.example.data.ClonedFileEntry
 import com.example.data.ClonedRepoSummary
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -17,6 +22,8 @@ import java.util.zip.ZipInputStream
  * Enforces Zip-Slip protection, file count caps, and disk size caps for low-entry devices.
  */
 class GitHubRepoCloner(private val context: Context) {
+
+    private val cloneMutex = Mutex()
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -57,7 +64,10 @@ class GitHubRepoCloner(private val context: Context) {
         branch: String,
         onProgress: (String) -> Unit
     ): Result<ClonedRepoSummary> = withContext(Dispatchers.IO) {
-        runCatching {
+        val coroutineContext = currentCoroutineContext()
+        cloneMutex.withLock {
+        runCatchingNonCancellation {
+            require(isSafeGitBranchName(branch)) { "Invalid Git branch name." }
             val parts = fullName.trim('/').split("/")
             require(parts.size == 2 && parts.all {
                 it.isNotBlank() && it != "." && it != ".." && it.matches(Regex("[A-Za-z0-9._-]+"))
@@ -77,11 +87,12 @@ class GitHubRepoCloner(private val context: Context) {
                 var downloaded = false
                 var lastErr = "Download failed"
                 for (url in urls) {
+                    coroutineContext.ensureActive()
                     val req = Request.Builder()
                         .url(url)
                         .header("User-Agent", "ForgeStudio-Android")
                         .build()
-                    val ok = runCatching {
+                    val ok = runCatchingNonCancellation {
                         client.newCall(req).execute().use { res ->
                             if (!res.isSuccessful) {
                                 lastErr = "GitHub returned HTTP ${res.code}"
@@ -98,6 +109,7 @@ class GitHubRepoCloner(private val context: Context) {
                                     val buf = ByteArray(8192)
                                     var read = input.read(buf)
                                     while (read != -1) {
+                                        coroutineContext.ensureActive()
                                         totalRead += read
                                         if (totalRead > MAX_ARCHIVE_BYTES) {
                                             throw IllegalStateException("Repository archive exceeds 25 MB mobile limit.")
@@ -129,11 +141,13 @@ class GitHubRepoCloner(private val context: Context) {
                 val canonicalRoot = stagingDir.canonicalPath + File.separator
                 var fileCount = 0
                 var extractedBytes = 0L
+                val seenArchivePaths = HashSet<String>()
                 val buf = ByteArray(8192)
 
                 ZipInputStream(tempZip.inputStream().buffered()).use { zis ->
                     var entry = zis.nextEntry
                     while (entry != null) {
+                        coroutineContext.ensureActive()
                         // Strip top-level GitHub wrapper folder (repo-branch/...).
                         val normalized = entry.name.replace('\\', '/')
                         val slashIdx = normalized.indexOf('/')
@@ -145,8 +159,10 @@ class GitHubRepoCloner(private val context: Context) {
                         }
 
                         val segments = relative.split('/')
+                        val normalizedRelative = relative.trimEnd('/')
                         if (relative.isBlank() || relative.startsWith('/') ||
-                            segments.any { it == "." || it == ".." }) {
+                            segments.any { it == "." || it == ".." } ||
+                            !seenArchivePaths.add(normalizedRelative)) {
                             throw SecurityException("Blocked unsafe path in archive.")
                         }
 
@@ -171,6 +187,7 @@ class GitHubRepoCloner(private val context: Context) {
                             FileOutputStream(outFile).use { fos ->
                                 var read = zis.read(buf)
                                 while (read != -1) {
+                                    coroutineContext.ensureActive()
                                     extractedBytes += read
                                     if (extractedBytes > MAX_EXTRACTED_BYTES) {
                                         throw IllegalStateException("Extracted size exceeds 35 MB limit.")
@@ -215,10 +232,13 @@ class GitHubRepoCloner(private val context: Context) {
                 if (stagingDir.exists()) stagingDir.deleteRecursively()
             }
         }
+        }
     }
 
     suspend fun listClonedRepos(): List<ClonedRepoSummary> = withContext(Dispatchers.IO) {
-        val dirs = reposRoot.listFiles()?.filter { it.isDirectory } ?: return@withContext emptyList()
+        val dirs = reposRoot.listFiles()?.filter {
+            it.isDirectory && !it.name.startsWith(".") && resolveRepoDir(it.name) != null
+        } ?: return@withContext emptyList()
         dirs.map { dir ->
             val files = dir.walkTopDown().filter { it.isFile }.toList()
             val fullName = dir.name.replace("__", "/")
@@ -280,12 +300,16 @@ class GitHubRepoCloner(private val context: Context) {
                 if (ext in BINARY_EXTENSIONS) {
                     throw IllegalStateException("Binary file (.$ext) cannot be opened in text editor.")
                 }
-                val bytes = target.inputStream().use { input ->
-                    val buf = ByteArray(minOf(target.length().toInt().coerceAtLeast(1), MAX_READ_BYTES))
-                    val read = input.read(buf)
-                    if (read > 0) buf.copyOf(read) else ByteArray(0)
+                val bytes = ByteArray(minOf(target.length(), MAX_READ_BYTES.toLong()).toInt())
+                var offset = 0
+                target.inputStream().use { input ->
+                    while (offset < bytes.size) {
+                        val read = input.read(bytes, offset, bytes.size - offset)
+                        if (read < 0) break
+                        offset += read
+                    }
                 }
-                val text = String(bytes, Charsets.UTF_8)
+                val text = String(bytes, 0, offset, Charsets.UTF_8)
                 if (target.length() > MAX_READ_BYTES) {
                     text + "\n\n/* Truncated at 160 KB for mobile editor performance */"
                 } else text
@@ -293,7 +317,28 @@ class GitHubRepoCloner(private val context: Context) {
         }
 
     suspend fun deleteRepo(repoId: String): Boolean = withContext(Dispatchers.IO) {
-        val dir = resolveRepoDir(repoId) ?: return@withContext false
-        if (dir.exists()) dir.deleteRecursively() else true
+        cloneMutex.withLock {
+            val dir = resolveRepoDir(repoId) ?: return@withLock false
+            if (dir.exists()) dir.deleteRecursively() else true
+        }
     }
+}
+
+internal fun isSafeGitBranchName(branch: String): Boolean {
+    if (branch.length !in 1..255 ||
+        !branch.matches(Regex("[A-Za-z0-9][A-Za-z0-9._/-]*")) ||
+        branch.contains("..") || branch.contains("//") || branch.endsWith("/")
+    ) return false
+    return branch.split('/').all { segment ->
+        segment.isNotEmpty() && !segment.startsWith(".") && !segment.endsWith(".") &&
+            !segment.endsWith(".lock", ignoreCase = true)
+    }
+}
+
+private inline fun <T> runCatchingNonCancellation(block: () -> T): Result<T> = try {
+    Result.success(block())
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (error: Exception) {
+    Result.failure(error)
 }
