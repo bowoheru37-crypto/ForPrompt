@@ -479,9 +479,11 @@ class ForgeRepository(
         return try {
             val uid = requireUserId()
             val col = userRoot(uid).collection("messages")
-            // Do not discard the local cache until every requested cloud deletion succeeds.
-            // A failed/partial remote deletion can then be retried without losing local state.
-            ids.distinct().forEach { id -> col.document(id).delete().await() }
+            // Clear the complete cloud collection, not only IDs currently present in
+            // Room. The local cache may be empty or incomplete after reinstall/recovery.
+            // Keep local data intact unless every remote deletion succeeds.
+            val cloudDocuments = col.get().await().documents
+            cloudDocuments.forEach { document -> col.document(document.id).delete().await() }
             localDb.messageDao().clearUser(uid)
             refreshPendingCount()
             Result.success(Unit)
