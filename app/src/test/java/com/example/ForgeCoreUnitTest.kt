@@ -133,7 +133,7 @@ class ForgeCoreUnitTest {
 
     @Test
     fun providerKeyId_normalizesNamesDeterministically() {
-        assertEquals("open_ai_compatible_provider", ForgeViewModel.providerKeyId("OpenAI compatible Provider"))
+        assertEquals("openai_compatible_provider", ForgeViewModel.providerKeyId("OpenAI compatible Provider"))
         assertEquals("provider_1", ForgeViewModel.providerKeyId("Provider 1"))
     }
 
