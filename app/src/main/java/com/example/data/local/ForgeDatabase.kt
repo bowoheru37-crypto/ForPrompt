@@ -33,8 +33,8 @@ interface ProjectDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: CachedProjectEntity)
 
-    @Query("DELETE FROM cached_projects WHERE id = :id")
-    suspend fun deleteById(id: String)
+    @Query("DELETE FROM cached_projects WHERE userId = :uid AND id = :id")
+    suspend fun deleteById(uid: String, id: String)
 
     @Query("DELETE FROM cached_projects WHERE userId = :uid AND synced = 1")
     suspend fun clearSynced(uid: String)
@@ -62,7 +62,7 @@ interface MessageDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: CachedMessageEntity)
 
-    @Query("DELETE FROM cached_messages WHERE id = :id")
+    @Query("DELETE FROM cached_messages WHERE userId = :uid AND id = :id")
     suspend fun deleteById(id: String)
 
     @Query("DELETE FROM cached_messages WHERE userId = :uid")
@@ -94,7 +94,7 @@ interface BrainDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: CachedBrainItemEntity)
 
-    @Query("DELETE FROM cached_brain_items WHERE id = :id")
+    @Query("DELETE FROM cached_brain_items WHERE userId = :uid AND id = :id")
     suspend fun deleteById(id: String)
 
     @Query("DELETE FROM cached_brain_items WHERE userId = :uid AND synced = 1")
@@ -123,7 +123,7 @@ interface ConnectorDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: CachedConnectorEntity)
 
-    @Query("DELETE FROM cached_connectors WHERE id = :id")
+    @Query("DELETE FROM cached_connectors WHERE userId = :uid AND id = :id")
     suspend fun deleteById(id: String)
 
     @Query("DELETE FROM cached_connectors WHERE userId = :uid AND synced = 1")
@@ -152,7 +152,7 @@ interface DeployRecordDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: CachedDeployRecordEntity)
 
-    @Query("DELETE FROM cached_deploy_records WHERE id = :id")
+    @Query("DELETE FROM cached_deploy_records WHERE userId = :uid AND id = :id")
     suspend fun deleteById(id: String)
 
     @Query("DELETE FROM cached_deploy_records WHERE userId = :uid AND synced = 1")
@@ -194,7 +194,7 @@ interface PendingDeletionDao {
         CachedDeployRecordEntity::class,
         PendingDeletionEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class ForgeDatabase : RoomDatabase() {
@@ -222,6 +222,25 @@ abstract class ForgeDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val tables = listOf(
+                    "cached_projects" to "id TEXT NOT NULL, userId TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL, prompt TEXT NOT NULL, code TEXT NOT NULL, language TEXT NOT NULL, aspectRatio TEXT NOT NULL, resolution TEXT NOT NULL, modelName TEXT NOT NULL, tagsCsv TEXT NOT NULL, starred INTEGER NOT NULL, updatedAtMs INTEGER NOT NULL, synced INTEGER NOT NULL",
+                    "cached_messages" to "id TEXT NOT NULL, userId TEXT NOT NULL, sessionId TEXT NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, modelName TEXT NOT NULL, attachmentLabel TEXT NOT NULL, createdAtMs INTEGER NOT NULL, synced INTEGER NOT NULL",
+                    "cached_brain_items" to "id TEXT NOT NULL, userId TEXT NOT NULL, category TEXT NOT NULL, title TEXT NOT NULL, content TEXT NOT NULL, enabled INTEGER NOT NULL, tagsCsv TEXT NOT NULL, updatedAtMs INTEGER NOT NULL, synced INTEGER NOT NULL",
+                    "cached_connectors" to "id TEXT NOT NULL, userId TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, endpointOrRepo TEXT NOT NULL, modelId TEXT NOT NULL, description TEXT NOT NULL, enabled INTEGER NOT NULL, hasKey INTEGER NOT NULL, updatedAtMs INTEGER NOT NULL, synced INTEGER NOT NULL",
+                    "cached_deploy_records" to "id TEXT NOT NULL, userId TEXT NOT NULL, projectTitle TEXT NOT NULL, target TEXT NOT NULL, configText TEXT NOT NULL, status TEXT NOT NULL, updatedAtMs INTEGER NOT NULL, synced INTEGER NOT NULL"
+                )
+                tables.forEach { (table, columns) ->
+                    val replacement = "${table}_v3"
+                    db.execSQL("CREATE TABLE IF NOT EXISTS `$replacement` ($columns, PRIMARY KEY(userId, id))")
+                    db.execSQL("INSERT OR REPLACE INTO `$replacement` SELECT * FROM `$table`")
+                    db.execSQL("DROP TABLE `$table`")
+                    db.execSQL("ALTER TABLE `$replacement` RENAME TO `$table`")
+                }
+            }
+        }
+
         @Volatile
         private var INSTANCE: ForgeDatabase? = null
 
@@ -231,7 +250,7 @@ abstract class ForgeDatabase : RoomDatabase() {
                     context.applicationContext,
                     ForgeDatabase::class.java,
                     "forge_studio_offline.db"
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
         }
     }
