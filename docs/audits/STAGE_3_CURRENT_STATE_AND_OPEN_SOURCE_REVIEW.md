@@ -202,3 +202,38 @@ Target device acceptance includes itel A70 class hardware (Android 13 / low-memo
 - Remaining P0: validate Room v3 migration from all supported prior schemas; test owner-scoped deletion outbox replay across sign-out/account switch; test cloud snapshot conflict/empty/reconnect cases for all five entities; adversarial URL/DNS and archive/import tests; credential vault lifecycle and redaction.
 - Remaining P1: cancellation/retry behavior, process death recovery, audio/WebView/clone lifecycle, accessibility, startup and frame performance, memory/GC and battery/thermal profiling on a low-entry physical device.
 - Exact-head CI is required after this documentation commit. Emulator results are not physical-device acceptance.
+
+
+## 7. Exact-head acceptance refresh — 2026-12-30
+
+### Verified Git state
+- Integration branch: `integration/forprompt-comprehensive-audit`.
+- Exact head at the time of this verification: `a8c21e5039c81db3ec2fec7612b7c726cabd912c`.
+- Branch comparison: integration contains 74 commits beyond the common ancestor; `main` has one unique commit. The common ancestor remains `42ecbfecc7ce57ff82b808a260b20c3b34b42522`. Do not merge or rewrite history; review the one-sided main change before any future promotion.
+- One open issue (#1), zero open PRs. Issue #1 remains open because physical-device and security/data-integrity acceptance are incomplete.
+
+### Exact-head CI evidence
+- [Android CI run #68](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52591236012) completed successfully on exact head `a8c21e5039c81db3ec2fec7612b7c726cabd912c`.
+- Android job: unit/Robolectric tests, Android lint, debug APK assembly, fail-closed release-signing checks, and API 35 instrumented tests all succeeded.
+- Firestore job: locked npm installation and Firestore security-rules emulator tests succeeded.
+- The CI run previously reported in a separate repository query (run ID `52601684829`) is not attributed to this integration head: the connector did not expose its head SHA, its job signature matches a separate legacy workflow, and its downloadable log was unavailable. Do not count it as integration-branch acceptance evidence.
+- The successful run #68 validates the code at `a8c21e5` only. The subsequent README/audit documentation commits require a fresh exact-head run.
+
+### Reconciled outstanding acceptance — do not repeat completed work
+
+| Area | Verified baseline | Remaining evidence / work |
+|---|---|---|
+| Build and CI | Run #68 passed all Android and Firestore jobs at exact head. | Re-run after this documentation commit; preserve exact SHA-to-run mapping. |
+| Hub navigation | No-Firebase Hub and manager navigation paths passed instrumented tests in #67. | Physical itel A70 reproduction, lifecycle/process-death and low-memory acceptance. |
+| Room and account isolation | Room v3 owner-scoped composite keys, chained migrations and delete tombstones are implemented. | Test every supported migration path, UID switch/listener teardown, offline delete replay, empty snapshots, conflicts and reconnect for all five entities. |
+| Network and import security | Endpoint policy, redirect restrictions, clone path checks and bounded bundle handling are implemented. | Adversarial IPv4/IPv6/DNS/redirect/metadata and archive traversal/duplicate/bomb/cancellation/rollback test matrix. |
+| Secrets and Firebase | Device-bound encrypted provider vault, backup exclusions, Firebase-optional guest startup and Firestore rules are implemented. | Vault rotation/deletion/restore/log-redaction tests and configured non-production Auth/App Check/Firestore end-to-end validation. |
+| Runtime and media | WebView sandboxing, cancellation-aware cleanup and bounded audio/runtime paths have regression coverage. | API 24/25 compatibility, lifecycle interruption, process death, audio focus and failure-path coverage. |
+| Supply-chain/security | GitHub Actions pins and secret-policy check are present. | OSV/SCA, license inventory, Kotlin/Android SAST and complete secret scan with reviewed findings. |
+| Device performance/accessibility | API 35 emulator instrumented tests pass. | Physical itel A70-class startup, memory/GC, jank, heat, battery, low-storage, font scaling, TalkBack and touch-target evidence. |
+
+### Documentation and progress control
+- README validation evidence has been advanced from #67 to exact-head run #68.
+- This ledger update preserves the previous historical run table and records the new exact-head evidence separately.
+- No project source/assets were deleted; no force-push, PR merge, or main-branch mutation was performed.
+- Issue #1 must remain open until every P0/P1 acceptance item is either proven complete or explicitly risk-accepted with evidence. No percentage-complete claim is made without a closed test matrix.
