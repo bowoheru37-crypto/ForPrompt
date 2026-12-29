@@ -1,5 +1,28 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 
+// Release signing is supplied only by the build environment. Never fall back to a
+// repository-local keystore or silently produce a release with incomplete credentials.
+val releaseKeystorePath = providers.environmentVariable("KEYSTORE_PATH").orNull
+val releaseStorePassword = providers.environmentVariable("STORE_PASSWORD").orNull
+val releaseKeyAlias = providers.environmentVariable("KEY_ALIAS").orNull ?: "upload"
+val releaseKeyPassword = providers.environmentVariable("KEY_PASSWORD").orNull
+val releaseSigningConfigured = !releaseKeystorePath.isNullOrBlank() &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank()
+
+val releaseTaskRequested = gradle.startParameter.taskNames.any { taskName ->
+  taskName.contains("release", ignoreCase = true)
+}
+if (releaseTaskRequested) {
+  check(
+    releaseSigningConfigured &&
+      rootProject.file(requireNotNull(releaseKeystorePath)).isFile
+  ) {
+    "Release signing is not configured. Supply KEYSTORE_PATH, STORE_PASSWORD, " +
+      "KEY_PASSWORD, and (optionally) KEY_ALIAS through the build environment."
+  }
+}
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
@@ -26,11 +49,10 @@ android {
   // and updating Android apps in AI Studio.
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      storeFile = releaseKeystorePath?.let { rootProject.file(it) }
+      storePassword = releaseStorePassword
+      keyAlias = releaseKeyAlias
+      keyPassword = releaseKeyPassword
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
