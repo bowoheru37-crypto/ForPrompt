@@ -84,7 +84,7 @@ object WorkspaceBundleIo {
             "Workspace contains more than $MAX_BRAIN_ITEMS brain items; export was not truncated."
         }
         requireTextBudget(
-            sequenceOfNotNull(customInstruction, visualTierId, selectedPresetKey) +
+            sequenceOf(customInstruction.orEmpty(), visualTierId.orEmpty(), selectedPresetKey.orEmpty()) +
                 projects.asSequence().flatMap { project ->
                     sequenceOf(
                         project.title, project.prompt, project.code, project.language,
