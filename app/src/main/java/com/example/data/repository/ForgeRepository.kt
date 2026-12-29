@@ -402,12 +402,16 @@ class ForgeRepository(
     }
 
     suspend fun deleteProject(projectId: String): Result<Unit> {
-        localDb.projectDao().deleteById(projectId)
-        if (!isCloudAuthorized) return Result.success(Unit)
+        if (!isCloudAuthorized) {
+            localDb.projectDao().deleteById(projectId)
+            refreshPendingCount()
+            return Result.success(Unit)
+        }
         val path = "users/$userId/projects/$projectId"
         return try {
             val uid = requireUserId()
             userRoot(uid).collection("projects").document(projectId).delete().await()
+            localDb.projectDao().deleteById(projectId)
             refreshPendingCount()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -466,15 +470,19 @@ class ForgeRepository(
     }
 
     suspend fun clearChatHistory(ids: List<String>): Result<Unit> {
-        localDb.messageDao().clearUser(userId)
-        if (!isCloudAuthorized) return Result.success(Unit)
+        if (!isCloudAuthorized) {
+            localDb.messageDao().clearUser(userId)
+            refreshPendingCount()
+            return Result.success(Unit)
+        }
         val path = "users/$userId/messages"
         return try {
             val uid = requireUserId()
             val col = userRoot(uid).collection("messages")
-            ids.forEach { id ->
-                try { col.document(id).delete().await() } catch (_: Exception) {}
-            }
+            // Do not discard the local cache until every requested cloud deletion succeeds.
+            // A failed/partial remote deletion can then be retried without losing local state.
+            ids.distinct().forEach { id -> col.document(id).delete().await() }
+            localDb.messageDao().clearUser(uid)
             refreshPendingCount()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -568,12 +576,16 @@ class ForgeRepository(
     }
 
     suspend fun deleteBrainItem(id: String): Result<Unit> {
-        localDb.brainDao().deleteById(id)
-        if (!isCloudAuthorized) return Result.success(Unit)
+        if (!isCloudAuthorized) {
+            localDb.brainDao().deleteById(id)
+            refreshPendingCount()
+            return Result.success(Unit)
+        }
         val path = "users/$userId/brainItems/$id"
         return try {
             val uid = requireUserId()
             userRoot(uid).collection("brainItems").document(id).delete().await()
+            localDb.brainDao().deleteById(id)
             refreshPendingCount()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -674,12 +686,16 @@ class ForgeRepository(
     }
 
     suspend fun deleteConnector(id: String): Result<Unit> {
-        localDb.connectorDao().deleteById(id)
-        if (!isCloudAuthorized) return Result.success(Unit)
+        if (!isCloudAuthorized) {
+            localDb.connectorDao().deleteById(id)
+            refreshPendingCount()
+            return Result.success(Unit)
+        }
         val path = "users/$userId/connectors/$id"
         return try {
             val uid = requireUserId()
             userRoot(uid).collection("connectors").document(id).delete().await()
+            localDb.connectorDao().deleteById(id)
             refreshPendingCount()
             Result.success(Unit)
         } catch (e: CancellationException) {
