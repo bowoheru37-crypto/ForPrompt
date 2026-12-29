@@ -85,6 +85,10 @@ jobs:
 
       - name: Run Android instrumented tests (API 35 emulator)
         timeout-minutes: 15
+        # The runner has no KVM. Pass TCG opt-in directly to the emulator action
+        # step so its background emulator process can start with software CPU emulation.
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
