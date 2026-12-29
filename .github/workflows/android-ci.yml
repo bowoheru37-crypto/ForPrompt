@@ -21,7 +21,7 @@ jobs:
   android:
     name: Android build, lint, and unit tests
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -58,14 +58,14 @@ jobs:
       # Generate its non-production keystore ephemerally on the runner; never commit it.
       - name: Generate ephemeral debug keystore
         run: |
-          keytool -genkeypair -v \
-            -keystore debug.keystore \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
+          keytool -genkeypair -v \\
+            -keystore debug.keystore \\
+            -storepass android \\
+            -alias androiddebugkey \\
+            -keypass android \\
+            -keyalg RSA \\
+            -keysize 2048 \\
+            -validity 10000 \\
             -dname 'CN=Android Debug,O=Android,C=US'
 
       - name: Assemble debug APK
@@ -82,12 +82,17 @@ jobs:
 
       - name: Run Android instrumented tests (API 35 emulator)
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # The hosted runner has no usable KVM accelerator. The emulator otherwise
+          # starts with -accel off and exits unless TCG is explicitly permitted.
+          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_2
           disable-animations: true
+          emulator-boot-timeout: 900
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -memory 2048
           script: gradle --no-daemon :app:connectedDebugAndroidTest
 
