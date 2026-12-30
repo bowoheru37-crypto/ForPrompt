@@ -412,9 +412,11 @@ class ForgeRepository(
     }
 
     private fun handleStreamError(error: Throwable, uid: String, path: String) {
+        findInCauseChain(error) { it is CancellationException }?.let {
+            throw it as CancellationException
+        }
         val firestoreError = findInCauseChain(error) { it is FirebaseFirestoreException }
             as? FirebaseFirestoreException
-        if (firestoreError == null && error is CancellationException) throw error
         val ex = firestoreError ?: (error as? Exception)
         if (ex != null && auth?.currentUser?.uid == uid) {
             handleFirestoreError(ex, OperationType.LIST, path)
