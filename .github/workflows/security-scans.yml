@@ -65,16 +65,52 @@ jobs:
           import re
           from pathlib import Path
 
+          import xml.etree.ElementTree as ET
+
           gradle = Path("app/build.gradle.kts").read_text(encoding="utf-8")
-          manifest = Path("app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+          manifest_path = Path("app/src/main/AndroidManifest.xml")
+          manifest_root = ET.parse(manifest_path).getroot()
+          android_ns = "{http://schemas.android.com/apk/res/android}"
           match = re.search(r"\btargetSdk\s*=\s*(\d+)", gradle)
           if not match:
               raise SystemExit("Could not verify targetSdk from app/build.gradle.kts")
           target_sdk = int(match.group(1))
           if target_sdk < 29:
               raise SystemExit(f"StrandHogg platform mitigation requires targetSdk >= 29; found {target_sdk}")
-          if not re.search(r'android:taskAffinity\s*=\s*""', manifest):
-              raise SystemExit('MainActivity must keep android:taskAffinity="" as defense in depth')
+
+          application = manifest_root.find("application")
+          if application is None:
+              raise SystemExit("Android manifest has no application element")
+          activities = application.findall("activity")
+          launchers = []
+          for activity in activities:
+              for intent_filter in activity.findall("intent-filter"):
+                  actions = {
+                      node.get(android_ns + "name")
+                      for node in intent_filter.findall("action")
+                  }
+                  categories = {
+                      node.get(android_ns + "name")
+                      for node in intent_filter.findall("category")
+                  }
+                  if "android.intent.action.MAIN" in actions and "android.intent.category.LAUNCHER" in categories:
+                      launchers.append(activity)
+
+          exported_components = [
+              component
+              for tag in ("activity", "activity-alias")
+              for component in application.findall(tag)
+              if component.get(android_ns + "exported", "false").lower() == "true"
+          ]
+          if len(launchers) != 1 or launchers[0].get(android_ns + "name") != ".MainActivity":
+              raise SystemExit("Expected exactly one .MainActivity launcher; task-hijacking finding requires manual review")
+          launcher = launchers[0]
+          if launcher.get(android_ns + "exported", "false").lower() != "true":
+              raise SystemExit("Launcher MainActivity must declare android:exported=true")
+          if launcher.get(android_ns + "taskAffinity") != "":
+              raise SystemExit('Launcher MainActivity must set android:taskAffinity=""')
+          if len(exported_components) != 1 or exported_components[0] is not launcher:
+              raise SystemExit("Unexpected exported activity/alias; task-hijacking finding requires manual review")
 
           sarif_path = Path("mobsfscan.sarif")
           sarif = json.loads(sarif_path.read_text(encoding="utf-8"))
@@ -112,7 +148,7 @@ jobs:
                           ),
                       })
           sarif_path.write_text(json.dumps(sarif, indent=2) + "\n", encoding="utf-8")
-          print(f"MobSFScan triage passed: verified targetSdk={target_sdk}, empty launcher task affinity.")
+          print(f"MobSFScan triage passed: targetSdk={target_sdk}; the sole exported launcher is .MainActivity with empty task affinity.")
           PY
       - name: Upload MobSFScan SARIF for review
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
