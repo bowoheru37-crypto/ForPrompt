@@ -294,13 +294,14 @@ Disposition: keep issue #1 open. Do not merge or promote to main until API 35 in
 
 
 
-## Superseding live repository checkpoint — 2026-12-30 23:44 WIB
+## Superseding live repository checkpoint — 2026-12-30 (documentation reconciliation complete)
 
 This checkpoint supersedes older branch counts and current-head claims above. Historical CI records remain scoped to their exact SHAs.
 
-- Current integration HEAD before this documentation update: `3c549356b2e609704ee7b3830cb2948afdd40226`.
+- Current integration HEAD: `6182fbd494fa8b02e901667ee5c654fd56a30284` (three documentation-only commits).
+- Latest application/source HEAD: `3c549356b2e609704ee7b3830cb2948afdd40226`.
 - Current `main`: `ffe58302e0efd9139029c04d5ac4bb5ade87f076`.
-- Live comparison: integration is **229 ahead / 1 behind** main; merge base remains `78fb3b56c879edf456d967cd83cebf7873793282`.
+- Live comparison: integration is **232 ahead / 1 behind** main; merge base remains `78fb3b56c879edf456d967cd83cebf7873793282`.
 - Draft reconciliation PR #3 (head `main`, base integration) is open and GitHub reports `mergeable=false`; it contains 43 changed files. It has not been merged. This is an integration-only reconciliation, not a production promotion.
 - Issue #1 remains open and is the master acceptance tracker. No force-push, history rewrite, branch deletion, or production promotion occurred.
 
@@ -308,7 +309,7 @@ This checkpoint supersedes older branch counts and current-head claims above. Hi
 
 Android CI run [52792769533](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52792769533) failed during Kotlin unit/Robolectric compilation with unresolved reference `default_web_client_id`.
 
-Root cause confirmed from the repository:
+Root cause confirmed:
 - `app/google-services.json` is not committed on main, by design.
 - The Google Services Gradle plugin uses WARN behavior when Firebase configuration is absent.
 - Main's `AuthManager.kt` statically references `R.string.default_web_client_id`, but that generated resource does not exist without the JSON configuration.
@@ -319,8 +320,8 @@ The main commit also introduces owner-scoped vault work, Blood and Mungil interp
 ### CI evidence boundary
 
 - Android CI #52771171078 and Security CI #52771171764 passed on exact code SHA `8bd82661897bc642393e6caaba8bac2cf2261e41`.
-- Current integration HEAD `3c549356...` has no push-event workflow run returned by the available lookup. It is not claimed as exact-head validated.
-- Main's newer commit has a failed Android CI run. No exact-head green validation exists for the reconciliation PR yet.
+- No push-event workflow run was returned for application/source HEAD `3c549356...`. It is not claimed as exact-head validated. The three latest commits only update README, WORKLOG, and the Stage 3 audit; Android CI is configured to skip Markdown-only pushes.
+- Main's newer commit has a failed Android CI run. No exact-head green validation exists for the new main changes.
 
 ### Outstanding acceptance gates
 
