@@ -124,3 +124,15 @@ Physical itel A70-class RAM/GC, frame pacing and thermal/battery profiling; API 
 - Do not suppress OSV findings or set `fail-on-vuln=false`. Retain fail-closed scanning and verify the next OSV report contains no affected package.
 - Android CI #165 failed at unit/Robolectric tests; the immediately subsequent #166 passed on a newer exact SHA. Keep the failure in history; do not rewrite or delete it.
 - Current comparison and branch inventory must be refreshed after this checkpoint; no promotion to main is authorized.
+
+
+## Live checkpoint — 2026-12-30 20:20 WIB
+
+- Branch refs: `main` = `78fb3b56c879edf456d967cd83cebf7873793282`; integration HEAD = `28315d91cb56487a4bd5a2ec8e16479136d763bc`. Compare remains **188 ahead / 0 behind**, merge base = main HEAD.
+- Only two branches are present; issue #1 is the only open issue; no open PRs. Main has not been changed.
+- Latest source/config commit under test: `35f595a82abff02b41d5d7fc1141b0548955c533`. The commits after it are Markdown-only audit/worklog updates.
+- Android CI #167 ([run 52757587173](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52757587173)): Firestore security-rules emulator job passed; Android build/unit/Robolectric job was still running.
+- Security workflow #4 ([run 52757587599](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52757587599)): full-history Gitleaks passed; Android MobSFScan SAST baseline passed and SARIF uploaded; npm install/ci, Firestore emulator and initial dependency setup passed; Gradle lock resolution was still running. OSV had not yet run at this checkpoint. No exact-head security PASS is claimed.
+- npm remediation is committed in `package.json` as a root `glob@14.0.9` override. CI successfully regenerated the npm lock and installed the exact graph; OSV must confirm the vulnerable nested glob/minimatch packages are gone. The repository's checked-in `package-lock.json` remains an explicit reconciliation item because CI currently regenerates it before `npm ci` and scanning; do not treat an ephemeral generated lock as a committed lockfile.
+- No broad Kotlin source extraction or deletion was performed in this pass. The 2,097-line ViewModel and 1,028-line Repository remain high-priority refactor candidates; responsibility mapping and targeted regression seams are required before extraction. No file deletion based only on similar names.
+- Issue #1 remains open; no main promotion, force-push, history rewrite or branch deletion. Outstanding device, API 24/25/Maestro, live Firebase, archive/network adversarial, vault lifecycle, release and governance gates remain open.
