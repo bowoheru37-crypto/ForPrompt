@@ -318,7 +318,7 @@ class GitHubRepoCloner(private val context: Context) {
 
     suspend fun readFileText(repoId: String, relativePath: String): Result<String> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingNonCancellation {
                 val dir = resolveRepoDir(repoId)
                     ?: throw SecurityException("Invalid repository identifier")
                 val normalizedPath = relativePath.replace('\\', '/')
@@ -373,7 +373,7 @@ internal fun isSafeGitBranchName(branch: String): Boolean {
 }
 
 
-private suspend fun <T> runCatchingNonCancellation(
+internal suspend fun <T> runCatchingNonCancellation(
     block: suspend () -> T
 ): Result<T> = try {
     Result.success(block())

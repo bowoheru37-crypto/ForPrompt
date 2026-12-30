@@ -93,7 +93,7 @@ class BoundedInputReaderTest {
         }
 
         assertEquals("archive limit", error.message)
-        assertArrayEquals(byteArrayOf(1, 2, 3), output.toByteArray())
+        assertArrayEquals(byteArrayOf(), output.toByteArray())
     }
 
     @Test

@@ -11,6 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.assertSame
 import com.example.core.getOrElsePreservingCancellation
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 class GitHubRepoClonerPolicyTest {
@@ -78,6 +79,18 @@ class GitHubRepoClonerPolicyTest {
         } finally {
             root.deleteRecursively()
         }
+    }
+
+
+    @Test
+    fun fileReadResultWrapperRethrowsCoroutineCancellation() {
+        val cancellation = CancellationException("file read cancelled")
+        val thrown = assertThrows(CancellationException::class.java) {
+            runBlocking {
+                runCatchingNonCancellation<Int> { throw cancellation }
+            }
+        }
+        assertSame(cancellation, thrown)
     }
 
     @Test
