@@ -41,6 +41,24 @@ class RuntimeInputBudgetTest {
     }
 
     @Test
+    fun watRejectsFunctionCountAboveSafetyLimit() {
+        val source = "(module " + "(func) ".repeat(257) + ")"
+
+        val result = WatAssembler.assemble(source)
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("function safety limit"))
+    }
+
+    @Test
+    fun watRejectsTrailingTokensAfterModule() {
+        val result = WatAssembler.assemble("(module (func)) trailing")
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("trailing tokens"))
+    }
+
+    @Test
     fun watRejectsExcessiveNestingBeforeRecursiveParsingOverflowsStack() {
         val source = "(module " + "(".repeat(140) + "func" + ")".repeat(140) + ")"
 
