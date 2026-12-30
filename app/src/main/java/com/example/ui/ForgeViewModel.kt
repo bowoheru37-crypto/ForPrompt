@@ -588,7 +588,7 @@ class ForgeViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Unified forge failed", e)
+                Log.e(TAG, "Unified forge failed (${e.javaClass.simpleName}).")
                 _studioGenState.value = GenState.Error(gemini.formatErrorMessage(e, "Generation failed."))
             }
         }
@@ -669,7 +669,7 @@ class ForgeViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Chat failed", e)
+                Log.e(TAG, "Chat failed (${e.javaClass.simpleName}).")
                 _chatGenState.value = GenState.Error(gemini.formatErrorMessage(e, "Failed to generate reply."))
             }
         }
@@ -743,7 +743,7 @@ class ForgeViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Image generation failed", e)
+                Log.e(TAG, "Image generation failed (${e.javaClass.simpleName}).")
                 _imageGenState.value = ImageGenState.Error(gemini.formatErrorMessage(e, "Image generation failed."))
             }
         }
@@ -792,7 +792,7 @@ class ForgeViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Web/Game generation failed", e)
+                Log.e(TAG, "Web/Game generation failed (${e.javaClass.simpleName}).")
                 _webGenState.value = GenState.Error(gemini.formatErrorMessage(e, "Failed to build app."))
             }
         }
@@ -1220,7 +1220,7 @@ class ForgeViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Skill pipeline failed", e)
+                Log.e(TAG, "Skill pipeline failed (${e.javaClass.simpleName}).")
                 _skillRunState.value = GenState.Error(gemini.formatErrorMessage(e, "Skill execution failed."))
             }
         }
