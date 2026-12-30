@@ -1,6 +1,5 @@
 package com.example.data.runtime
 
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -21,12 +20,13 @@ class RuntimeInputBudgetTest {
         val raw = "x".repeat(MAX_SANDBOX_BRIDGE_RESULT_CHARS + 1)
 
         val bounded = boundSandboxBridgeResult(raw)
-        val result = JSONObject(bounded)
 
+        assertEquals(
+            """{"ok":false,"stdout":"","stderr":"Sandbox result exceeds the 64 KiB bridge response limit.","ms":0}""",
+            bounded
+        )
         assertTrue(bounded.length < MAX_SANDBOX_BRIDGE_RESULT_CHARS)
-        assertFalse(result.getBoolean("ok"))
-        assertEquals("", result.getString("stdout"))
-        assertTrue(result.getString("stderr").contains("64 KiB"))
+        assertFalse(bounded.contains(raw.take(128)))
     }
 
     @Test

@@ -25,12 +25,7 @@ internal const val MAX_SANDBOX_BRIDGE_RESULT_CHARS = 64 * 1024
  */
 internal fun boundSandboxBridgeResult(raw: String): String {
     if (raw.length <= MAX_SANDBOX_BRIDGE_RESULT_CHARS) return raw
-    return JSONObject()
-        .put("ok", false)
-        .put("stdout", "")
-        .put("stderr", "Sandbox result exceeds the 64 KiB bridge response limit.")
-        .put("ms", 0)
-        .toString()
+    return """{"ok":false,"stdout":"","stderr":"Sandbox result exceeds the 64 KiB bridge response limit.","ms":0}"""
 }
 
 /**
