@@ -1,11 +1,11 @@
 # Stage 3 — Current-State Reconciliation and Open-Source Adoption Plan
 
-- Audit date: 2026-12-29
+- Audit date: 2026-12-30 (superseding status: 17:58 WIB)
 - Repository: `bowoheru37-crypto/ForPrompt`
-- Working branch: `integration/forprompt-comprehensive-audit`
+- Working branch: `integration/forprompt-comprehensive-audit` (current HEAD `ba0a202951c4590695d87c7384d9b3ad5e9aae85`)
 - Latest fully validated implementation baseline: `7d185d7967b5156185c615c784ed7a9f7d5762a1` (Android CI run #56 success). Current unverified storage-hardening head: `aab26857a50478d08002db52b232fe7ef3a8f639`.
 - Scope: reconcile the earlier Stage 1–2 static audit against the current branch, record current CI evidence, prioritize remaining system work, and evaluate reusable open-source tooling.
-- Status: current-state source review recorded; full runtime and device acceptance remains in progress.
+- Status: current-state review updated; reserved local DNS apex hardening and Markdown-only CI optimization committed; current exact-head CI #131 pending; physical-device and live Firebase acceptance remain open.
 
 ## 1. Important audit reconciliation
 
@@ -502,3 +502,28 @@ This entry supersedes older branch-count and CI-current-head statements above. E
 7. Final dead-code/duplicate-responsibility/dependency/documentation-drift audit; confirm production application identity, signed release controls and required branch checks.
 
 **Disposition:** keep issue #1 open and do not promote integration to `main` until the outstanding evidence is recorded, all exact-head gates pass, and promotion is explicitly authorized. CI success does not establish zero defects or 100% acceptance.
+
+
+## Current audit checkpoint — 2026-12-30 17:58 WIB
+
+- Exact integration HEAD at this documentation snapshot: `ba0a202951c4590695d87c7384d9b3ad5e9aae85`.
+- Production/default `main`: `78fb3b56c879edf456d967cd83cebf7873793282`, unchanged.
+- Git compare: integration is **137 commits ahead / 0 behind**; merge base is main HEAD. No main-only commits remain to reconcile.
+- Branch inventory remains `main` and `integration/forprompt-comprehensive-audit`; GitHub reports both as unprotected. No open PRs. Issue #1 is the only open issue; Issue #2/PR #2 is closed/merged into integration only.
+- Latest previously successful full CI is #126 on exact source SHA `cf47854df2d4e419a1ca65542840e5e5f33a6600`. CI #128 Firestore passed but Android was cancelled by subsequent pushes. CI #130 was started on `e2898f41aa5c80be89e2b96c4da640bb09aa4242`; CI #131 was queued for the current workflow SHA `ba0a202...`. Do not count #128, #129, or #130 as a full pass unless the run API reports both jobs successful. Current exact-head validation is [CI #131](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52735429367), pending at this checkpoint.
+- Security fix: `RemoteEndpointPolicy.isLocalHostname` now rejects both the apex and descendants of `local`, `internal`, `home.arpa`, `lan`, and `localdomain`; regression coverage exercises HTTPS parsing and DNS lookup. Commits: `ec61d473...` (implementation) and `e2898f41...` (tests).
+- CI optimization: `.github/workflows/android-ci.yml` ignores Markdown-only pushes and pull requests. Any source/config/workflow change in the same change set still runs full Android + Firestore CI. Workflow commit: `ba0a202...`.
+- README, WORKLOG and this audit ledger are being reconciled to this snapshot; their updates are documentation-only and no longer trigger the emulator pipeline.
+- No changes to `main`, no force-push, history rewrite, branch deletion, or file deletion. PR #2's main-to-integration reconciliation remains complete.
+
+### Acceptance gates still OPEN
+
+1. Physical itel A70-class profiling and acceptance (startup, RAM/GC, frame pacing, heat/battery, low storage and process-death recovery).
+2. API 24/25 compatibility and complete Maestro critical user journeys.
+3. Configured non-production Firebase Auth/App Check/Firestore E2E, account-switch/listener teardown, offline replay and conflict journeys across all five cached entity types.
+4. Full adversarial DNS/endpoint/metadata matrix and archive import failure testing (ZIP bomb, disk-full, rollback, interruption, concurrency and path/symlink cases).
+5. Keystore restore, rotation, key-loss and deletion-failure coverage.
+6. OSV/SCA, Kotlin/Android SAST, full secret scanning, license and dependency-provenance review.
+7. Final dead-code/duplicate-responsibility/dependency/documentation drift audit; confirm production application identity, signed-release controls and required branch checks.
+
+**Disposition:** keep issue #1 open. Do not promote integration to `main` until outstanding gates have reproducible evidence, exact-head CI is green, residual risks are explicitly accepted, and production promotion is authorized. Hosted emulator CI is not proof of physical-device or live-production Firebase acceptance; no zero-defect/100%-complete claim is made.
