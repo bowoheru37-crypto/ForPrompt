@@ -353,7 +353,7 @@ object WatAssembler {
             }
             val start = i
             while (i < n && !src[i].isWhitespace() && src[i] != '(' && src[i] != ')') i++
-            out.add(src.substring(start, i))
+            addToken(src.substring(start, i))
         }
         return out
     }
