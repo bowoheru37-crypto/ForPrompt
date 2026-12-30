@@ -145,6 +145,70 @@ class ForgeDatabaseSyncTest {
     }
 
     @Test
+    fun markSyncedIfUnchangedPreservesConcurrentEditsAcrossAllCachedFamilies() = runBlocking {
+        val projects = database.projectDao()
+        val originalProject = project(id = "sync-project", title = "before", synced = false)
+        projects.upsert(originalProject)
+        val uploadedProjectSnapshot = projects.getUnsynced("user-1").single()
+        val editedProject = uploadedProjectSnapshot.copy(title = "edited during upload")
+        projects.upsert(editedProject)
+        assertFalse(projects.markSyncedIfUnchanged(uploadedProjectSnapshot))
+        assertEquals(editedProject, projects.observeAll("user-1").first().single())
+        assertTrue(projects.markSyncedIfUnchanged(editedProject))
+        assertTrue(projects.observeAll("user-1").first().single().synced)
+
+        val messages = database.messageDao()
+        val originalMessage = message(id = "sync-message", createdAtMs = 10L, synced = false)
+        messages.upsert(originalMessage)
+        val uploadedMessageSnapshot = messages.getUnsynced("user-1").single()
+        val editedMessage = uploadedMessageSnapshot.copy(text = "edited during upload")
+        messages.upsert(editedMessage)
+        assertFalse(messages.markSyncedIfUnchanged(uploadedMessageSnapshot))
+        assertEquals(editedMessage, messages.observeAll("user-1").first().single())
+        assertTrue(messages.markSyncedIfUnchanged(editedMessage))
+        assertTrue(messages.observeAll("user-1").first().single().synced)
+
+        val brain = database.brainDao()
+        val originalBrain = CachedBrainItemEntity(
+            "sync-brain", "user-1", "SKILL", "before", "body", true, "", 20L, false
+        )
+        brain.upsert(originalBrain)
+        val uploadedBrainSnapshot = brain.getUnsynced("user-1").single()
+        val editedBrain = uploadedBrainSnapshot.copy(title = "edited during upload")
+        brain.upsert(editedBrain)
+        assertFalse(brain.markSyncedIfUnchanged(uploadedBrainSnapshot))
+        assertEquals(editedBrain, brain.observeAll("user-1").first().single())
+        assertTrue(brain.markSyncedIfUnchanged(editedBrain))
+        assertTrue(brain.observeAll("user-1").first().single().synced)
+
+        val connectors = database.connectorDao()
+        val originalConnector = CachedConnectorEntity(
+            "sync-connector", "user-1", "PLUGIN", "before", "local", "", "", true, false, 30L, false
+        )
+        connectors.upsert(originalConnector)
+        val uploadedConnectorSnapshot = connectors.getUnsynced("user-1").single()
+        val editedConnector = uploadedConnectorSnapshot.copy(name = "edited during upload")
+        connectors.upsert(editedConnector)
+        assertFalse(connectors.markSyncedIfUnchanged(uploadedConnectorSnapshot))
+        assertEquals(editedConnector, connectors.observeAll("user-1").first().single())
+        assertTrue(connectors.markSyncedIfUnchanged(editedConnector))
+        assertTrue(connectors.observeAll("user-1").first().single().synced)
+
+        val deployRecords = database.deployRecordDao()
+        val originalDeploy = CachedDeployRecordEntity(
+            "sync-deploy", "user-1", "before", "HTML_SINGLE", "{}", "READY", 40L, false
+        )
+        deployRecords.upsert(originalDeploy)
+        val uploadedDeploySnapshot = deployRecords.getUnsynced("user-1").single()
+        val editedDeploy = uploadedDeploySnapshot.copy(projectTitle = "edited during upload")
+        deployRecords.upsert(editedDeploy)
+        assertFalse(deployRecords.markSyncedIfUnchanged(uploadedDeploySnapshot))
+        assertEquals(editedDeploy, deployRecords.observeAll("user-1").first().single())
+        assertTrue(deployRecords.markSyncedIfUnchanged(editedDeploy))
+        assertTrue(deployRecords.observeAll("user-1").first().single().synced)
+    }
+
+    @Test
     fun versionOneFixtureUsesHistoricalSingleColumnPrimaryKey() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "forge-v1-schema-fixture-test.db"
