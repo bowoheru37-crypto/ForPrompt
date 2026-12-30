@@ -15,6 +15,7 @@ import kotlin.math.sqrt
  */
 object LocalLuaInterpreter {
 
+    private const val MAX_SOURCE_CHARS = 64 * 1024
     private const val MAX_STEPS = 50_000
     private const val MAX_DEPTH = 48
     private const val MAX_OUTPUT_CHARS = 32_000
@@ -70,6 +71,9 @@ object LocalLuaInterpreter {
         }
 
         return try {
+            require(source.length <= MAX_SOURCE_CHARS) {
+                "Lua source exceeds the 64 KiB on-device execution limit."
+            }
             val tokens = tokenize(source)
             val global = Env()
             seedBuiltins(global, ::emit)
