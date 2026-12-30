@@ -726,3 +726,56 @@ The main commit also introduces owner-scoped vault work, Blood and Mungil interp
 Physical itel A70 profiling; API 24/25 and complete Maestro execution; configured non-production Firebase Auth/App Check/Firestore and cross-account E2E; adversarial DNS/archive/disk-full/rollback/concurrency tests; vault restore/rotation/key-loss/deletion-failure tests; manual SAST triage and license/provenance review; full dead-code/duplicate-responsibility audit; production app identity/signing; branch protection and required-check governance.
 
 **Disposition:** keep issue #1 open and PR #3 draft. Resolve conflicts and the missing generated-resource build failure before considering reconciliation complete. Do not promote integration to main without exact-head CI/security passes, all remaining evidence, and explicit owner authorization.
+
+
+## Superseding execution ledger — 2026-12-30 (exact code SHA d1f9556; API 35 instrumentation in progress)
+
+### Repository reconciliation
+- Production/default `main`: `ffe58302e0efd9139029c04d5ac4bb5ade87f076` — unchanged.
+- Active work branch: `integration/forprompt-comprehensive-audit`.
+- Latest application/source SHA under validation: `d1f95562225ebc178e8c103796f6ca49911ae290`.
+- Live comparison at this checkpoint: integration **241 ahead / 0 behind** main; merge base is main HEAD.
+- Main's one previously-unmerged commit was brought into integration using PR #3 (main -> integration). PR #3 is merged with merge commit `448060980774ea3a73f12f4d99e1ad0993d9b3e2`. This was not a production promotion.
+- Branch inventory: `main` and `integration/forprompt-comprehensive-audit`. Issue #1 remains the only open issue and master acceptance tracker.
+- No force-push, history rewrite, branch deletion, or production/main update occurred.
+
+### Integrated implementation and hardening
+- Reconciled the Blood and Mungil offline interpreter feature path into Runtime Models, PolyglotRuntimeEngine dispatch, Runtime Lab, syntax highlighting, Studio, Knowledge/Skills catalog and deployment templates.
+- Added four Maestro critical journey files (navigation/hub, Codex sandbox, offline Brain/sync status, theme/Create tabs). They are committed but still require actual emulator/device execution.
+- Added bounded interpreter parsing and runtime budgets: 64k source, 16k tokens, 16k string, 4,096 collection items, 128 call arguments, nesting/recursion depth 48, output budget 32k, step budget 40k and 2.5s runtime guard. Formatters and concatenation are bounded.
+- Preserved the integration branch's dynamic optional Firebase client-ID lookup. The prior main-only static `R.string.default_web_client_id` compile defect is not reintroduced; no dummy Firebase config or credential was added.
+- Workspace URI display-name helper now supports a bounded caller-provided fallback and safe missing-column behavior.
+- SecureKeyStore adds per-owner active key aliases and AES-GCM key rotation with rollback protection. An instrumented owner-isolation/rotation test is included.
+- Archive clone path adds disk free-space headroom and compression-ratio guard while preserving existing bounded stream, path, DNS, TLS downgrade and staging/rollback protection.
+- Gemini brain context, music input, note arrays and displayed metadata are bounded/validated.
+- AudioEngine uses byte-first PCM synthesis, bounded note/sample budgets, finite positive frequency checks, lifecycle-safe TTS/AudioTrack cleanup, chunked cancellable WAV export and a JVM-testable PCM/WAV helper. Empty melody retains the existing empty-output contract.
+- Gitleaks configuration contains a narrowly scoped historical allowlist for two old non-secret test fixture strings only: exact values, exact test path and exact historical commit. Current fixtures use deterministic values; default Gitleaks rules remain enabled.
+
+### Exact-head CI evidence
+- Android CI [run 52799880972](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52799880972) is for exact source SHA `d1f95562225ebc178e8c103796f6ca49911ae290`.
+  - Static secret/Android permission policy: PASS.
+  - Unit and Robolectric tests: PASS; report artifact ID `18261546432`.
+  - Android lint: PASS.
+  - Ephemeral debug keystore: PASS.
+  - Debug APK assembly: PASS; artifact ID `18261551915` (32,123,966 bytes).
+  - Release signing fail-closed without signing secrets: PASS.
+  - Debug APK upload and KVM setup: PASS.
+  - API 35 instrumented tests: **IN PROGRESS at this checkpoint; not counted as pass**.
+  - Firestore security rules emulator job: PASS.
+- Security CI [run 52799881628](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52799881628) on the same exact source SHA: **all jobs PASS** — full-history Gitleaks, MobSF Kotlin/XML SAST baseline, npm and Gradle lock reproducibility, and OSV. OSV output explicitly reports **No issues found**. Firestore rules emulator validation in the associated workflow also passed.
+- Earlier failures remain in history and are not erased:
+  - Run #52798978436: unit/Robolectric failed due Robolectric SDK-37 initialization in the new Android-dependent helper test and an empty-melody compatibility regression. Corrected by moving helper logic to the JVM-only PCM synthesizer and restoring empty-output behavior.
+  - Main run #52792769533: unresolved generated Firebase resource `default_web_client_id`; root cause and no-config-safe correction recorded above.
+  - Historical Gitleaks finding was due to two high-entropy test-only fixture strings in commit `90c12f2...`; values were replaced and only those exact historical entries narrowly allowlisted. Current exact-head full-history scan passes.
+
+### Acceptance gates still open
+- Physical itel A70-class acceptance and profiling: cold/warm startup, low-RAM pressure/GC, frame jank, ANR/FC, thermals/battery, storage pressure, process-death recovery and accessibility.
+- API 24/25 runtime compatibility tests and execution of all four Maestro journeys on emulator/device.
+- Live non-production Firebase Auth/App Check/Firestore E2E, account switching/listener teardown, offline replay and cross-entity conflict/recovery.
+- Full adversarial DNS rebinding/redirect/metadata tests and archive ZIP-bomb, disk-full, interrupted extraction, rollback, concurrency and path/symlink matrix.
+- Vault key-loss/restore, deletion-failure and full recovery matrix beyond the new rotation/isolation test.
+- Manual review of remaining MobSF findings; license and dependency provenance review; broader dead-code/duplicate-responsibility review.
+- Production application identity, externally signed release build and release channel acceptance.
+- Branch protection / required-check governance. Main currently reports unprotected; detailed protection configuration could not be read with the available GitHub permission. No protection settings were changed.
+
+**Disposition:** keep Issue #1 open. Current source CI is not fully green until API 35 instrumented tests finish successfully. Hosted API 35/emulator validation does not prove physical itel A70 acceptance or live Firebase production readiness. Do not promote integration to main without all remaining evidence and explicit owner authorization.
