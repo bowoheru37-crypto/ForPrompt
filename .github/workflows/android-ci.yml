@@ -4,10 +4,16 @@ on:
   push:
     branches:
       - integration/forprompt-comprehensive-audit
+    # Documentation-only edits do not need to rebuild Android or boot an emulator.
+    # Any mixed documentation + source change still runs the complete workflow.
+    paths-ignore:
+      - '**/*.md'
   pull_request:
     branches:
       - main
       - integration/forprompt-comprehensive-audit
+    paths-ignore:
+      - '**/*.md'
   workflow_dispatch:
 
 permissions:
