@@ -1,6 +1,7 @@
 package com.example.data.github
 
 import android.content.Context
+import com.example.core.getOrElsePreservingCancellation
 import com.example.data.ClonedFileEntry
 import com.example.data.ClonedRepoSummary
 import com.example.data.network.RemoteEndpointPolicy
@@ -366,17 +367,6 @@ internal fun isSafeGitBranchName(branch: String): Boolean {
     }
 }
 
-
-/** Preserve structured cancellation when translating a Result failure into a fallback. */
-internal inline fun <T> Result<T>.getOrElsePreservingCancellation(
-    onFailure: (Throwable) -> T
-): T = fold(
-    onSuccess = { it },
-    onFailure = { error ->
-        if (error is CancellationException) throw error
-        onFailure(error)
-    }
-)
 
 private suspend fun <T> runCatchingNonCancellation(
     block: suspend () -> T
