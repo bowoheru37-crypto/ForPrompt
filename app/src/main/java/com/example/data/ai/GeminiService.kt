@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.util.Log
 import com.google.firebase.FirebaseApp
 import com.example.data.AiMode
+import com.example.data.AiModelCatalog
 import com.example.data.CachedBrainItemEntity
 import com.example.data.MusicScoreResult
 import com.google.firebase.Firebase
@@ -39,12 +40,10 @@ class GeminiService {
         private const val FALLBACK_BUDGET_MS = 35_000L
         private const val DEEP_BUDGET_MS = 55_000L
         private const val IMAGE_BUDGET_MS = 60_000L
-        const val MODEL_HYDROGEN = "gemini-4-hydrogen"
-        const val MODEL_FLASH_LITE = "gemini-3.5-flash-lite"
-        const val MODEL_IMAGE_FAST = "gemini-nano-banana-2.1"
-        const val MODEL_IMAGE_PRO = "gemini-3-pro-image"
-        private const val MAX_BRAIN_CONTEXT_CHARS = 4_800
-        private const val MAX_BRAIN_CONTEXT_ITEMS = 12
+        const val MODEL_HYDROGEN = AiModelCatalog.GEMINI_HYDROGEN
+        const val MODEL_FLASH_LITE = AiModelCatalog.GEMINI_FLASH_LITE
+        const val MODEL_IMAGE_FAST = AiModelCatalog.GEMINI_IMAGE_FAST
+        const val MODEL_IMAGE_PRO = AiModelCatalog.GEMINI_IMAGE_PRO
         private const val MAX_MUSIC_NOTES = 64
     }
 
@@ -175,21 +174,8 @@ class GeminiService {
         return withTimeout(FALLBACK_BUDGET_MS) { call(backup) }
     }
 
-    fun buildBrainInjection(items: List<CachedBrainItemEntity>): String {
-        val selected = items.asSequence().filter { it.enabled && it.content.isNotBlank() }.take(MAX_BRAIN_CONTEXT_ITEMS)
-        return buildString(minOf(MAX_BRAIN_CONTEXT_CHARS, 512)) {
-            append("\n\nActive Knowledge, Memory & Skills:\n")
-            for (entry in selected) {
-                if (length >= MAX_BRAIN_CONTEXT_CHARS) break
-                val prefix = "- [${entry.category}] ${entry.title.take(120)}: "
-                val contentBudget = (MAX_BRAIN_CONTEXT_CHARS - length - prefix.length - 1).coerceAtLeast(0)
-                if (contentBudget == 0) break
-                append(prefix)
-                append(entry.content.take(minOf(500, contentBudget)))
-                append('\n')
-            }
-        }.take(MAX_BRAIN_CONTEXT_CHARS)
-    }
+    fun buildBrainInjection(items: List<CachedBrainItemEntity>): String =
+        BrainContextBuilder.build(items)
 
     suspend fun streamConversation(
         mode: AiMode,
