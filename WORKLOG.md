@@ -105,3 +105,28 @@ This checkpoint supersedes all earlier statements in this document that CI #123 
 ### Remaining acceptance (not proven by CI #123)
 
 Physical itel A70-class profiling; API 24/25 and complete Maestro journeys; configured non-production Firebase Auth/App Check E2E and cross-account teardown; full adversarial endpoint/metadata and archive-import failure matrices; vault restore/rotation/deletion failures; OSV/SCA, Kotlin/Android SAST, complete secret/license/provenance review; final dead-code and dependency audit; production identity, signed release and branch protection/required checks. Emulator CI is not physical-device or production Firebase proof.
+
+
+## Superseding repository checkpoint — 2026-12-30 17:51 WIB
+
+This entry supersedes older branch-count and CI-current-head statements above. Earlier entries remain as historical snapshots.
+
+- Current integration HEAD: `cf47854df2d4e419a1ca65542840e5e5f33a6600`.
+- Current `main`: `78fb3b56c879edf456d967cd83cebf7873793282` (unchanged).
+- GitHub compare `main...integration/forprompt-comprehensive-audit`: **132 ahead / 0 behind**; merge base is `main` HEAD. No divergence requiring a new main-to-integration merge was reported.
+- Latest Android CI run #126: [52730742959](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52730742959), **success** on the exact current HEAD `cf47854...`; completed in approximately 9m16s. Android build/lint/unit-Robolectric/API 35 instrumented tests and Firestore security-rules emulator job all passed. This is hosted-emulator/source CI evidence, not physical-device or live Firebase acceptance.
+- Branch inventory: `main` and `integration/forprompt-comprehensive-audit` only. PR #2 is merged into integration (not a production promotion); there are no open PRs. Issue #1 remains the sole open issue and the master acceptance tracker.
+- Repository metadata reports both branches as unprotected. Detailed protection configuration could not be read through the current GitHub connection (403); no settings were changed.
+- No changes were made to `main`; no force-push, history rewrite, branch deletion, or file deletion occurred.
+
+### Acceptance still open
+
+1. Physical itel A70-class profiling and acceptance (startup, RAM/GC, frame pacing, thermal/battery, low-storage and process-death recovery).
+2. API 24/25 compatibility and complete Maestro critical journeys.
+3. Configured non-production Firebase Auth/App Check/Firestore E2E, cross-account listener teardown, offline replay and all-five-entity conflict journeys.
+4. Full adversarial DNS/endpoint/metadata and archive-import failure matrices (ZIP bomb, disk-full, rollback, interruption, concurrency).
+5. Vault restore/rotation/deletion-failure coverage.
+6. OSV/SCA, Kotlin/Android SAST, full secret scanning, license and dependency-provenance review.
+7. Final dead-code/duplicate-responsibility/dependency/documentation-drift audit; confirm production application identity, signed release controls and required branch checks.
+
+**Disposition:** keep issue #1 open and do not promote integration to `main` until the outstanding evidence is recorded, all exact-head gates pass, and promotion is explicitly authorized. CI success does not establish zero defects or 100% acceptance.
