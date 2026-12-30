@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import com.example.R
 import com.example.core.OperationType
+import com.example.core.findInCauseChain
 import com.example.core.handleFirestoreError
 import com.example.data.BrainCategory
 import com.example.data.BrainItem
@@ -411,9 +412,8 @@ class ForgeRepository(
     }
 
     private fun handleStreamError(error: Throwable, uid: String, path: String) {
-        val firestoreError = generateSequence(error) { it.cause }
-            .filterIsInstance<FirebaseFirestoreException>()
-            .firstOrNull()
+        val firestoreError = findInCauseChain(error) { it is FirebaseFirestoreException }
+            as? FirebaseFirestoreException
         if (firestoreError == null && error is CancellationException) throw error
         val ex = firestoreError ?: (error as? Exception)
         if (ex != null && auth?.currentUser?.uid == uid) {
