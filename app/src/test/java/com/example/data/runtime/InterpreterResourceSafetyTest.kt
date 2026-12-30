@@ -112,6 +112,22 @@ class InterpreterResourceSafetyTest {
     }
 
     @Test
+    fun pythonStringRepetitionAcceptsExactBudgetAndRejectsOverflow() {
+        val exact = LocalPythonInterpreter.execute(
+            """
+            value = "x" * 16000
+            print(len(value))
+            """.trimIndent()
+        )
+        assertTrue(exact.stderr, exact.ok)
+        assertEquals("16000", exact.stdout)
+
+        val overflow = LocalPythonInterpreter.execute("""value = "x" * 16001""")
+        assertFalse(overflow.ok)
+        assertTrue(overflow.stderr.contains("repeated string exceeds"))
+    }
+
+    @Test
     fun pythonLongRangeRemainsCorrectAndBounded() {
         val result = LocalPythonInterpreter.execute("print(range(1, 6))")
         assertTrue(result.stderr, result.ok)
