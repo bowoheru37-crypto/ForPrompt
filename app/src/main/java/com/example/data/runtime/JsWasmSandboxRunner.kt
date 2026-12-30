@@ -16,6 +16,23 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
+
+internal const val MAX_SANDBOX_BRIDGE_RESULT_CHARS = 64 * 1024
+
+/**
+ * Bound the untrusted JavaScript-to-native bridge response before JSON parsing or retention.
+ * Oversized payloads become a small structured failure rather than consuming UI memory.
+ */
+internal fun boundSandboxBridgeResult(raw: String): String {
+    if (raw.length <= MAX_SANDBOX_BRIDGE_RESULT_CHARS) return raw
+    return JSONObject()
+        .put("ok", false)
+        .put("stdout", "")
+        .put("stderr", "Sandbox result exceeds the 64 KiB bridge response limit.")
+        .put("ms", 0)
+        .toString()
+}
+
 /**
  * Pure-Kotlin template definition for quick JavaScript/Node.js sandbox testing inside Codex.
  */
@@ -620,7 +637,9 @@ class JsWasmSandboxRunner(private val appContext: Context) {
                     addJavascriptInterface(object {
                         @JavascriptInterface
                         fun done(json: String) {
-                            if (!deferred.isCompleted) deferred.complete(json)
+                            if (!deferred.isCompleted) {
+                                deferred.complete(boundSandboxBridgeResult(json))
+                            }
                         }
                     }, "ForgeBridge")
                     loadDataWithBaseURL("about:blank", html, "text/html", "UTF-8", null)
