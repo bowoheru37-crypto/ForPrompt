@@ -67,7 +67,7 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 - Production/default branch: `main` at `78fb3b56c879edf456d967cd83cebf7873793282` (unchanged).
 - Active engineering branch: `integration/forprompt-comprehensive-audit`.
 - Source-validation SHA: `0862a357a7873c439a7526b5328fd14c3c114951`.
-- Current integration branch is **124 commits ahead / 0 behind** main; main remains the merge base and has not been modified.
+- Integration remains ahead of main with **0 commits behind**; the current ahead count is tracked in issue #1 to avoid a stale volatile count in this document. Main remains the merge base and has not been modified.
 - Branch inventory: `main` and `integration/forprompt-comprehensive-audit`.
 - Issue [#1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1) is the only open issue and remains the master acceptance tracker.
 - No open pull requests. PR [#2](https://github.com/bowoheru37-crypto/ForPrompt/pull/2) merged main into integration only; it did not promote integration to main.
@@ -93,7 +93,7 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 
 ### Clone download network hardening
 - The GitHub archive downloader now uses the shared guarded DNS policy for both initial and redirected hosts and disables HTTPS-to-HTTP redirect following while retaining HTTPS redirects required by GitHub's archive delivery.
-- A regression test verifies the clone client rejects a private DNS answer and does not follow TLS downgrade redirects. Exact-head CI is required before this hardening is marked validated.
+- A regression test verifies the clone client rejects a private DNS answer and does not follow TLS downgrade redirects. The change is awaiting exact-head CI #120.
 
 ### CI correction history
 - CI #112 failed at test-source compilation because the Android test SDK did not expose `NetworkCapabilities.Builder`; no production source compile failure was reported.
@@ -115,5 +115,7 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 - Vault restore/rotation/deletion failure coverage; OSV/SCA, Kotlin/Android SAST, complete secret scanning, license/provenance review.
 - Final dead-code/duplicate responsibility/dependency/doc drift audit; production identity, signed release and branch protection/required checks.
 - Branch-protection details were not readable through the connected GitHub permission (403); no repository settings were changed. Both branch metadata checks reported `protected=false`.
+
+CI #119 passed on exact HEAD `fb6cb7300722095180c16bd9a8a359dbc69ccf2e`, including the five new DNS tests. The subsequent GitHub clone transport hardening is awaiting CI #120 on the final documentation/source snapshot.
 
 Emulator success is not physical-device proof. No zero-defect, complete-security or 100% completion claim is made. Keep issue #1 open until mandatory evidence is complete or residual risks are explicitly accepted.
