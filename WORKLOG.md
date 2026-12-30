@@ -381,3 +381,53 @@ Physical itel A70 profiling; API 24/25 and complete Maestro execution; configure
 - Branch protection / required-check governance. Main currently reports unprotected; detailed protection configuration could not be read with the available GitHub permission. No protection settings were changed.
 
 **Disposition:** keep Issue #1 open. Current source CI is not fully green until API 35 instrumented tests finish successfully. Hosted API 35/emulator validation does not prove physical itel A70 acceptance or live Firebase production readiness. Do not promote integration to main without all remaining evidence and explicit owner authorization.
+
+
+## Superseding verified checkpoint — 2026-12-30 17:48 UTC
+
+- Exact application/source HEAD: `3d0ff5aa08a77d11f23d1f568b81b34b09141655`.
+- `main`: `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; integration: **246 ahead / 0 behind**, merge base = main HEAD. The prior main-only commit was reconciled by PR #3 (main -> integration); PR #3 is merged into integration, not production. No open PRs; Issue #1 is the only open issue.
+- No changes to `main`, no force-push, history rewrite, branch deletion, or file deletion. Both branch refs currently report `protected=false`; detailed protection configuration has not been changed.
+
+### Exact-head CI — fully green
+
+- Android CI [run 52804408005](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52804408005) **SUCCESS** on exact source SHA `3d0ff5a...`.
+  - Static secret/Android permission policy: PASS.
+  - Unit/Robolectric: **121 passed, 0 failed, 0 errors, 0 skipped** across 22 suites; report artifact `18263062589`.
+  - Android lint: PASS.
+  - Ephemeral debug keystore and debug APK assembly: PASS; APK artifact `18263546818` (APK payload 33,348,633 bytes).
+  - Release-signing fail-closed guard with signing secrets absent: PASS.
+  - KVM setup and API 35 instrumented tests: PASS.
+  - Firestore security-rules emulator: PASS.
+- Security [run 52804408650](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52804408650) **SUCCESS** on the same exact SHA.
+  - Full-history Gitleaks: PASS.
+  - MobSF Kotlin/XML SAST baseline and high-severity gate: PASS; SARIF artifact `18262997127`.
+  - npm and Gradle lock reproducibility: PASS; lock artifact `18262754331`.
+  - OSV: PASS; output says **No issues found**; SARIF artifact `18263276786`.
+- The previous d1f9556 exact-head run and d72179a source CI are historical evidence only; this checkpoint supersedes their in-progress status. Earlier failures and corrections remain in history.
+
+### Latest source/test change
+
+Commit `3d0ff5a` bounds Lua and Python string/numeric operations and adds `InterpreterResourceSafetyTest` (5 regression tests): Lua numeric/concat tokenization, non-finite loop bounds, string-growth bounds, Python divide/modulo-by-zero behavior, power overflow and bounded Long-based range. All five passed in the exact-head suite.
+
+### MobSF SARIF triage
+
+The exact-head SARIF contains 38 results: 30 informational logging notes, 7 findings without explicit SARIF level, and one error-level task-hijacking finding with a narrow accepted external suppression.
+- Task-hijacking rule (severity 9.0): source-only false positive; `targetSdk=37` and empty MainActivity task affinity meet the rule's platform mitigation. No global suppression; `singleInstance` was not introduced because it would alter launcher/navigation semantics.
+- Five raw-SQL migration findings (severity 5.5): table names and column schemas are fixed internal literals; no user-controlled SQL identifiers are used.
+- WebView finding (severity 5.5): intentional code sandbox with network loads, file/content access, file-URL cross-origin access, DOM/database storage and multiple windows disabled; navigation is rejected; base URL is `about:blank`; bridge only returns bounded completion data. Dynamic/adversarial validation remains a residual requirement.
+- Backup finding (severity 5.5): `allowBackup=true` is intentional. Legacy and Android 12+ rules exclude device-bound vault and cloned repositories; cloud backup also excludes Room DB files. Device-transfer policy intentionally permits Room cache migration and is covered by Robolectric tests. Retain as an explicit product/security acceptance item, not a hidden suppression.
+- Logging sites inspected: generic diagnostics, sanitized error codes and exception class names only; no raw exception messages, tokens or provider keys. Cleartext is denied globally with localhost-only Ollama exception.
+- Screenshot/tapjacking/root detection/pinning/transparency/attestation notes are defense-in-depth considerations; no blind compatibility or UX changes were made.
+
+### Still not proven / acceptance remains open
+
+1. Physical itel A70-class acceptance: startup, RAM/GC, jank, ANR/FC, thermals/battery, storage pressure, process-death recovery and accessibility.
+2. API 24/25 runtime matrix and execution of all four Maestro journeys on physical device/emulator.
+3. Live non-production Firebase Auth/App Check/Firestore E2E, cross-account listener teardown and complete offline conflict/replay journeys.
+4. Adversarial archive/disk-full/interruption/rollback/concurrency/symlink and DNS-rebinding/metadata matrix beyond current CI coverage.
+5. Vault restore/key-loss/deletion-failure recovery matrix beyond existing rotation/isolation coverage.
+6. Manual owner acceptance of residual SAST items, dependency licenses/provenance and remaining duplicate/dead-code review.
+7. Production application identity, externally signed release and branch protection/required-check governance.
+
+**Disposition:** source and hosted CI are green on the exact source SHA. This does not establish physical-device, live Firebase, full adversarial or production release acceptance. Keep Issue #1 open; do not promote integration to `main` until remaining evidence is recorded and the repository owner explicitly authorizes promotion.

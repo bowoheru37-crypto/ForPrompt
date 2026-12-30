@@ -197,3 +197,13 @@ Physical itel A70 profiling; API 24/25 and complete Maestro execution; configure
 - Branch protection / required-check governance. Main currently reports unprotected; detailed protection configuration could not be read with the available GitHub permission. No protection settings were changed.
 
 **Disposition:** keep Issue #1 open. Current source CI is not fully green until API 35 instrumented tests finish successfully. Hosted API 35/emulator validation does not prove physical itel A70 acceptance or live Firebase production readiness. Do not promote integration to main without all remaining evidence and explicit owner authorization.
+
+
+## Latest verified status — 2026-12-30
+
+- Integration source SHA: `3d0ff5aa08a77d11f23d1f568b81b34b09141655`; main SHA: `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; integration is **246 ahead / 0 behind** main.
+- Android CI [52804408005](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52804408005): **PASS** on exact source SHA — 121/121 unit/Robolectric tests, lint, debug APK, fail-closed release-signing guard, API 35 instrumented tests and Firestore rules emulator.
+- Security [52804408650](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52804408650): **PASS** on the same SHA — Gitleaks full history, MobSF SAST high-severity gate, lock reproducibility and OSV (No issues found).
+- PR #3 reconciled main into integration only. Main was not changed. Issue #1 remains open as the master acceptance tracker; no open PRs.
+- Hosted CI does not prove physical itel A70 performance, API 24/25 execution, live Firebase E2E, complete adversarial archive/vault recovery, production signing or branch protection. Do not promote to main until these gates are evidenced and explicitly authorized.
+- Detailed evidence and SAST triage: `WORKLOG.md` and `docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md`.
