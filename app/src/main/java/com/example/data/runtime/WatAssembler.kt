@@ -27,10 +27,20 @@ object WatAssembler {
 
     private const val I32: Byte = 0x7F
     private const val VOID: Byte = 0x40
+    private const val MAX_SOURCE_CHARS = 128_000
+    private const val MAX_TOKENS = 20_000
+    private const val MAX_AST_DEPTH = 64
+    private const val MAX_FUNCS = 64
 
     fun assemble(watSource: String): Result<ByteArray> = runCatching {
+        require(watSource.length <= MAX_SOURCE_CHARS) {
+            "WAT source exceeds max size ($MAX_SOURCE_CHARS chars)."
+        }
         val tokens = tokenize(watSource)
-        val root = parseList(tokens, intArrayOf(0))
+        require(tokens.isNotEmpty()) { "WAT source is empty." }
+        val cursor = intArrayOf(0)
+        val root = parseList(tokens, cursor, 0)
+        require(cursor[0] == tokens.size) { "Unexpected trailing tokens after top-level module." }
         require(root is SExpr.ListNode && root.items.firstOrNull() == SExpr.Atom("module")) {
             "Expected top-level (module ...)"
         }
@@ -43,15 +53,17 @@ object WatAssembler {
             if (item !is SExpr.ListNode) continue
             val head = (item.items.firstOrNull() as? SExpr.Atom)?.text ?: continue
             if (head == "func") {
+                require(funcs.size < MAX_FUNCS) { "WAT module exceeds max function count ($MAX_FUNCS)." }
                 val sig = parseFunc(item, funcs.size)
                 if (sig.name != null) nameToIdx[sig.name] = sig.index
                 funcs.add(sig)
             } else if (head == "export") {
-                val expName = (item.items.getOrNull(1) as? SExpr.Atom)?.text?.trim('"')
+                val expName = parseExportName((item.items.getOrNull(1) as? SExpr.Atom)?.text)
                 val desc = item.items.getOrNull(2) as? SExpr.ListNode
-                if (expName != null && desc != null && desc.items.firstOrNull() == SExpr.Atom("func")) {
+                if (desc != null && desc.items.firstOrNull() == SExpr.Atom("func")) {
                     val ref = (desc.items.getOrNull(1) as? SExpr.Atom)?.text
-                    if (ref != null) rawExports.add(expName to ref)
+                    require(ref != null) { "Export '$expName' is missing a target function reference." }
+                    rawExports.add(expName to ref)
                 }
             }
         }
@@ -62,22 +74,32 @@ object WatAssembler {
         out.write(byteArrayOf(0x00, 0x61, 0x73, 0x6D)) // \0asm
         out.write(byteArrayOf(0x01, 0x00, 0x00, 0x00)) // version 1
 
-        // Section 1: Type section (one signature per func for simplicity & reliability)
+        // Section 1: Type section (deduplicate identical param/result signatures)
+        val uniqueTypes = mutableListOf<Pair<List<Byte>, List<Byte>>>()
+        val typeKeyToIdx = HashMap<Pair<List<Byte>, List<Byte>>, Int>()
+        val funcTypeIndices = funcs.map { f ->
+            val key = f.params.map { it.second } to f.results
+            typeKeyToIdx.getOrPut(key) {
+                val idx = uniqueTypes.size
+                uniqueTypes.add(key)
+                idx
+            }
+        }
         val typeSec = ByteArrayOutputStream()
-        writeULEB(typeSec, funcs.size)
-        funcs.forEach { f ->
+        writeULEB(typeSec, uniqueTypes.size)
+        uniqueTypes.forEach { (paramTypes, resultTypes) ->
             typeSec.write(0x60) // func type
-            writeULEB(typeSec, f.params.size)
-            f.params.forEach { typeSec.write(it.second.toInt()) }
-            writeULEB(typeSec, f.results.size)
-            f.results.forEach { typeSec.write(it.toInt()) }
+            writeULEB(typeSec, paramTypes.size)
+            paramTypes.forEach { typeSec.write(it.toInt()) }
+            writeULEB(typeSec, resultTypes.size)
+            resultTypes.forEach { typeSec.write(it.toInt()) }
         }
         writeSection(out, 1, typeSec.toByteArray())
 
-        // Section 3: Function section (map func -> type index)
+        // Section 3: Function section (map func -> deduplicated type index)
         val funcSec = ByteArrayOutputStream()
         writeULEB(funcSec, funcs.size)
-        funcs.forEach { writeULEB(funcSec, it.index) }
+        funcTypeIndices.forEach { writeULEB(funcSec, it) }
         writeSection(out, 3, funcSec.toByteArray())
 
         // Section 7: Export section
@@ -85,7 +107,9 @@ object WatAssembler {
         funcs.forEach { f -> if (f.exportName != null) allExports.add(f.exportName to f.index) }
         rawExports.forEach { (expName, ref) ->
             val idx = ref.toIntOrNull() ?: nameToIdx[ref]
-            if (idx != null && allExports.none { it.first == expName }) {
+                ?: throw IllegalArgumentException("Export '$expName' references unknown func: $ref")
+            require(idx in funcs.indices) { "Export '$expName' func index out of range: $idx" }
+            if (allExports.none { it.first == expName }) {
                 allExports.add(expName to idx)
             }
         }
@@ -115,6 +139,24 @@ object WatAssembler {
         out.toByteArray()
     }
 
+    private fun parseExportName(raw: String?): String {
+        require(raw != null && raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"')) {
+            "Export name must be a non-empty quoted string."
+        }
+        val inner = raw.substring(1, raw.length - 1)
+            .replace("\\\"", "\"")
+            .replace("\\\\", "\\")
+        require(inner.isNotBlank()) { "Export name must not be blank." }
+        return inner
+    }
+
+    private fun requireI32Type(typeName: String, context: String): Byte {
+        require(typeName == "i32") {
+            "Unsupported $context type '$typeName' (only i32 is supported on-device)."
+        }
+        return I32
+    }
+
     private fun parseFunc(node: SExpr.ListNode, index: Int): FuncSig {
         var name: String? = null
         var exportName: String? = null
@@ -134,26 +176,30 @@ object WatAssembler {
             if (item is SExpr.ListNode) {
                 val h = (item.items.firstOrNull() as? SExpr.Atom)?.text
                 when (h) {
-                    "export" -> exportName = (item.items.getOrNull(1) as? SExpr.Atom)?.text?.trim('"')
+                    "export" -> exportName = parseExportName((item.items.getOrNull(1) as? SExpr.Atom)?.text)
                     "param" -> {
                         val rest = item.items.drop(1).mapNotNull { (it as? SExpr.Atom)?.text }
-                        if (rest.firstOrNull()?.startsWith("$") == true) {
-                            params.add(rest[0] to I32)
+                        require(rest.isNotEmpty()) { "(param ...) cannot be empty." }
+                        if (rest[0].startsWith("$")) {
+                            require(rest.size == 2) { "Named param '${rest[0]}' must specify exactly one type (i32)." }
+                            params.add(rest[0] to requireI32Type(rest[1], "param"))
                         } else {
-                            rest.forEach { if (it == "i32") params.add(null to I32) }
+                            rest.forEach { params.add(null to requireI32Type(it, "param")) }
                         }
                     }
                     "result" -> {
-                        item.items.drop(1).forEach {
-                            if ((it as? SExpr.Atom)?.text == "i32") results.add(I32)
-                        }
+                        val rest = item.items.drop(1).mapNotNull { (it as? SExpr.Atom)?.text }
+                        require(rest.isNotEmpty()) { "(result ...) cannot be empty." }
+                        rest.forEach { results.add(requireI32Type(it, "result")) }
                     }
                     "local" -> {
                         val rest = item.items.drop(1).mapNotNull { (it as? SExpr.Atom)?.text }
-                        if (rest.firstOrNull()?.startsWith("$") == true) {
-                            locals.add(rest[0] to I32)
+                        require(rest.isNotEmpty()) { "(local ...) cannot be empty." }
+                        if (rest[0].startsWith("$")) {
+                            require(rest.size == 2) { "Named local '${rest[0]}' must specify exactly one type (i32)." }
+                            locals.add(rest[0] to requireI32Type(rest[1], "local"))
                         } else {
-                            rest.forEach { if (it == "i32") locals.add(null to I32) }
+                            rest.forEach { locals.add(null to requireI32Type(it, "local")) }
                         }
                     }
                     else -> body.add(item)
@@ -181,14 +227,16 @@ object WatAssembler {
         }
 
         val labelStack = ArrayDeque<String?>()
-        val atoms = flattenBody(func.body)
+        val atoms = flattenBody(func.body, 0)
         var i = 0
         while (i < atoms.size) {
             val op = atoms[i]
             when (op) {
                 "i32.const" -> {
                     out.write(0x41)
-                    writeSLEB(out, atoms.getOrElse(++i) { "0" }.toIntOrNull() ?: 0)
+                    val rawLit = atoms.getOrNull(++i)
+                        ?: throw IllegalArgumentException("Missing operand for i32.const.")
+                    writeSLEB(out, parseI32Literal(rawLit))
                 }
                 "local.get" -> {
                     val ref = atoms.getOrElse(++i) { "0" }
@@ -246,6 +294,10 @@ object WatAssembler {
                     out.write(0x04)
                     labelStack.addFirst(null)
                     if (atoms.getOrNull(i + 1) == "(" && atoms.getOrNull(i + 2) == "result") {
+                        val resType = atoms.getOrNull(i + 3)
+                        require(resType == "i32" && atoms.getOrNull(i + 4) == ")") {
+                            "Malformed (result ...) on 'if': expected (result i32)."
+                        }
                         out.write(I32.toInt())
                         i += 4
                     } else {
@@ -286,7 +338,28 @@ object WatAssembler {
         return idx
     }
 
-    private fun flattenBody(nodes: List<SExpr>): List<String> {
+    private fun parseI32Literal(raw: String): Int {
+        val clean = raw.replace("_", "")
+        return when {
+            clean.startsWith("-0x", ignoreCase = true) -> {
+                val mag = clean.substring(3).toLongOrNull(16)
+                    ?: throw IllegalArgumentException("Invalid i32.const literal: '$raw'")
+                require(mag in 0L..0x80000000L) { "i32.const out of range: '$raw'" }
+                (-mag).toInt()
+            }
+            clean.startsWith("0x", ignoreCase = true) -> {
+                val v = clean.substring(2).toLongOrNull(16)
+                    ?: throw IllegalArgumentException("Invalid i32.const literal: '$raw'")
+                require(v in 0L..0xFFFFFFFFL) { "i32.const out of range: '$raw'" }
+                v.toInt()
+            }
+            else -> clean.toIntOrNull()
+                ?: throw IllegalArgumentException("Invalid i32.const literal: '$raw'")
+        }
+    }
+
+    private fun flattenBody(nodes: List<SExpr>, depth: Int): List<String> {
+        require(depth <= MAX_AST_DEPTH) { "WAT expression nesting exceeds max depth ($MAX_AST_DEPTH)." }
         val result = mutableListOf<String>()
         nodes.forEach { n ->
             when (n) {
@@ -295,12 +368,12 @@ object WatAssembler {
                     // Folded S-expression (i32.add (local.get 0) (local.get 1))
                     val head = (n.items.firstOrNull() as? SExpr.Atom)?.text ?: return@forEach
                     if (head == "result") {
-                        result.addAll(listOf("(", "result", (n.items.getOrNull(1) as? SExpr.Atom)?.text ?: "i32", ")"))
+                        result.addAll(listOf("(", "result", (n.items.getOrNull(1) as? SExpr.Atom)?.text ?: "", ")"))
                     } else if (head in setOf("i32.const", "local.get", "local.set", "local.tee", "call", "br", "br_if")) {
                         result.add(head)
-                        n.items.drop(1).forEach { result.addAll(flattenBody(listOf(it))) }
+                        n.items.drop(1).forEach { result.addAll(flattenBody(listOf(it), depth + 1)) }
                     } else {
-                        n.items.drop(1).forEach { result.addAll(flattenBody(listOf(it))) }
+                        n.items.drop(1).forEach { result.addAll(flattenBody(listOf(it), depth + 1)) }
                         result.add(head)
                     }
                 }
@@ -314,6 +387,9 @@ object WatAssembler {
         var i = 0
         val n = src.length
         while (i < n) {
+            if (out.size >= MAX_TOKENS) {
+                throw IllegalArgumentException("WAT token count exceeds limit ($MAX_TOKENS).")
+            }
             val c = src[i]
             if (c.isWhitespace()) { i++; continue }
             if (c == ';' && i + 1 < n && src[i + 1] == ';') {
@@ -332,7 +408,8 @@ object WatAssembler {
                     if (src[i] == '\\' && i + 1 < n) i++
                     i++
                 }
-                if (i < n) i++
+                if (i >= n) throw IllegalArgumentException("Unterminated string literal in WAT.")
+                i++
                 out.add(src.substring(start, i))
                 continue
             }
@@ -343,12 +420,13 @@ object WatAssembler {
         return out
     }
 
-    private fun parseList(tokens: List<String>, cursor: IntArray): SExpr {
+    private fun parseList(tokens: List<String>, cursor: IntArray, depth: Int): SExpr {
+        require(depth <= MAX_AST_DEPTH) { "WAT nesting exceeds max depth ($MAX_AST_DEPTH)." }
         val tok = tokens.getOrElse(cursor[0]++) { throw IllegalArgumentException("Unexpected end of WAT") }
         if (tok != "(") return SExpr.Atom(tok)
         val items = mutableListOf<SExpr>()
         while (cursor[0] < tokens.size && tokens[cursor[0]] != ")") {
-            items.add(parseList(tokens, cursor))
+            items.add(parseList(tokens, cursor, depth + 1))
         }
         require(cursor[0] < tokens.size && tokens[cursor[0]] == ")") { "Unclosed '(' in WAT" }
         cursor[0]++

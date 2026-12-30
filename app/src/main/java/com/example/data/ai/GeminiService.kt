@@ -30,6 +30,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 
+data class GeneratedImage(val bitmap: Bitmap, val modelId: String)
+
 class GeminiService {
 
     companion object {
@@ -38,10 +40,28 @@ class GeminiService {
         private const val FALLBACK_BUDGET_MS = 35_000L
         private const val DEEP_BUDGET_MS = 55_000L
         private const val IMAGE_BUDGET_MS = 60_000L
+        private const val MAX_MODEL_CACHE = 8
+        private const val MAX_STREAM_CHARS = 240_000
+        private const val MAX_BRAIN_CHARS = 4_800
         const val MODEL_HYDROGEN = "gemini-4-hydrogen"
         const val MODEL_FLASH_LITE = "gemini-3.5-flash-lite"
         const val MODEL_IMAGE_FAST = "gemini-nano-banana-2.1"
         const val MODEL_IMAGE_PRO = "gemini-3-pro-image"
+    }
+
+    private data class ModelCacheKey(
+        val modelId: String,
+        val level: ThinkingLevel,
+        val instructions: String,
+        val groundWithSearch: Boolean,
+        val tokenCap: Int?,
+        val hasSchema: Boolean
+    )
+
+    private val modelCacheLock = Any()
+    private val modelCache = object : LinkedHashMap<ModelCacheKey, GenerativeModel>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<ModelCacheKey, GenerativeModel>?): Boolean =
+            size > MAX_MODEL_CACHE
     }
 
     private val retryableCodes = Regex("\\b(429|503|504)\\b")
@@ -59,10 +79,22 @@ class GeminiService {
         tokenCap: Int? = null,
         outputSchema: Schema? = null
     ): GenerativeModel {
-        val sysContent = instructions?.takeIf { it.isNotBlank() }?.let {
+        val cleanInstructions = instructions?.trim().orEmpty()
+        val key = ModelCacheKey(
+            modelId = modelId,
+            level = level,
+            instructions = cleanInstructions,
+            groundWithSearch = groundWithSearch,
+            tokenCap = tokenCap,
+            hasSchema = outputSchema != null
+        )
+        synchronized(modelCacheLock) {
+            modelCache[key]?.let { return it }
+        }
+        val sysContent = cleanInstructions.takeIf { it.isNotEmpty() }?.let {
             content { text(it) }
         }
-        return Firebase.ai.generativeModel(
+        val created = Firebase.ai.generativeModel(
             modelName = modelId,
             generationConfig = generationConfig {
                 thinkingConfig = thinkingConfig {
@@ -77,6 +109,10 @@ class GeminiService {
             systemInstruction = sysContent,
             tools = if (groundWithSearch) listOf(Tool.googleSearch()) else null
         )
+        synchronized(modelCacheLock) {
+            modelCache[key] = created
+        }
+        return created
     }
 
     private val hydrogenDefault by lazy {
@@ -157,12 +193,14 @@ class GeminiService {
     }
 
     fun buildBrainInjection(items: List<CachedBrainItemEntity>): String {
-        val enabled = items.filter { it.enabled }.take(12)
+        val enabled = items.filter { it.enabled && it.content.isNotBlank() }.take(12)
         if (enabled.isEmpty()) return ""
         return buildString {
             append("\n\nActive Knowledge, Memory & Skills:\n")
-            enabled.forEach { entry ->
-                append("- [${entry.category}] ${entry.title}: ${entry.content.take(500)}\n")
+            for (entry in enabled) {
+                val line = "- [${entry.category}] ${entry.title.trim()}: ${entry.content.trim().take(500)}\n"
+                if (length + line.length > MAX_BRAIN_CHARS) break
+                append(line)
             }
         }
     }
@@ -213,8 +251,9 @@ class GeminiService {
         val buffer = StringBuilder()
         stream.collect { part ->
             val piece = part.text
-            if (!piece.isNullOrEmpty()) {
-                buffer.append(piece)
+            if (!piece.isNullOrEmpty() && buffer.length < MAX_STREAM_CHARS) {
+                val remaining = MAX_STREAM_CHARS - buffer.length
+                buffer.append(piece.take(remaining))
                 onPartial(buffer.toString())
             }
         }
@@ -264,9 +303,15 @@ class GeminiService {
             val buffer = StringBuilder()
             model.generateContentStream(
                 "Create a musical sketch JSON for: $description. Return 8 to 16 notesHz frequencies between 196 and 880."
-            ).collect { chunk -> buffer.append(chunk.text.orEmpty()) }
+            ).collect { chunk ->
+                if (buffer.length < 32_000) buffer.append(chunk.text.orEmpty())
+            }
             buffer.toString()
         }
+        return parseMusicScoreJson(rawJson)
+    }
+
+    fun parseMusicScoreJson(rawJson: String): MusicScoreResult {
         if (rawJson.isBlank()) throw IllegalStateException("Empty composition returned.")
         val cleanedJson = rawJson.trim()
             .removePrefix("```json")
@@ -284,18 +329,19 @@ class GeminiService {
             if (arr != null) {
                 val limit = minOf(arr.length(), 32)
                 for (i in 0 until limit) {
-                    add(arr.optDouble(i, 440.0).coerceIn(130.0, 1047.0))
+                    val v = arr.optDouble(i, Double.NaN)
+                    if (v.isFinite()) add(v.coerceIn(130.0, 1047.0))
                 }
             }
             if (isEmpty()) addAll(listOf(261.63, 329.63, 392.0, 523.25, 392.0, 329.63, 293.66, 261.63))
         }
         return MusicScoreResult(
-            title = obj.optString("title", "Studio Sketch"),
-            key = obj.optString("key", "A minor"),
+            title = obj.optString("title").trim().ifBlank { "Studio Sketch" },
+            key = obj.optString("key").trim().ifBlank { "A minor" },
             bpm = obj.optInt("bpm", 110).coerceIn(60, 180),
-            mood = obj.optString("mood", "Cinematic"),
-            chords = obj.optString("chords", "Am - F - C - G"),
-            abcNotation = obj.optString("abcNotation", "X:1\nM:4/4\nK:Am\nA c e a | g e c B |"),
+            mood = obj.optString("mood").trim().ifBlank { "Cinematic" },
+            chords = obj.optString("chords").trim().ifBlank { "Am - F - C - G" },
+            abcNotation = obj.optString("abcNotation").trim().ifBlank { "X:1\nM:4/4\nK:Am\nA c e a | g e c B |" },
             notesHz = freqs
         )
     }
@@ -306,7 +352,7 @@ class GeminiService {
         resolutionLabel: String,
         sourcePhoto: Bitmap? = null,
         proQuality: Boolean = false
-    ): Bitmap {
+    ): GeneratedImage {
         val config = generationConfig {
             responseModalities = listOf(ResponseModality.IMAGE)
             imageConfig = ImageConfig.builder()
@@ -314,23 +360,40 @@ class GeminiService {
                 .setImageSize(toImageSize(resolutionLabel))
                 .build()
         }
-        val modelId = if (proQuality) MODEL_IMAGE_PRO else MODEL_IMAGE_FAST
-        val model = Firebase.ai.generativeModel(modelName = modelId, generationConfig = config)
-        return withTimeout(IMAGE_BUDGET_MS) {
-            val result = if (sourcePhoto != null) {
-                model.generateContent(content {
-                    image(sourcePhoto)
-                    text(prompt)
-                })
-            } else {
-                model.generateContent(prompt)
+        val primaryModelId = if (proQuality) MODEL_IMAGE_PRO else MODEL_IMAGE_FAST
+        suspend fun invoke(modelId: String): GeneratedImage {
+            val model = Firebase.ai.generativeModel(modelName = modelId, generationConfig = config)
+            return withTimeout(IMAGE_BUDGET_MS) {
+                val result = if (sourcePhoto != null) {
+                    model.generateContent(content {
+                        image(sourcePhoto)
+                        text(prompt)
+                    })
+                } else {
+                    model.generateContent(prompt)
+                }
+                val bmp = result.candidates.firstOrNull()
+                    ?.content?.parts
+                    ?.filterIsInstance<ImagePart>()
+                    ?.firstOrNull()
+                    ?.image
+                    ?: throw IllegalStateException("No image returned from $modelId.")
+                GeneratedImage(bitmap = bmp, modelId = modelId)
             }
-            result.candidates.firstOrNull()
-                ?.content?.parts
-                ?.filterIsInstance<ImagePart>()
-                ?.firstOrNull()
-                ?.image
-                ?: throw IllegalStateException("No image returned from $modelId.")
+        }
+        if (!proQuality) return invoke(primaryModelId)
+        return try {
+            invoke(primaryModelId)
+        } catch (timeout: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Log.w(LOG_TAG, "Pro image timed out; falling back to fast model", timeout)
+            invoke(MODEL_IMAGE_FAST)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (err: Exception) {
+            if (!shouldFailover(err)) throw err
+            Log.w(LOG_TAG, "Pro image transient failure; falling back to fast model", err)
+            invoke(MODEL_IMAGE_FAST)
         }
     }
 

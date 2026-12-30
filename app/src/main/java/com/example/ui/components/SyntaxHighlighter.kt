@@ -55,7 +55,14 @@ private val KEYWORDS = setOf(
     "func", "go", "defer", "chan", "struct", "type", "interface", "fn", "mut", "pub", "impl", "match",
     "loop", "use", "mod", "enum", "int", "void", "char", "float", "double", "include", "define", "sizeof",
     // WASM / WAT
-    "module", "param", "result", "i32", "i64", "f32", "f64", "call", "block"
+    "module", "param", "result", "i32", "i64", "f32", "f64", "call", "block",
+    // Blood (algebraic effects)
+    "effect", "handler", "deep", "shallow", "perform", "resume", "with", "handle", "op",
+    "println_int", "println_str",
+    // Mungil (Indonesian / English micro-script)
+    "tetap", "fungsi", "akhir", "cetak", "tulis", "jika", "maka", "lain", "selama", "untuk",
+    "dalam", "langkah", "lakukan", "kembali", "henti", "lanjut", "benar", "salah", "kosong",
+    "dan", "atau", "bukan"
 )
 
 fun detectCodeLanguage(fileName: String, content: String): String {
@@ -71,11 +78,15 @@ fun detectCodeLanguage(fileName: String, content: String): String {
         lower.endsWith(".rs") -> "rust"
         lower.endsWith(".wat") || lower.endsWith(".wasm") -> "wat"
         lower.endsWith(".c") || lower.endsWith(".h") -> "c"
+        lower.endsWith(".blood") -> "blood"
+        lower.endsWith(".mgl") || lower.endsWith(".mungil") -> "mungil"
         lower.endsWith(".css") -> "css"
         lower.endsWith(".yml") || lower.endsWith(".yaml") -> "yaml"
         lower.endsWith(".md") -> "markdown"
         content.contains("<!DOCTYPE", ignoreCase = true) || content.contains("<html", ignoreCase = true) -> "html"
         content.contains("package main") && content.contains("func main") -> "go"
+        content.contains("effect ") && content.contains("handler ") -> "blood"
+        (content.contains("cetak(") || content.contains("jika ")) && content.contains("akhir") -> "mungil"
         content.contains("fn main()") -> "rust"
         content.contains("#include <") -> "c"
         content.trimStart().startsWith("(module") -> "wat"
@@ -141,10 +152,10 @@ private fun highlightCode(
             continue
         }
 
-        // Markdown / YAML / Python / C preprocessor #
-        if (c == '#' && (language == "markdown" || language == "yaml" || language == "python" || language == "c")) {
+        // Markdown / YAML / Python / Mungil / C preprocessor #
+        if (c == '#' && (language == "markdown" || language == "yaml" || language == "python" || language == "mungil" || language == "c")) {
             val isStart = i == 0 || raw[i - 1] == '\n'
-            if (isStart || language == "python") {
+            if (isStart || language == "python" || language == "mungil") {
                 val end = raw.indexOf('\n', i + 1).let { if (it < 0) n else it }
                 addStyle(if (language == "markdown" || language == "c") tagStyle else commentStyle, i, end)
                 i = end

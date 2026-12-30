@@ -1,0 +1,30 @@
+appId: com.aistudio.forgestudio.kvrpzx
+name: Theme Toggle and Create Sub-Tabs
+---
+- launchApp
+- tapOn:
+    id: "nav_hub"
+- assertVisible:
+    id: "dark_mode_switch"
+- tapOn:
+    id: "dark_mode_switch"
+- tapOn:
+    id: "dark_mode_switch"
+- tapOn:
+    id: "nav_create"
+- tapOn:
+    id: "create_tab_1"
+- assertVisible:
+    id: "web_game_prompt_input"
+- tapOn:
+    id: "create_tab_2"
+- assertVisible:
+    id: "audio_input"
+- tapOn:
+    id: "create_tab_3"
+- assertVisible:
+    id: "video_prompt_input"
+- tapOn:
+    id: "create_tab_0"
+- assertVisible:
+    id: "image_prompt_input"

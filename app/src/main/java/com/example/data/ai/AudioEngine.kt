@@ -31,18 +31,24 @@ class AudioEngine(context: Context) {
     private var pendingUtterance: Triple<String, Float, Float>? = null
 
     init {
-        tts = TextToSpeech(context.applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale.getDefault()
-                ttsReady = true
-                pendingUtterance?.let { (txt, rate, pitch) ->
-                    pendingUtterance = null
-                    speak(txt, rate, pitch)
+        tts = runCatching {
+            TextToSpeech(context.applicationContext) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    val pending = synchronized(this@AudioEngine) {
+                        val engine = tts ?: return@synchronized null
+                        runCatching { engine.language = Locale.getDefault() }
+                        ttsReady = true
+                        val queued = pendingUtterance
+                        pendingUtterance = null
+                        queued
+                    }
+                    pending?.let { (txt, rate, pitch) -> speak(txt, rate, pitch) }
                 }
             }
-        }
+        }.getOrNull()
     }
 
+    @Synchronized
     fun speak(text: String, rate: Float = 1.0f, pitch: Float = 1.0f): Boolean {
         val engine = tts ?: return false
         val safeText = text.trim().take(3500)
@@ -51,24 +57,28 @@ class AudioEngine(context: Context) {
             pendingUtterance = Triple(safeText, rate, pitch)
             return false
         }
-        engine.setSpeechRate(rate.coerceIn(0.5f, 2.0f))
-        engine.setPitch(pitch.coerceIn(0.5f, 1.8f))
-        engine.speak(safeText, TextToSpeech.QUEUE_FLUSH, null, "forge_tts_${System.currentTimeMillis()}")
-        return true
+        return runCatching {
+            engine.setSpeechRate(rate.coerceIn(0.5f, 2.0f))
+            engine.setPitch(pitch.coerceIn(0.5f, 1.8f))
+            engine.speak(safeText, TextToSpeech.QUEUE_FLUSH, null, "forge_tts_${System.currentTimeMillis()}")
+            true
+        }.getOrDefault(false)
     }
 
+    @Synchronized
     fun stopSpeaking() {
         pendingUtterance = null
-        tts?.stop()
+        runCatching { tts?.stop() }
     }
 
     suspend fun playMelody(notesHz: List<Double>, bpm: Int = 112) = withContext(Dispatchers.Default) {
         stopMelody()
-        val safeNotes = notesHz.take(MAX_MELODY_NOTES)
+        val safeNotes = filterFiniteNotes(notesHz)
         if (safeNotes.isEmpty()) return@withContext
-        val sampleRate = 22050
-        val pcm = synthesizePcm(safeNotes, bpm, sampleRate)
-        val totalSamples = pcm.size
+        val sampleRate = DEFAULT_SAMPLE_RATE
+        val pcmBytes = synthesizePcmBytes(safeNotes, bpm, sampleRate)
+        if (pcmBytes.isEmpty()) return@withContext
+        val totalSamples = pcmBytes.size / 2
 
         val minBuf = AudioTrack.getMinBufferSize(
             sampleRate,
@@ -90,7 +100,7 @@ class AudioEngine(context: Context) {
                         .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                         .build()
                 )
-                .setBufferSizeInBytes(maxOf(minBuf, pcm.size * 2))
+                .setBufferSizeInBytes(maxOf(minBuf, pcmBytes.size))
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .build()
         } catch (_: Exception) {
@@ -106,7 +116,8 @@ class AudioEngine(context: Context) {
             synthTrack = track
         }
         try {
-            track.write(pcm, 0, pcm.size)
+            val written = track.write(pcmBytes, 0, pcmBytes.size)
+            if (written < 0) return@withContext
             track.play()
 
             val durationMs = ((totalSamples.toDouble() / sampleRate) * 1000).toLong() + 120L
@@ -116,7 +127,16 @@ class AudioEngine(context: Context) {
                 elapsed += 50
             }
         } finally {
+            stopMelodyIfCurrent(track)
+        }
+    }
+
+    @Synchronized
+    private fun stopMelodyIfCurrent(expected: AudioTrack) {
+        if (synthTrack === expected) {
             stopMelody()
+        } else {
+            runCatching { expected.release() }
         }
     }
 
@@ -138,71 +158,105 @@ class AudioEngine(context: Context) {
         }
     }
 
-    private fun synthesizePcm(notesHz: List<Double>, bpm: Int, sampleRate: Int = 22050): ShortArray {
-        val safeNotes = notesHz.take(MAX_MELODY_NOTES)
-        val beatSec = (60.0 / bpm.coerceIn(60, 180)) * 0.5
-        val noteSamples = (sampleRate * beatSec).toInt().coerceAtLeast(1000)
-        val totalSamples = noteSamples * safeNotes.size
-        val pcm = ShortArray(totalSamples)
-        safeNotes.forEachIndexed { idx, freq ->
-            val safeFreq = freq.coerceIn(130.0, 1047.0)
-            val start = idx * noteSamples
-            for (i in 0 until noteSamples) {
-                val t = i.toDouble() / sampleRate
-                val attack = (i.toDouble() / (noteSamples * 0.08)).coerceAtMost(1.0)
-                val release = ((noteSamples - i).toDouble() / (noteSamples * 0.25)).coerceAtMost(1.0)
-                val env = (attack * release).coerceIn(0.0, 1.0)
-                val fundamental = sin(2.0 * PI * safeFreq * t)
-                val harmonic = 0.25 * sin(4.0 * PI * safeFreq * t)
-                val sample = (fundamental + harmonic) * env * 0.45
-                pcm[start + i] = (sample * Short.MAX_VALUE).toInt().toShort()
-            }
-        }
-        return pcm
-    }
-
     suspend fun renderMelodyToWav(
         notesHz: List<Double>,
         bpm: Int,
         outputStream: OutputStream
     ) = withContext(Dispatchers.IO) {
-        val safeNotes = notesHz.take(MAX_MELODY_NOTES)
+        val safeNotes = filterFiniteNotes(notesHz)
         if (safeNotes.isEmpty()) return@withContext
-        val sampleRate = 22050
-        val pcm = synthesizePcm(safeNotes, bpm, sampleRate)
-        val dataSize = pcm.size * 2
-        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
-            put("RIFF".toByteArray(Charsets.US_ASCII))
-            putInt(36 + dataSize)
-            put("WAVE".toByteArray(Charsets.US_ASCII))
-            put("fmt ".toByteArray(Charsets.US_ASCII))
-            putInt(16) // PCM chunk size
-            putShort(1) // PCM format
-            putShort(1) // mono
-            putInt(sampleRate)
-            putInt(sampleRate * 2) // byte rate
-            putShort(2) // block align
-            putShort(16) // bits per sample
-            put("data".toByteArray(Charsets.US_ASCII))
-            putInt(dataSize)
-        }.array()
-        outputStream.write(header)
-        val pcmBytes = ByteBuffer.allocate(dataSize).order(ByteOrder.LITTLE_ENDIAN)
-        pcm.forEach { pcmBytes.putShort(it) }
-        outputStream.write(pcmBytes.array())
+        val sampleRate = DEFAULT_SAMPLE_RATE
+        val pcmBytes = synthesizePcmBytes(safeNotes, bpm, sampleRate)
+        if (pcmBytes.isEmpty()) return@withContext
+        outputStream.write(buildWavHeader(pcmBytes.size, sampleRate))
+        var offset = 0
+        while (offset < pcmBytes.size && isActive) {
+            val len = minOf(WAV_CHUNK_BYTES, pcmBytes.size - offset)
+            outputStream.write(pcmBytes, offset, len)
+            offset += len
+        }
         outputStream.flush()
     }
 
     @Synchronized
     fun release() {
         pendingUtterance = null
+        ttsReady = false
         stopMelody()
-        tts?.stop()
-        tts?.shutdown()
+        runCatching { tts?.stop() }
+        runCatching { tts?.shutdown() }
         tts = null
     }
 
     companion object {
-        private const val MAX_MELODY_NOTES = 64
+        internal const val DEFAULT_SAMPLE_RATE = 22_050
+        internal const val MAX_MELODY_NOTES = 64
+        private const val MAX_TOTAL_SAMPLES = 2_000_000L
+        private const val WAV_CHUNK_BYTES = 16_384
+
+        internal fun filterFiniteNotes(notesHz: List<Double>): List<Double> =
+            notesHz.asSequence().filter { it.isFinite() }.take(MAX_MELODY_NOTES).toList()
+
+        internal fun synthesizePcmBytes(
+            notesHz: List<Double>,
+            bpm: Int,
+            sampleRate: Int = DEFAULT_SAMPLE_RATE
+        ): ByteArray {
+            val safeNotes = filterFiniteNotes(notesHz)
+            if (safeNotes.isEmpty() || sampleRate <= 0) return ByteArray(0)
+            val beatSec = (60.0 / bpm.coerceIn(60, 180)) * 0.5
+            val noteSamples = (sampleRate * beatSec).toInt().coerceAtLeast(1000)
+            val totalSamplesLong = noteSamples.toLong() * safeNotes.size
+            if (totalSamplesLong <= 0L || totalSamplesLong > MAX_TOTAL_SAMPLES) return ByteArray(0)
+            val totalSamples = totalSamplesLong.toInt()
+            val out = ByteArray(totalSamples * 2)
+            val invAttack = 1.0 / (noteSamples * 0.08).coerceAtLeast(1.0)
+            val invRelease = 1.0 / (noteSamples * 0.25).coerceAtLeast(1.0)
+            val twoPiOverSr = (2.0 * PI) / sampleRate
+            var byteIdx = 0
+
+            for (freq in safeNotes) {
+                val safeFreq = freq.coerceIn(130.0, 1047.0)
+                val phaseInc = twoPiOverSr * safeFreq
+                var phase = 0.0
+                for (i in 0 until noteSamples) {
+                    val attack = (i * invAttack).coerceAtMost(1.0)
+                    val release = ((noteSamples - i) * invRelease).coerceAtMost(1.0)
+                    val env = (attack * release).coerceIn(0.0, 1.0)
+                    val fundamental = sin(phase)
+                    val harmonic = 0.25 * sin(phase * 2.0)
+                    val sample = ((fundamental + harmonic) * env * 0.45).coerceIn(-1.0, 1.0)
+                    val pcmVal = (sample * Short.MAX_VALUE).toInt()
+                    out[byteIdx++] = (pcmVal and 0xFF).toByte()
+                    out[byteIdx++] = ((pcmVal ushr 8) and 0xFF).toByte()
+                    phase += phaseInc
+                    if (phase >= 2.0 * PI) phase -= 2.0 * PI
+                }
+            }
+            return out
+        }
+
+        internal fun buildWavHeader(
+            dataSize: Int,
+            sampleRate: Int = DEFAULT_SAMPLE_RATE
+        ): ByteArray {
+            require(dataSize >= 0) { "WAV dataSize must be non-negative." }
+            require(sampleRate > 0) { "WAV sampleRate must be positive." }
+            return ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
+                put("RIFF".toByteArray(Charsets.US_ASCII))
+                putInt(36 + dataSize)
+                put("WAVE".toByteArray(Charsets.US_ASCII))
+                put("fmt ".toByteArray(Charsets.US_ASCII))
+                putInt(16) // PCM chunk size
+                putShort(1) // PCM format
+                putShort(1) // mono
+                putInt(sampleRate)
+                putInt(sampleRate * 2) // byte rate
+                putShort(2) // block align
+                putShort(16) // bits per sample
+                put("data".toByteArray(Charsets.US_ASCII))
+                putInt(dataSize)
+            }.array()
+        }
     }
 }

@@ -6,14 +6,17 @@ Mobile-first AI multimedia, web/game, code, and polyglot runtime studio built wi
 - **UI (`app/src/main/java/com/example/ui/`)**: Compose Material 3 adaptive shell (`NavigationBar` on compact, `NavigationRail` on >=600dp). Screens: `Studio`, `Chat`, `Create` (Image, Web/Game, Audio/Music, Video Storyboard), `Codex`, `Runtime Lab`, `Brain` (Knowledge/Memory), `Skills`, `Providers`, `Plugins & GitHub`, and `Hub`.
 - **State (`ForgeViewModel.kt`)**: Unidirectional state flows (`StateFlow` + `collectAsStateWithLifecycle`) backed by `ForgeRepository`.
 - **Offline-First Sync (`data/local/ForgeDatabase.kt`, `data/repository/ForgeRepository.kt`, `SnapshotReconciler.kt`)**:
-  - UI always reads local Room cache (`forge_studio_offline.db`, schema **v3** with owner-scoped composite primary keys `(userId, id)`, `userId`-scoped `deleteById(uid, id)`, and non-destructive `MIGRATION_1_2` + `MIGRATION_2_3`).
-  - Durable `pending_deletes` tombstone outbox queues deletes before removing local rows and prevents stale Firestore snapshots from resurrecting deleted items.
+  - UI always reads local Room cache (`forge_studio_offline.db`, schema **v3** with owner-scoped composite primary keys `(userId, id)`, `userId`-scoped `deleteById(uid, id)`, atomic `markSyncedIfMatches` compare-and-mark guards across all 5 DAOs, and non-destructive `MIGRATION_1_2` + `MIGRATION_2_3`).
+  - Durable `pending_deletes` tombstone outbox queues deletes before removing local rows, prevents stale Firestore snapshots from resurrecting deleted items, and isolates individual delete failures during flush.
+  - Explicit `toUpdateMap()` allowlists on all 5 Firestore models match `firestore.rules` (keeping `userId`, `createdAt`, and connector `kind` immutable) with transactional create-vs-update offline replay.
+  - Validated default-network reconnect sync (`NET_CAPABILITY_INTERNET` + `NET_CAPABILITY_VALIDATED`) shares one `syncJob` with manual sync and unregisters cleanly in `onCleared()`.
   - `SnapshotReconciler` protects unsynced local edits (`synced = 0`) and prunes remotely deleted synced rows (including empty snapshots).
 - **AI & Media (`data/ai/`)**: Firebase AI Logic (`gemini-4-hydrogen`, `gemini-3.5-flash-lite`, Nano Banana image models), on-device `AudioEngine` (TTS + bounded PCM `AudioTrack` synth + WAV export), and `VisualLexiconEngine` (QEngine Visual Lexicon v2 tuned for low-end mobile GPUs like Itel A70).
-- **Polyglot 7-Runtime Engine (`data/runtime/`)**: Zero Dynamic Code Loading (DCL). On-device sandboxed WebView for Node.js/JS and WebAssembly (WAT assembler + `.wasm` binary <= 4 MB), pure-Kotlin interpreters for Lua and Python-Lite, and validated cloud compiler endpoints (Wandbox / self-hosted Piston) for Go, Rust, and C.
+- **Polyglot 9-Runtime Engine (`data/runtime/`)**: Zero Dynamic Code Loading (DCL). On-device sandboxed WebView for Node.js/JS (also integrated as a collapsible debugger in `CodexScreen`) and WebAssembly (WAT assembler + `.wasm` binary <= 4 MB), pure-Kotlin bounded interpreters for Lua, Python-Lite, **Blood** (algebraic-effects subset inspired by `blood-lang.org` — not the native LLVM compiler), and **Mungil** (Forge Studio's tiny bilingual ID/EN micro-scripting language, `.mgl`/`.mungil`), plus validated cloud compiler endpoints (Wandbox / self-hosted Piston) for Go, Rust, and C.
 - **Integrations & Security (`data/network/`, `core/SecureKeyStore.kt`)**:
   - Third-party provider keys are encrypted on-device with Android Keystore AES-256-GCM (`forge_key_vault.xml`), excluded from Android cloud backup & device transfer, and never written to Firestore.
-  - `EndpointPolicy` permits `https://` public endpoints and strictly loopback `http://` (`127.0.0.1`, `localhost`, `::1` for local Ollama), matching `res/xml/network_security_config.xml`. Remote plain HTTP, private/LAN RFC 1918 IPs, `10.0.2.2`, link-local/metadata IPs (`169.254.*`), internal hostnames, and embedded URL credentials are blocked.
+  - `EndpointPolicy` permits public `https://` and strict loopback `http://` (`127.0.0.1`, `localhost`, `::1` for local Ollama), matching `res/xml/network_security_config.xml`. Blocks remote plain HTTP, RFC 1918 LAN, `10.0.2.2`, link-local/metadata (`169.254.*`), CGNAT, documentation/benchmarking ranges, IPv6 ULA/6to4/NAT64/Teredo/mapped private addresses, reserved-zone apexes and subdomains (`local`, `internal`, `home.arpa`, `lan`, `localdomain`), trailing-dot variants, and embedded URL credentials.
+  - `EndpointPolicy.guardedDns()` wraps `OkHttpClient` resolvers across `GitHubRepoCloner`, `IntegrationsClient`, and `PolyglotRuntimeEngine` (blocking empty responses, mixed public+private DNS answers, and non-loopback loopback spoofing) with `followSslRedirects(false)` and per-hop public-HTTPS validation on archive downloads.
   - Zero broad storage permissions: uses Android Photo Picker (`PickVisualMedia`) and SAF (`OpenDocument` / `CreateDocument`).
 
 ## Setup & Local Build
@@ -39,15 +42,14 @@ Release signing in `app/build.gradle.kts` reads credentials strictly from enviro
 
 ## Security & Hardening Highlights
 - `backup_rules.xml` & `data_extraction_rules.xml` exclude `forge_key_vault.xml`, `cloned_repos`, and the local offline Room DB from cloud backup.
-- `JsWasmSandboxRunner` & `WebViewPreviewDialog` isolate untrusted HTML/JS/WASM previews (no popups, restricted URI schemes, `NonCancellable` teardown).
+- `JsWasmSandboxRunner` & `WebViewPreviewDialog` isolate untrusted HTML/JS/WASM previews (no popups, no file/universal/mixed-content access, bounded log caps, clamped timers, `NonCancellable` teardown).
 - `DeployTemplates` sanitizes Dockerfile `COPY` filenames, HTML comments, and escapes `manifest.json`.
-- `GitHubRepoCloner` validates owner/repo slugs, encodes branches, checks canonical paths inside `reposRoot`, and caps file reads.
+- `GitHubRepoCloner` validates owner/repo slugs, encodes branches, enforces guarded DNS + disabled SSL-downgrade redirects + per-hop public-HTTPS validation, checks canonical paths inside `reposRoot`, caps file reads, and rethrows `CancellationException`.
 
 ## Residual Risks & Latest CI Ledger
-- **External Repo CI Evidence** (recorded in `docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md`):
-  - CI #67 succeeded on exact head `5f949ae297bd0e9a96637a5c9eb01a30f6a35246` (Android build/test + Firestore rules jobs reported passed externally).
-  - Documentation commit `a8c21e5039c81db3ec2fec7612b7c726cabd912c`; queued validation: Android CI run #68 (`https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52591236012`).
-  - Note: GitHub URLs are private/inaccessible from this cloud workspace, so exact-head remote CI status is recorded as externally supplied evidence.
-- **Hub Acceptance Boundary**: Hub navigation passes emulator tests (per external ledger), but **physical itel A70 crash-free acceptance and low-memory/thermal profiling are not yet evidenced**.
-- **Live Firebase Integration**: End-to-end Google Sign-In + deployed Firestore security rules integration testing against the real backend remains outstanding in CI/device QA.
-- **Release Build Signing**: Verifying `:app:assembleRelease` / `:app:bundleRelease` requires externally provisioned `KEYSTORE_PATH`, `STORE_PASSWORD`, and `KEY_PASSWORD` secrets in CI.
+- **External Repo Status** (recorded verbatim in `docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md`):
+  - Default `main` remains at `78fb3b56c879edf456d967cd83cebf7873793282` (unchanged, not promoted); `integration/forprompt-comprehensive-audit` is the sole active work branch (**PR #2** merged `main` into `integration` only; **Issue #1** sole open issue; no open PRs).
+  - Latest verified exact-SHA CI passes reported externally: **CI #123** (`6d146dde...`, 129 ahead) and **CI #126** (`cf47854...`, 132 ahead). Subsequent checkpoints (`648959c8...`, `0be7945...`, `de1b334...`, `28315d91...`, `63e9cfac...` / 197 ahead) are recorded as supplied without claiming incomplete/cancelled runs passed.
+  - Note: GitHub URLs are private/unconnected from this cloud workspace, so remote CI and governance settings (`protected=false`, HTTP 403 on details) are tracked strictly as externally supplied records.
+- **Open Mandatory Gates**: Physical **itel A70** crash-free/memory/thermal profiling, API 24/25 + Maestro journeys, live non-production Firebase Auth/App Check/Firestore E2E, full archive-import resilience matrix, vault restore/rotation/key-loss tests, OSV/SCA/SAST/license sign-off, production app identity, externally signed release build, and GitHub branch protection.
+

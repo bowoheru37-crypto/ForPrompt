@@ -330,7 +330,7 @@ fun HubScreen(
             HubNavCard(
                 icon = Icons.Rounded.Terminal,
                 title = "Polyglot Runtime Lab",
-                subtitle = "Node.js · Python · Lua · Go · Rust · WASM · C",
+                subtitle = "Node.js · Python · Lua · Go · Rust · WASM · C · Blood · Mungil",
                 onClick = { viewModel.openSubScreen(SubScreen.RUNTIME) },
                 modifier = Modifier
                     .widthIn(max = 760.dp)

@@ -16,6 +16,8 @@ object LocalPythonInterpreter {
     private const val MAX_STEPS = 50_000
     private const val MAX_DEPTH = 48
     private const val MAX_OUTPUT_CHARS = 32_000
+    private const val MAX_SOURCE_CHARS = 128_000
+    private const val MAX_STRING_CHARS = 16_000
     private const val TIMEOUT_MS = 2_500L
 
     private val FSTRING_REGEX = Regex("\\{([^}]+)\\}")
@@ -53,6 +55,9 @@ object LocalPythonInterpreter {
         }
 
         return try {
+            require(source.length <= MAX_SOURCE_CHARS) {
+                "Source exceeds max size ($MAX_SOURCE_CHARS chars)."
+            }
             val lines = source.lines().mapIndexedNotNull { idx, raw ->
                 val cleaned = stripComment(raw.replace("\t", "    "))
                 if (cleaned.isBlank()) null
@@ -103,15 +108,17 @@ object LocalPythonInterpreter {
             }
         })
         env.set("range", { a: List<Any?> ->
-            val start = if (a.size >= 2) asNum(a[0]).toInt() else 0
-            val stop = if (a.size >= 2) asNum(a[1]).toInt() else asNum(a.getOrNull(0)).toInt()
-            val step = if (a.size >= 3) asNum(a[2]).toInt().takeIf { it != 0 } ?: 1 else 1
+            val start = if (a.size >= 2) asNum(a[0]).toLong() else 0L
+            val stop = if (a.size >= 2) asNum(a[1]).toLong() else asNum(a.getOrNull(0)).toLong()
+            val step = if (a.size >= 3) asNum(a[2]).toLong() else 1L
+            if (step == 0L) throw IllegalStateException("ValueError: range() arg 3 must not be zero")
             val out = mutableListOf<Any?>()
             var cur = start
             var cap = 0
-            while (if (step > 0) cur < stop else cur > stop) {
+            while (if (step > 0L) cur < stop else cur > stop) {
                 if (++cap > 5_000) break
-                out.add(cur.toLong())
+                out.add(cur)
+                if ((step > 0L && cur > Long.MAX_VALUE - step) || (step < 0L && cur < Long.MIN_VALUE - step)) break
                 cur += step
             }
             out
@@ -155,7 +162,11 @@ object LocalPythonInterpreter {
             "pi" to Math.PI,
             "sqrt" to { a: List<Any?> -> sqrt(asNum(a.firstOrNull())) },
             "floor" to { a: List<Any?> -> floor(asNum(a.firstOrNull())).toLong() },
-            "pow" to { a: List<Any?> -> asNum(a.getOrNull(0)).pow(asNum(a.getOrNull(1))) }
+            "pow" to { a: List<Any?> ->
+                val res = asNum(a.getOrNull(0)).pow(asNum(a.getOrNull(1)))
+                if (!res.isFinite()) throw IllegalStateException("OverflowError: result too large")
+                res
+            }
         ))
     }
 
@@ -327,7 +338,7 @@ object LocalPythonInterpreter {
                     val rhs = evalExpr(s.substring(idx + 2).trim(), env)
                     val cur = env.get(lhs)
                     val updated = when (op) {
-                        "+=" -> if (cur is String || rhs is String) pyStr(cur) + pyStr(rhs) else narrow(asNum(cur) + asNum(rhs))
+                        "+=" -> if (cur is String || rhs is String) concatBounded(pyStr(cur), pyStr(rhs)) else narrow(asNum(cur) + asNum(rhs))
                         "-=" -> narrow(asNum(cur) - asNum(rhs))
                         else -> narrow(asNum(cur) * asNum(rhs))
                     }
@@ -381,7 +392,7 @@ object LocalPythonInterpreter {
                 val l = evalExpr(s.substring(0, idx), env)
                 val r = evalExpr(s.substring(idx + 1), env)
                 return if (op == '+') {
-                    if (l is String || r is String) pyStr(l) + pyStr(r)
+                    if (l is String || r is String) concatBounded(pyStr(l), pyStr(r))
                     else narrow(asNum(l) + asNum(r))
                 } else {
                     narrow(asNum(l) - asNum(r))
@@ -393,10 +404,28 @@ object LocalPythonInterpreter {
                 val l = evalExpr(s.substring(0, idx), env)
                 val r = evalExpr(s.substring(idx + op.length), env)
                 return when (op) {
-                    "*" -> if (l is String) l.repeat(asNum(r).toInt().coerceIn(0, 500)) else narrow(asNum(l) * asNum(r))
-                    "//" -> floor(asNum(l) / asNum(r)).toLong()
-                    "/" -> asNum(l) / asNum(r)
-                    else -> narrow(asNum(l) % asNum(r))
+                    "*" -> if (l is String) {
+                        val count = asNum(r).toInt().coerceIn(0, 500)
+                        if (l.length.toLong() * count > MAX_STRING_CHARS) {
+                            throw IllegalStateException("MemoryError: repeated string exceeds $MAX_STRING_CHARS chars")
+                        }
+                        l.repeat(count)
+                    } else narrow(asNum(l) * asNum(r))
+                    "//" -> {
+                        val denom = asNum(r)
+                        if (denom == 0.0) throw IllegalStateException("ZeroDivisionError: integer division by zero")
+                        floor(asNum(l) / denom).toLong()
+                    }
+                    "/" -> {
+                        val denom = asNum(r)
+                        if (denom == 0.0) throw IllegalStateException("ZeroDivisionError: division by zero")
+                        asNum(l) / denom
+                    }
+                    else -> {
+                        val denom = asNum(r)
+                        if (denom == 0.0) throw IllegalStateException("ZeroDivisionError: modulo by zero")
+                        narrow(asNum(l) % denom)
+                    }
                 }
             }
 
@@ -404,7 +433,9 @@ object LocalPythonInterpreter {
             findTopLevelOp(s, "**").takeIf { it > 0 }?.let { idx ->
                 val l = asNum(evalExpr(s.substring(0, idx), env))
                 val r = asNum(evalExpr(s.substring(idx + 2), env))
-                return narrow(l.pow(r))
+                val res = l.pow(r)
+                if (!res.isFinite()) throw IllegalStateException("OverflowError: result too large")
+                return narrow(res)
             }
 
             // Unary minus
@@ -558,6 +589,13 @@ object LocalPythonInterpreter {
     }
 
     private fun narrow(d: Double): Any = if (d % 1.0 == 0.0 && abs(d) < 1e15) d.toLong() else d
+
+    private fun concatBounded(a: String, b: String): String {
+        if (a.length.toLong() + b.length > MAX_STRING_CHARS) {
+            throw IllegalStateException("MemoryError: string exceeds $MAX_STRING_CHARS chars")
+        }
+        return a + b
+    }
 
     private fun pyEq(a: Any?, b: Any?): Boolean =
         if (a is Number && b is Number) a.toDouble() == b.toDouble() else a == b

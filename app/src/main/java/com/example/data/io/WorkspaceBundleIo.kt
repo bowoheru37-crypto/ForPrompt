@@ -7,10 +7,14 @@ import com.example.data.BrainCategory
 import com.example.data.CachedBrainItemEntity
 import com.example.data.CachedProjectEntity
 import com.example.data.ProjectKind
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
+import kotlin.coroutines.coroutineContext
 
 data class ImportedBundle(
     val projects: List<Triple<String, ProjectKind, String>>, // title, kind, code
@@ -26,6 +30,7 @@ data class ImportedBundle(
 object WorkspaceBundleIo {
 
     const val MAX_TEXT_IMPORT_BYTES = 200 * 1024 // 200 KB cap for smooth mobile editing
+    const val MAX_BACKUP_JSON_CHARS = 1_000_000
 
     fun exportWorkspaceJson(
         projects: List<CachedProjectEntity>,
@@ -40,7 +45,7 @@ object WorkspaceBundleIo {
             put("exportedAtMs", System.currentTimeMillis())
             put("visualTier", visualTierId)
             put("selectedPresetKey", selectedPresetKey)
-            put("customInstruction", customInstruction)
+            put("customInstruction", customInstruction.take(4000))
             put("projects", JSONArray().apply {
                 projects.take(100).forEach { p ->
                     put(JSONObject().apply {
@@ -73,7 +78,7 @@ object WorkspaceBundleIo {
             put("format", "forge-studio-skills")
             put("version", 1)
             put("skills", JSONArray().apply {
-                skills.forEach { s ->
+                skills.take(100).forEach { s ->
                     put(JSONObject().apply {
                         put("title", s.title)
                         put("content", s.content)
@@ -87,8 +92,10 @@ object WorkspaceBundleIo {
     }
 
     fun parseImportedJson(raw: String): Result<ImportedBundle> = runCatching {
-        require(raw.length <= 1_000_000) { "Backup JSON exceeds 1 MB limit." }
-        val obj = JSONObject(raw.trim())
+        val trimmed = raw.trim()
+        require(trimmed.isNotEmpty()) { "Backup JSON is empty." }
+        require(trimmed.length <= MAX_BACKUP_JSON_CHARS) { "Backup JSON exceeds 1 MB limit." }
+        val obj = JSONObject(trimmed)
         val projectsList = mutableListOf<Triple<String, ProjectKind, String>>()
         val brainList = mutableListOf<Triple<BrainCategory, String, Pair<String, List<String>>>>()
 
@@ -96,8 +103,8 @@ object WorkspaceBundleIo {
         if (pArr != null) {
             for (i in 0 until minOf(pArr.length(), 100)) {
                 val p = pArr.optJSONObject(i) ?: continue
-                val title = p.optString("title").trim()
-                val code = p.optString("code")
+                val title = p.optString("title").trim().take(120)
+                val code = p.optString("code").take(200_000)
                 if (title.isNotBlank() && code.isNotBlank()) {
                     projectsList.add(Triple(title, ProjectKind.safeParse(p.optString("kind")), code))
                 }
@@ -108,10 +115,10 @@ object WorkspaceBundleIo {
         if (bArr != null) {
             for (i in 0 until minOf(bArr.length(), 200)) {
                 val b = bArr.optJSONObject(i) ?: continue
-                val title = b.optString("title").trim()
-                val content = b.optString("content").trim()
+                val title = b.optString("title").trim().take(120)
+                val content = b.optString("content").trim().take(24_000)
                 if (title.isNotBlank() && content.isNotBlank()) {
-                    val tags = b.optString("tags").split(",").map { it.trim() }.filter { it.isNotBlank() }
+                    val tags = b.optString("tags").split(",").map { it.trim().take(24) }.filter { it.isNotBlank() }.take(10)
                     brainList.add(Triple(BrainCategory.safeParse(b.optString("category")), title, content to tags))
                 }
             }
@@ -121,10 +128,10 @@ object WorkspaceBundleIo {
         if (sArr != null) {
             for (i in 0 until minOf(sArr.length(), 100)) {
                 val s = sArr.optJSONObject(i) ?: continue
-                val title = s.optString("title").trim()
-                val content = s.optString("content").trim()
+                val title = s.optString("title").trim().take(120)
+                val content = s.optString("content").trim().take(24_000)
                 if (title.isNotBlank() && content.isNotBlank()) {
-                    val tags = s.optString("tags").split(",").map { it.trim() }.filter { it.isNotBlank() }
+                    val tags = s.optString("tags").split(",").map { it.trim().take(24) }.filter { it.isNotBlank() }.take(10)
                     brainList.add(Triple(BrainCategory.SKILL, title, content to tags))
                 }
             }
@@ -133,8 +140,8 @@ object WorkspaceBundleIo {
         ImportedBundle(
             projects = projectsList,
             brainItems = brainList,
-            customInstruction = obj.optString("customInstruction").takeIf { it.isNotBlank() },
-            visualTierId = obj.optString("visualTier").takeIf { it.isNotBlank() }
+            customInstruction = obj.optString("customInstruction").trim().take(4000).takeIf { it.isNotBlank() },
+            visualTierId = obj.optString("visualTier").trim().take(32).takeIf { it.isNotBlank() }
         )
     }
 
@@ -146,6 +153,7 @@ object WorkspaceBundleIo {
                     val buf = ByteArray(MAX_TEXT_IMPORT_BYTES + 1)
                     var total = 0
                     while (total < buf.size) {
+                        coroutineContext.ensureActive()
                         val read = input.read(buf, total, buf.size - total)
                         if (read <= 0) break
                         total += read
@@ -156,25 +164,41 @@ object WorkspaceBundleIo {
                     buf.copyOf(total)
                 } ?: throw IllegalStateException("Could not open selected file.")
                 displayName to String(bytes, Charsets.UTF_8)
-            }
+            }.onFailure { if (it is CancellationException) throw it }
         }
 
     suspend fun writeTextToUri(context: Context, uri: Uri, text: String): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(text.toByteArray(Charsets.UTF_8))
-                    out.flush()
-                } ?: throw IllegalStateException("Unable to write to destination.")
-            }
+                try {
+                    context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                        coroutineContext.ensureActive()
+                        out.write(text.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    } ?: throw IllegalStateException("Unable to write to destination.")
+                } catch (io: IOException) {
+                    val lower = io.message.orEmpty().lowercase()
+                    if (lower.contains("enospc") || lower.contains("no space") || lower.contains("disk full")) {
+                        throw IOException("Not enough storage space to export file.", io)
+                    }
+                    throw io
+                }
+            }.onFailure { if (it is CancellationException) throw it }
         }
 
-    private fun resolveDisplayName(context: Context, uri: Uri): String {
-        return runCatching {
+    internal fun resolveDisplayName(context: Context, uri: Uri, fallback: String = "imported.txt"): String {
+        runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                 ?.use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) {
+                            val name = cursor.getString(idx)
+                            if (!name.isNullOrBlank()) return name
+                        }
+                    }
                 }
-        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "imported.txt"
+        }
+        return uri.lastPathSegment?.substringAfterLast("/")?.takeIf { it.isNotBlank() } ?: fallback
     }
 }

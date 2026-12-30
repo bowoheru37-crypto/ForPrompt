@@ -14,14 +14,15 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
- * Unified polyglot execution engine for Node.js, Python, Lua, Go, Rust, WebAssembly, and C.
+ * Unified polyglot execution engine for Node.js, Python, Lua, Go, Rust, WebAssembly, C, Blood, and Mungil.
  *
  * Modes:
  * - ON-DEVICE: Runs Node.js/JS (V8 + Node shims), WASM (WAT assembler / binary .wasm),
- *              Lua (pure-Kotlin core interpreter), and Python (pure-Kotlin Python-Lite) completely offline.
+ *              Lua (pure-Kotlin core), Python (pure-Kotlin Python-Lite), Blood (algebraic-effects subset),
+ *              and Mungil (bilingual ID/EN micro-script) completely offline.
  * - CLOUD_SANDBOX: Calls live Wandbox public API (free, no key) with automatic compiler discovery
  *                  OR a user-configured self-hosted Piston/Wandbox endpoint.
- * - AUTO: Uses instant on-device engine for Node.js/WASM/Lua/Python and cloud compiler for Go/Rust/C.
+ * - AUTO: Uses instant on-device engine for Node.js/WASM/Lua/Python/Blood/Mungil and cloud compiler for Go/Rust/C.
  */
 class PolyglotRuntimeEngine(context: Context) {
 
@@ -29,6 +30,14 @@ class PolyglotRuntimeEngine(context: Context) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
+        .dns(com.example.data.network.EndpointPolicy.guardedDns())
+        .followRedirects(true)
+        .followSslRedirects(false)
+        .addNetworkInterceptor { chain ->
+            val req = chain.request()
+            com.example.data.network.EndpointPolicy.validate(req.url.toString()).getOrThrow()
+            chain.proceed(req)
+        }
         .build()
 
     // Cached Wandbox compiler identifiers discovered live via GET /api/list.json
@@ -37,6 +46,7 @@ class PolyglotRuntimeEngine(context: Context) {
     companion object {
         const val DEFAULT_WANDBOX_BASE = "https://wandbox.org"
         private const val MAX_CODE_CHARS = 100_000
+        private const val MAX_RESPONSE_BYTES = 2_097_152 // 2 MB cap
     }
 
     suspend fun execute(
@@ -63,7 +73,9 @@ class PolyglotRuntimeEngine(context: Context) {
 
         val useCloud = when (mode) {
             ExecutionMode.ON_DEVICE -> false
-            ExecutionMode.CLOUD_SANDBOX -> language != RuntimeLanguage.WASM
+            ExecutionMode.CLOUD_SANDBOX -> language != RuntimeLanguage.WASM &&
+                language != RuntimeLanguage.BLOOD &&
+                language != RuntimeLanguage.MUNGIL
             ExecutionMode.AUTO -> !language.supportsOnDevice
         }
 
@@ -125,13 +137,13 @@ class PolyglotRuntimeEngine(context: Context) {
     }
 
     suspend fun executeWasmBinary(bytes: ByteArray): ExecutionResult {
-        if (bytes.isEmpty() || bytes.size > 4 * 1024 * 1024) {
+        JsWasmSandboxRunner.validateWasmBinary(bytes).onFailure { err ->
             return ExecutionResult(
                 language = RuntimeLanguage.WASM,
                 modeUsed = "ON-DEVICE",
                 compilerName = "Chromium WebAssembly Engine",
                 stdout = "",
-                stderr = "Select a valid .wasm binary (max 4 MB).",
+                stderr = err.message ?: "Select a valid .wasm binary (max 1 MB).",
                 exitCode = 1,
                 elapsedMs = 0L,
                 ok = false
@@ -148,6 +160,8 @@ class PolyglotRuntimeEngine(context: Context) {
         RuntimeLanguage.NODE_JS -> jsWasm.runNodeJs(code, stdin)
         RuntimeLanguage.LUA -> withContext(Dispatchers.Default) { LocalLuaInterpreter.execute(code) }
         RuntimeLanguage.PYTHON -> withContext(Dispatchers.Default) { LocalPythonInterpreter.execute(code) }
+        RuntimeLanguage.BLOOD -> withContext(Dispatchers.Default) { LocalBloodInterpreter.execute(code) }
+        RuntimeLanguage.MUNGIL -> withContext(Dispatchers.Default) { LocalMungilInterpreter.execute(code) }
         RuntimeLanguage.WASM -> {
             val assembled = withContext(Dispatchers.Default) { WatAssembler.assemble(code) }
             assembled.fold(
@@ -188,7 +202,7 @@ class PolyglotRuntimeEngine(context: Context) {
             .build()
         val body = client.newCall(req).execute().use { res ->
             if (!res.isSuccessful) throw IllegalStateException("Compiler list HTTP ${res.code}")
-            res.body?.string().orEmpty()
+            com.example.data.network.EndpointPolicy.readBodyTextBounded(res.body, MAX_RESPONSE_BYTES)
         }
         val arr = JSONArray(body)
         val candidates = mutableListOf<String>()
@@ -247,7 +261,7 @@ class PolyglotRuntimeEngine(context: Context) {
                 .build()
 
             client.newCall(req).execute().use { res ->
-                val raw = res.body?.string().orEmpty()
+                val raw = com.example.data.network.EndpointPolicy.readBodyTextBounded(res.body, MAX_RESPONSE_BYTES)
                 if (!res.isSuccessful) {
                     throw IllegalStateException("Sandbox HTTP ${res.code}: ${raw.take(180)}")
                 }
@@ -326,7 +340,7 @@ class PolyglotRuntimeEngine(context: Context) {
             }
 
             client.newCall(reqBuilder.build()).execute().use { res ->
-                val raw = res.body?.string().orEmpty()
+                val raw = com.example.data.network.EndpointPolicy.readBodyTextBounded(res.body, MAX_RESPONSE_BYTES)
                 if (!res.isSuccessful) {
                     throw IllegalStateException("Piston HTTP ${res.code}: ${raw.take(180)}")
                 }

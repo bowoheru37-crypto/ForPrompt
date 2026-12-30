@@ -415,7 +415,7 @@ class ForgeRepository(
                     )
                 ).await()
             }
-            localDb.projectDao().upsert(entity.copy(synced = true))
+            localDb.projectDao().markSyncedIfMatches(entity)
             refreshPendingCount()
             markCloudConnected()
             Result.success(id)
@@ -440,7 +440,7 @@ class ForgeRepository(
             userRoot(uid).collection("projects").document(project.id)
                 .update(mapOf("starred" to updated.starred, "updatedAt" to FieldValue.serverTimestamp()))
                 .await()
-            localDb.projectDao().upsert(updated.copy(synced = true))
+            localDb.projectDao().markSyncedIfMatches(updated)
             refreshPendingCount()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -515,7 +515,7 @@ class ForgeRepository(
                 attachmentLabel = entity.attachmentLabel
             )
             userRoot(uid).collection("messages").document(id).set(model.toCreateMap(uid)).await()
-            localDb.messageDao().upsert(entity.copy(synced = true))
+            localDb.messageDao().markSyncedIfMatches(entity)
             refreshPendingCount()
             markCloudConnected()
             Result.success(id)
@@ -536,7 +536,6 @@ class ForgeRepository(
             queueTombstones = isCloudAuthorized,
             deleteLocal = { localDb.messageDao().deleteById(userId, it) }
         )
-        localDb.messageDao().clearUser(userId)
         refreshPendingCount()
         if (!isCloudAuthorized) return Result.success(Unit)
         val path = "users/$userId/messages"
@@ -618,7 +617,7 @@ class ForgeRepository(
                     )
                 ).await()
             }
-            localDb.brainDao().upsert(entity.copy(synced = true))
+            localDb.brainDao().markSyncedIfMatches(entity)
             refreshPendingCount()
             markCloudConnected()
             Result.success(id)
@@ -640,7 +639,7 @@ class ForgeRepository(
             userRoot(uid).collection("brainItems").document(item.id)
                 .update(mapOf("enabled" to updated.enabled, "updatedAt" to FieldValue.serverTimestamp()))
                 .await()
-            localDb.brainDao().upsert(updated.copy(synced = true))
+            localDb.brainDao().markSyncedIfMatches(updated)
             refreshPendingCount()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -736,7 +735,7 @@ class ForgeRepository(
                     )
                 ).await()
             }
-            localDb.connectorDao().upsert(entity.copy(synced = true))
+            localDb.connectorDao().markSyncedIfMatches(entity)
             refreshPendingCount()
             markCloudConnected()
             Result.success(id)
@@ -758,7 +757,7 @@ class ForgeRepository(
             userRoot(uid).collection("connectors").document(item.id)
                 .update(mapOf("enabled" to updated.enabled, "updatedAt" to FieldValue.serverTimestamp()))
                 .await()
-            localDb.connectorDao().upsert(updated.copy(synced = true))
+            localDb.connectorDao().markSyncedIfMatches(updated)
             refreshPendingCount()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -829,7 +828,7 @@ class ForgeRepository(
                 status = entity.status
             )
             userRoot(uid).collection("deployRecords").document(id).set(model.toCreateMap(uid)).await()
-            localDb.deployRecordDao().upsert(entity.copy(synced = true))
+            localDb.deployRecordDao().markSyncedIfMatches(entity)
             refreshPendingCount()
             markCloudConnected()
             Result.success(id)
@@ -856,18 +855,41 @@ class ForgeRepository(
         }
         _syncStatus.value = _syncStatus.value.copy(isSyncing = true, lastError = null)
         var syncedCount = 0
+        var failedDeletes = 0
         return try {
             val uid = requireUserId()
             val root = userRoot(uid)
 
-            // Flush durable offline deletes FIRST so subsequent snapshots/uploads stay consistent.
+            // Flush durable offline deletes FIRST; isolate failures so one bad tombstone never starves the outbox.
             localDb.pendingDeleteDao().getAllForUser(uid).forEach { pending ->
-                root.collection(pending.collectionName).document(pending.docId).delete().await()
-                localDb.pendingDeleteDao().delete(uid, pending.collectionName, pending.docId)
-                syncedCount++
+                try {
+                    root.collection(pending.collectionName).document(pending.docId).delete().await()
+                    localDb.pendingDeleteDao().delete(uid, pending.collectionName, pending.docId)
+                    syncedCount++
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    failedDeletes++
+                }
             }
 
-            localDb.projectDao().getUnsynced(uid).forEach { p ->
+            var failedItems = 0
+            suspend fun <T> replayFamily(
+                items: List<T>,
+                push: suspend (T) -> Boolean
+            ) {
+                for (item in items) {
+                    try {
+                        if (push(item)) syncedCount++
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        failedItems++
+                    }
+                }
+            }
+
+            replayFamily(localDb.projectDao().getUnsynced(uid)) { p ->
                 val model = ForgeProject(
                     title = p.title,
                     kind = p.kind,
@@ -880,12 +902,15 @@ class ForgeRepository(
                     tags = p.tagsCsv.split(",").filter { it.isNotBlank() }.take(10),
                     starred = p.starred
                 )
-                root.collection("projects").document(p.id).set(model.toCreateMap(uid)).await()
-                localDb.projectDao().upsert(p.copy(synced = true))
-                syncedCount++
+                replayUpsert(
+                    ref = root.collection("projects").document(p.id),
+                    createMap = model.toCreateMap(uid),
+                    updateMap = model.toUpdateMap()
+                )
+                localDb.projectDao().markSyncedIfMatches(p)
             }
 
-            localDb.messageDao().getUnsynced(uid).forEach { m ->
+            replayFamily(localDb.messageDao().getUnsynced(uid)) { m ->
                 val model = ChatMessage(
                     sessionId = m.sessionId,
                     role = m.role,
@@ -893,12 +918,15 @@ class ForgeRepository(
                     modelName = m.modelName,
                     attachmentLabel = m.attachmentLabel
                 )
-                root.collection("messages").document(m.id).set(model.toCreateMap(uid)).await()
-                localDb.messageDao().upsert(m.copy(synced = true))
-                syncedCount++
+                replayUpsert(
+                    ref = root.collection("messages").document(m.id),
+                    createMap = model.toCreateMap(uid),
+                    updateMap = model.toUpdateMap()
+                )
+                localDb.messageDao().markSyncedIfMatches(m)
             }
 
-            localDb.brainDao().getUnsynced(uid).forEach { b ->
+            replayFamily(localDb.brainDao().getUnsynced(uid)) { b ->
                 val model = BrainItem(
                     category = b.category,
                     title = b.title,
@@ -906,12 +934,15 @@ class ForgeRepository(
                     enabled = b.enabled,
                     tags = b.tagsCsv.split(",").filter { it.isNotBlank() }.take(10)
                 )
-                root.collection("brainItems").document(b.id).set(model.toCreateMap(uid)).await()
-                localDb.brainDao().upsert(b.copy(synced = true))
-                syncedCount++
+                replayUpsert(
+                    ref = root.collection("brainItems").document(b.id),
+                    createMap = model.toCreateMap(uid),
+                    updateMap = model.toUpdateMap()
+                )
+                localDb.brainDao().markSyncedIfMatches(b)
             }
 
-            localDb.connectorDao().getUnsynced(uid).forEach { c ->
+            replayFamily(localDb.connectorDao().getUnsynced(uid)) { c ->
                 val model = ConnectorItem(
                     kind = c.kind,
                     name = c.name,
@@ -921,26 +952,40 @@ class ForgeRepository(
                     enabled = c.enabled,
                     hasKey = c.hasKey
                 )
-                root.collection("connectors").document(c.id).set(model.toCreateMap(uid)).await()
-                localDb.connectorDao().upsert(c.copy(synced = true))
-                syncedCount++
+                replayUpsert(
+                    ref = root.collection("connectors").document(c.id),
+                    createMap = model.toCreateMap(uid),
+                    updateMap = model.toUpdateMap()
+                )
+                localDb.connectorDao().markSyncedIfMatches(c)
             }
 
-            localDb.deployRecordDao().getUnsynced(uid).forEach { d ->
+            replayFamily(localDb.deployRecordDao().getUnsynced(uid)) { d ->
                 val model = DeployRecord(
                     projectTitle = d.projectTitle,
                     target = d.target,
                     configText = d.configText,
                     status = d.status
                 )
-                root.collection("deployRecords").document(d.id).set(model.toCreateMap(uid)).await()
-                localDb.deployRecordDao().upsert(d.copy(synced = true))
-                syncedCount++
+                replayUpsert(
+                    ref = root.collection("deployRecords").document(d.id),
+                    createMap = model.toCreateMap(uid),
+                    updateMap = model.toUpdateMap()
+                )
+                localDb.deployRecordDao().markSyncedIfMatches(d)
             }
 
             refreshPendingCount()
-            markCloudConnected()
-            _syncStatus.value = _syncStatus.value.copy(isSyncing = false)
+            val totalFailed = failedDeletes + failedItems
+            if (totalFailed > 0) {
+                _syncStatus.value = _syncStatus.value.copy(
+                    isSyncing = false,
+                    lastError = "$totalFailed offline change(s) remain queued"
+                )
+            } else {
+                markCloudConnected()
+                _syncStatus.value = _syncStatus.value.copy(isSyncing = false)
+            }
             Result.success(syncedCount)
         } catch (e: CancellationException) {
             _syncStatus.value = _syncStatus.value.copy(isSyncing = false)
@@ -954,6 +999,26 @@ class ForgeRepository(
             )
             Result.failure(e)
         }
+    }
+
+    /**
+     * Replays an offline mutation transactionally:
+     * - Creates absent docs with full immutable `userId` and `createdAt`.
+     * - Updates existing docs using explicit mutable-field allowlist so `createdAt`, `userId`,
+     *   and connector `kind` stay immutable under `firestore.rules`.
+     */
+    private suspend fun replayUpsert(
+        ref: com.google.firebase.firestore.DocumentReference,
+        createMap: Map<String, Any>,
+        updateMap: Map<String, Any>
+    ) {
+        db.runTransaction { tx ->
+            if (tx.get(ref).exists()) {
+                tx.update(ref, updateMap)
+            } else {
+                tx.set(ref, createMap)
+            }
+        }.await()
     }
 
     private suspend fun refreshPendingCount() {

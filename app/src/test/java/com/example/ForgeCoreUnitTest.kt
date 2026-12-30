@@ -3,7 +3,9 @@ package com.example
 import com.example.data.EcosystemCatalog
 import com.example.data.deploy.DeployTemplates
 import com.example.data.network.IntegrationsClient
+import com.example.data.runtime.LocalBloodInterpreter
 import com.example.data.runtime.LocalLuaInterpreter
+import com.example.data.runtime.LocalMungilInterpreter
 import com.example.data.runtime.LocalPythonInterpreter
 import com.example.data.runtime.RuntimeLanguage
 import com.example.data.runtime.RuntimeTemplates
@@ -108,7 +110,7 @@ class ForgeCoreUnitTest {
     }
 
     @Test
-    fun runtimeLanguageDetection_coversAllSevenLanguages() {
+    fun runtimeLanguageDetection_coversAllNineLanguages() {
         assertEquals(RuntimeLanguage.NODE_JS, RuntimeLanguage.fromFileName("index.js"))
         assertEquals(RuntimeLanguage.PYTHON, RuntimeLanguage.fromFileName("app.py"))
         assertEquals(RuntimeLanguage.LUA, RuntimeLanguage.fromFileName("game.lua"))
@@ -117,7 +119,19 @@ class ForgeCoreUnitTest {
         assertEquals(RuntimeLanguage.WASM, RuntimeLanguage.fromFileName("math.wat"))
         assertEquals(RuntimeLanguage.WASM, RuntimeLanguage.fromFileName("bin.wasm"))
         assertEquals(RuntimeLanguage.C_LANG, RuntimeLanguage.fromFileName("main.c"))
+        assertEquals(RuntimeLanguage.BLOOD, RuntimeLanguage.fromFileName("counter.blood"))
+        assertEquals(RuntimeLanguage.MUNGIL, RuntimeLanguage.fromFileName("halo.mgl"))
+        assertEquals(RuntimeLanguage.MUNGIL, RuntimeLanguage.fromFileName("skrip.mungil"))
         assertEquals(RuntimeLanguage.GO, RuntimeLanguage.fromFileName("snippet.txt", "package main\nfunc main(){}"))
+        assertEquals(
+            RuntimeLanguage.BLOOD,
+            RuntimeLanguage.fromFileName("snippet.txt", "effect Ask { op get() -> i32; }\ndeep handler H for Ask {}")
+        )
+        assertEquals(
+            RuntimeLanguage.MUNGIL,
+            RuntimeLanguage.fromFileName("snippet.txt", "jika benar maka\n cetak(1)\nakhir")
+        )
+        assertEquals(9, RuntimeLanguage.entries.size)
     }
 
     @Test
@@ -144,10 +158,16 @@ class ForgeCoreUnitTest {
         val goDocker = DeployTemplates.generateConfig(DeployTarget.DOCKER, "server.go")
         val rsDocker = DeployTemplates.generateConfig(DeployTarget.DOCKER, "api.rs")
         val cDocker = DeployTemplates.generateConfig(DeployTarget.DOCKER, "fast.c")
+        val bloodDocker = DeployTemplates.generateConfig(DeployTarget.DOCKER, "counter.blood")
+        val mungilDocker = DeployTemplates.generateConfig(DeployTarget.DOCKER, "skrip.mgl")
         assertTrue(pyDocker.contains("python"))
         assertTrue(goDocker.contains("golang"))
         assertTrue(rsDocker.contains("rust"))
         assertTrue(cDocker.contains("gcc"))
+        assertTrue(bloodDocker.contains("blood-lang.org"))
+        assertTrue(bloodDocker.contains("COPY counter.blood ./main.blood"))
+        assertTrue(mungilDocker.contains("Mungil"))
+        assertTrue(mungilDocker.contains("COPY skrip.mgl ./main.mgl"))
     }
 
     @Test
@@ -240,5 +260,72 @@ class ForgeCoreUnitTest {
             assertTrue("Template ${tpl.id} label empty", tpl.label.isNotBlank())
             assertTrue("Template ${tpl.id} code empty", tpl.code.isNotBlank())
         }
+    }
+
+    @Test
+    fun bloodStarterTemplate_executesAlgebraicEffectHandler() {
+        val res = LocalBloodInterpreter.execute(RuntimeTemplates.starterCode(RuntimeLanguage.BLOOD))
+        assertTrue("Expected ok=true, stderr=${res.stderr}", res.ok)
+        assertTrue("Expected Counter result in stdout=${res.stdout}", res.stdout.contains("Blood Counter result:"))
+        assertTrue("Expected '3' in stdout=${res.stdout}", res.stdout.lines().any { it.trim() == "3" })
+    }
+
+    @Test
+    fun bloodAbortAndStepCap_behaveSafely() {
+        val abortScript = """
+            effect Fail { op raise(msg: str) -> (); }
+            deep handler Catch for Fail {
+                return(x) { x }
+                op raise(msg) { return "caught:" + msg; }
+            }
+            let out = with Catch handle {
+                perform Fail.raise("boom");
+                "unreachable"
+            };
+            println_str(out);
+        """.trimIndent()
+        val abortRes = LocalBloodInterpreter.execute(abortScript)
+        assertTrue("Expected ok=true, stderr=${abortRes.stderr}", abortRes.ok)
+        assertEquals("caught:boom", abortRes.stdout)
+
+        val loopRes = LocalBloodInterpreter.execute("let mut x = 0; while true { x += 1; }")
+        assertFalse(loopRes.ok)
+        assertTrue("Expected step budget cap message, got: ${loopRes.stderr}", loopRes.stderr.contains("step budget"))
+    }
+
+    @Test
+    fun mungilStarterTemplate_runsBilingualScriptCleanly() {
+        val res = LocalMungilInterpreter.execute(RuntimeTemplates.starterCode(RuntimeLanguage.MUNGIL))
+        assertTrue("Expected ok=true, stderr=${res.stderr}", res.ok)
+        assertTrue("Expected greeting in stdout=${res.stdout}", res.stdout.contains("Halo dari Mungil di Forge Studio!"))
+        assertTrue("Expected 5! = 120 in stdout=${res.stdout}", res.stdout.contains("5! = 120"))
+        assertTrue("Expected sum 15 in stdout=${res.stdout}", res.stdout.contains("Jumlah 1..5: 15"))
+        assertTrue("Expected panjang 4 and maks 100 in stdout=${res.stdout}", res.stdout.contains("panjang: 4 maks: 100"))
+    }
+
+    @Test
+    fun mungilEnglishAliasesImmutabilityAndErrors_workSafely() {
+        val enScript = """
+            const pi = 3
+            fn add(a, b)
+                return a + b
+            end
+            let total = 0
+            for i = 1..4 do
+                total = add(total, i)
+            end
+            print("sum=" .. total .. ",pi=" .. pi)
+        """.trimIndent()
+        val enRes = LocalMungilInterpreter.execute(enScript)
+        assertTrue("Expected ok=true, stderr=${enRes.stderr}", enRes.ok)
+        assertEquals("sum=10,pi=3", enRes.stdout)
+
+        val immutRes = LocalMungilInterpreter.execute("tetap x = 1\nx = 2")
+        assertFalse(immutRes.ok)
+        assertTrue(immutRes.stderr.contains("tetap"))
+
+        val divZeroRes = LocalMungilInterpreter.execute("var z = 10 / 0")
+        assertFalse(divZeroRes.ok)
+        assertTrue(divZeroRes.stderr.contains("nol"))
     }
 }

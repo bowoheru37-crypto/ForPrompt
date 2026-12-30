@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -209,7 +208,7 @@ fun RuntimeScreen(
     ) {
         SubScreenTopBar(
             title = "Polyglot Runtime Lab",
-            subtitle = "${language.shortLabel} · ${mode.label} · 7 engines",
+            subtitle = "${language.shortLabel} · ${mode.label} · ${RuntimeLanguage.entries.size} engines",
             onBack = onBack,
             trailing = {
                 IconButton(
@@ -248,18 +247,14 @@ fun RuntimeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("Runtime Engine", style = MaterialTheme.typography.titleSmall)
+                        val runsOffline = language == RuntimeLanguage.WASM ||
+                            language == RuntimeLanguage.BLOOD ||
+                            language == RuntimeLanguage.MUNGIL ||
+                            (language.supportsOnDevice && mode != ExecutionMode.CLOUD_SANDBOX)
                         StatusPill(
-                            icon = if (language.supportsOnDevice && mode != ExecutionMode.CLOUD_SANDBOX) {
-                                Icons.Rounded.Memory
-                            } else {
-                                Icons.Rounded.Cloud
-                            },
-                            label = if (language.supportsOnDevice && mode != ExecutionMode.CLOUD_SANDBOX) {
-                                "Offline"
-                            } else {
-                                "Cloud"
-                            },
-                            tint = if (language.supportsOnDevice && mode != ExecutionMode.CLOUD_SANDBOX) {
+                            icon = if (runsOffline) Icons.Rounded.Memory else Icons.Rounded.Cloud,
+                            label = if (runsOffline) "Offline" else "Cloud",
+                            tint = if (runsOffline) {
                                 MaterialTheme.colorScheme.tertiary
                             } else {
                                 MaterialTheme.colorScheme.primary
@@ -671,21 +666,8 @@ fun RuntimeConsoleCard(
     }
 }
 
-private fun resolveDisplayName(context: Context, uri: Uri): String {
-    runCatching {
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (idx >= 0) {
-                        val name = cursor.getString(idx)
-                        if (!name.isNullOrBlank()) return name
-                    }
-                }
-            }
-    }
-    return uri.lastPathSegment?.substringAfterLast("/") ?: "file.txt"
-}
+private fun resolveDisplayName(context: Context, uri: Uri): String =
+    com.example.data.io.WorkspaceBundleIo.resolveDisplayName(context, uri, fallback = "file.txt")
 
 private fun copyText(context: Context, label: String, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return

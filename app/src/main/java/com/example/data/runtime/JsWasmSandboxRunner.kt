@@ -45,6 +45,33 @@ class JsWasmSandboxRunner(private val appContext: Context) {
         private const val MAX_TIMERS = 16
         private const val MAX_TIMER_MS = 250
         private const val ASYNC_WAIT_CAP_MS = 4_200
+        internal const val MAX_CODE_CHARS = 128_000
+        internal const val MAX_STDIN_CHARS = 64_000
+        internal const val MAX_PROBE_CHARS = 8_000
+        internal const val MAX_WASM_BYTES = 1_048_576 // 1 MB cap for low-RAM WebView safety
+
+        private val WASM_MAGIC_AND_VERSION = byteArrayOf(0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00)
+
+        internal fun validateJsInputs(code: String, stdin: String, probeExpr: String): Result<Unit> = runCatching {
+            require(code.length <= MAX_CODE_CHARS) { "JavaScript code exceeds $MAX_CODE_CHARS char safety limit." }
+            require(stdin.length <= MAX_STDIN_CHARS) { "stdin exceeds $MAX_STDIN_CHARS char safety limit." }
+            require(probeExpr.length <= MAX_PROBE_CHARS) { "Probe expression exceeds $MAX_PROBE_CHARS char safety limit." }
+        }
+
+        internal fun validateWasmBinary(bytes: ByteArray): Result<Unit> = runCatching {
+            require(bytes.isNotEmpty()) { "WebAssembly binary is empty." }
+            require(bytes.size <= MAX_WASM_BYTES) {
+                "WebAssembly binary exceeds 1 MB on-device safety limit (${bytes.size} bytes)."
+            }
+            require(bytes.size >= WASM_MAGIC_AND_VERSION.size) {
+                "Invalid WebAssembly binary: shorter than 8-byte header."
+            }
+            for (i in WASM_MAGIC_AND_VERSION.indices) {
+                require(bytes[i] == WASM_MAGIC_AND_VERSION[i]) {
+                    "Invalid WebAssembly header (expected \\0asm version 1)."
+                }
+            }
+        }
 
         private val SCRIPT_TAG_REGEX = Regex(
             pattern = "<script(\\s[^>]*)?>([\\s\\S]*?)</script>",
@@ -149,6 +176,18 @@ class JsWasmSandboxRunner(private val appContext: Context) {
         stdin: String = "",
         probeExpr: String = ""
     ): ExecutionResult {
+        validateJsInputs(code, stdin, probeExpr).onFailure { err ->
+            return ExecutionResult(
+                language = RuntimeLanguage.NODE_JS,
+                modeUsed = "ON-DEVICE",
+                compilerName = "Chromium V8 + Node.js Shims",
+                stdout = "",
+                stderr = err.message ?: "JavaScript input exceeds safety limit.",
+                exitCode = 1,
+                elapsedMs = 0L,
+                ok = false
+            )
+        }
         val encodedCode = Base64.encodeToString(code.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         val encodedStdin = Base64.encodeToString(stdin.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         val encodedProbe = Base64.encodeToString(probeExpr.trim().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
@@ -498,6 +537,18 @@ class JsWasmSandboxRunner(private val appContext: Context) {
 
     @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
     suspend fun runWasmBytes(wasmBytes: ByteArray): ExecutionResult {
+        validateWasmBinary(wasmBytes).onFailure { err ->
+            return ExecutionResult(
+                language = RuntimeLanguage.WASM,
+                modeUsed = "ON-DEVICE",
+                compilerName = "Chromium WebAssembly Engine",
+                stdout = "",
+                stderr = err.message ?: "Invalid WebAssembly binary.",
+                exitCode = 1,
+                elapsedMs = 0L,
+                ok = false
+            )
+        }
         val b64 = Base64.encodeToString(wasmBytes, Base64.NO_WRAP)
         val html = """
             <!DOCTYPE html><html><head><meta charset="utf-8"></head><body><script>

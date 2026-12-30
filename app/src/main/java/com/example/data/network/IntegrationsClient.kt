@@ -2,14 +2,17 @@ package com.example.data.network
 
 import android.util.Base64
 import com.example.data.GitHubRepoInfo
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Dns
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
@@ -18,17 +21,39 @@ import java.util.concurrent.TimeUnit
  * 2. OpenAI-compatible external AI provider connection testing & chat calls
  * 3. Plugin webhook trigger execution
  */
-class IntegrationsClient {
+class IntegrationsClient(dnsDelegate: Dns = Dns.SYSTEM) {
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
-        .build()
+    private val client = createHttpClient(dnsDelegate)
+
+    companion object {
+        private const val MAX_API_BYTES = 1_048_576 // 1 MB
+        private const val MAX_TREE_BYTES = 2_097_152 // 2 MB
+        private val SLUG_PART_REGEX = Regex("^[A-Za-z0-9._-]+$")
+
+        internal fun createHttpClient(systemDns: Dns = Dns.SYSTEM): OkHttpClient =
+            OkHttpClient.Builder()
+                .connectTimeout(12, TimeUnit.SECONDS)
+                .readTimeout(25, TimeUnit.SECONDS)
+                .dns(EndpointPolicy.guardedDns(delegate = systemDns, allowStrictLoopback = true))
+                .followRedirects(true)
+                .followSslRedirects(false)
+                .addNetworkInterceptor { chain ->
+                    val req = chain.request()
+                    EndpointPolicy.validate(req.url.toString()).getOrThrow()
+                    chain.proceed(req)
+                }
+                .build()
+    }
 
     suspend fun fetchGitHubRepo(input: String): Result<GitHubRepoInfo> = withContext(Dispatchers.IO) {
         runCatching {
             val slug = normalizeGitHubSlug(input)
-            require(slug.contains("/")) { "Enter owner/repo (e.g. google/compose-samples)" }
+            val slugParts = slug.split("/")
+            require(
+                slugParts.size == 2 &&
+                    SLUG_PART_REGEX.matches(slugParts[0]) &&
+                    SLUG_PART_REGEX.matches(slugParts[1])
+            ) { "Enter owner/repo (e.g. google/compose-samples)" }
 
             val metaReq = Request.Builder()
                 .url("https://api.github.com/repos/$slug")
@@ -36,7 +61,7 @@ class IntegrationsClient {
                 .header("User-Agent", "ForgeStudio-Android")
                 .build()
             val metaBody = client.newCall(metaReq).execute().use { res ->
-                val body = res.body?.string().orEmpty()
+                val body = EndpointPolicy.readBodyTextBounded(res.body, MAX_API_BYTES)
                 if (!res.isSuccessful) {
                     val hint = if (res.code == 403) " (rate limit reached, retry shortly)" else if (res.code == 404) " (repository not found or private)" else ""
                     throw IllegalStateException("GitHub API ${res.code}$hint")
@@ -45,18 +70,20 @@ class IntegrationsClient {
             }
             val meta = JSONObject(metaBody)
             val branch = meta.optString("default_branch", "main").ifBlank { "main" }
+            val encodedBranch = URLEncoder.encode(branch, "UTF-8")
 
             val files = mutableListOf<String>()
             // Try recursive git tree first for full structure overview
             val treeReq = Request.Builder()
-                .url("https://api.github.com/repos/$slug/git/trees/$branch?recursive=1")
+                .url("https://api.github.com/repos/$slug/git/trees/$encodedBranch?recursive=1")
                 .header("Accept", "application/vnd.github+json")
                 .header("User-Agent", "ForgeStudio-Android")
                 .build()
             runCatching {
                 client.newCall(treeReq).execute().use { res ->
                     if (res.isSuccessful) {
-                        val arr = JSONObject(res.body?.string().orEmpty()).optJSONArray("tree") ?: JSONArray()
+                        val arr = JSONObject(EndpointPolicy.readBodyTextBounded(res.body, MAX_TREE_BYTES))
+                            .optJSONArray("tree") ?: JSONArray()
                         for (i in 0 until minOf(arr.length(), 80)) {
                             val item = arr.optJSONObject(i)
                             val path = item?.optString("path").orEmpty()
@@ -65,7 +92,7 @@ class IntegrationsClient {
                         }
                     }
                 }
-            }
+            }.onFailure { if (it is CancellationException) throw it }
             if (files.isEmpty()) {
                 val contentsReq = Request.Builder()
                     .url("https://api.github.com/repos/$slug/contents")
@@ -75,7 +102,7 @@ class IntegrationsClient {
                 runCatching {
                     client.newCall(contentsReq).execute().use { res ->
                         if (res.isSuccessful) {
-                            val arr = JSONArray(res.body?.string().orEmpty())
+                            val arr = JSONArray(EndpointPolicy.readBodyTextBounded(res.body, MAX_API_BYTES))
                             for (i in 0 until minOf(arr.length(), 40)) {
                                 val item = arr.optJSONObject(i)
                                 val name = item?.optString("name").orEmpty()
@@ -84,7 +111,7 @@ class IntegrationsClient {
                             }
                         }
                     }
-                }
+                }.onFailure { if (it is CancellationException) throw it }
             }
 
             var readme = ""
@@ -96,14 +123,16 @@ class IntegrationsClient {
             runCatching {
                 client.newCall(readmeReq).execute().use { res ->
                     if (res.isSuccessful) {
-                        val obj = JSONObject(res.body?.string().orEmpty())
-                        val encoded = obj.optString("content").replace("\n", "")
-                        if (encoded.isNotBlank()) {
-                            readme = String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8).take(12000)
+                        val obj = JSONObject(EndpointPolicy.readBodyTextBounded(res.body, MAX_API_BYTES))
+                        val encoded = obj.optString("content").filterNot { it.isWhitespace() }
+                        if (encoded.isNotEmpty() && encoded.length <= MAX_API_BYTES) {
+                            readme = runCatching {
+                                String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8).take(12000)
+                            }.getOrDefault("")
                         }
                     }
                 }
-            }
+            }.onFailure { if (it is CancellationException) throw it }
 
             GitHubRepoInfo(
                 fullName = meta.optString("full_name", slug),
@@ -115,7 +144,7 @@ class IntegrationsClient {
                 readmePreview = readme.ifBlank { "# ${meta.optString("full_name", slug)}\nNo README found." },
                 files = files
             )
-        }
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
     suspend fun testProviderEndpoint(
@@ -134,7 +163,7 @@ class IntegrationsClient {
             }
             client.newCall(reqBuilder.build()).execute().use { res ->
                 val elapsedMs = System.currentTimeMillis() - startMs
-                val text = res.body?.string().orEmpty()
+                val text = EndpointPolicy.readBodyTextBounded(res.body, MAX_API_BYTES)
                 if (!res.isSuccessful) {
                     throw IllegalStateException("HTTP ${res.code} (${elapsedMs}ms): verify URL or key")
                 }
@@ -147,7 +176,7 @@ class IntegrationsClient {
                     "HTTP ${res.code} · ${elapsedMs}ms · Connected"
                 }
             }
-        }
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
     suspend fun sendWebhook(url: String, eventName: String, payloadText: String): Result<String> =
@@ -167,8 +196,82 @@ class IntegrationsClient {
                     if (!res.isSuccessful) throw IllegalStateException("Webhook returned HTTP ${res.code}")
                     "Webhook delivered · HTTP ${res.code}"
                 }
-            }
+            }.onFailure { if (it is CancellationException) throw it }
         }
+
+    /**
+     * Executes an OpenAI-compatible `/chat/completions` request against a user-configured
+     * provider (Groq, OpenRouter, Mistral, Hugging Face Router, or strict-loopback Ollama).
+     * Never logs or leaks API keys. Enforces endpoint policy, guarded DNS, and bounded responses.
+     */
+    suspend fun chatCompletion(
+        baseUrl: String,
+        apiKey: String?,
+        modelId: String,
+        systemInstruction: String = "",
+        history: List<Pair<String, String>> = emptyList(),
+        prompt: String,
+        maxTokens: Int = 4096
+    ): String = withContext(Dispatchers.IO) {
+        val parsed = EndpointPolicy.validate(baseUrl).getOrThrow()
+        val cleanBase = parsed.toString().trimEnd('/')
+        val safeModel = modelId.trim().ifBlank {
+            throw IllegalArgumentException("Set a default model ID for this provider before generating.")
+        }
+        val messages = JSONArray().apply {
+            if (systemInstruction.isNotBlank()) {
+                put(JSONObject().put("role", "system").put("content", systemInstruction.take(12_000)))
+            }
+            history.takeLast(16).forEach { (role, text) ->
+                val mappedRole = if (role == "model" || role == "assistant") "assistant" else "user"
+                if (text.isNotBlank()) {
+                    put(JSONObject().put("role", mappedRole).put("content", text.take(4_000)))
+                }
+            }
+            put(JSONObject().put("role", "user").put("content", prompt.take(32_000)))
+        }
+        val bodyJson = JSONObject().apply {
+            put("model", safeModel)
+            put("messages", messages)
+            put("max_tokens", maxTokens.coerceIn(128, 8192))
+            put("stream", false)
+        }.toString()
+
+        val reqBuilder = Request.Builder()
+            .url("$cleanBase/chat/completions")
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json")
+            .post(bodyJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
+        if (!apiKey.isNullOrBlank()) {
+            reqBuilder.header("Authorization", "Bearer ${apiKey.trim()}")
+        }
+        client.newCall(reqBuilder.build()).execute().use { res ->
+            val raw = EndpointPolicy.readBodyTextBounded(res.body, MAX_API_BYTES)
+            if (!res.isSuccessful) {
+                val hint = when (res.code) {
+                    401, 403 -> "check API key permissions"
+                    404 -> "verify base URL and model ID '$safeModel'"
+                    429 -> "rate limit reached, retry shortly"
+                    else -> "upstream error"
+                }
+                throw IllegalStateException("Provider HTTP ${res.code} ($hint)")
+            }
+            parseOpenAiChatResponse(raw)
+        }
+    }
+
+    fun parseOpenAiChatResponse(rawJson: String): String {
+        val obj = JSONObject(rawJson)
+        val firstChoice = obj.optJSONArray("choices")?.optJSONObject(0)
+            ?: throw IllegalStateException("Provider returned no completion choices.")
+        val content = firstChoice.optJSONObject("message")?.optString("content")
+            ?.takeIf { it.isNotBlank() }
+            ?: firstChoice.optString("text")
+        if (content.isBlank()) {
+            throw IllegalStateException("Provider returned an empty completion.")
+        }
+        return content
+    }
 
     fun normalizeGitHubSlug(raw: String): String {
         val cleaned = raw.trim()

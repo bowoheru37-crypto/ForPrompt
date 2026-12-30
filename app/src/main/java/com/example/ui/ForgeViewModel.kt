@@ -3,6 +3,9 @@ package com.example.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -168,6 +171,12 @@ class ForgeViewModel(
                     )
                 }
             }
+
+        /**
+         * Pure predicate checking both INTERNET and VALIDATED network capabilities.
+         */
+        fun hasValidatedInternet(hasInternet: Boolean, hasValidated: Boolean): Boolean =
+            hasInternet && hasValidated
     }
 
     // --- Navigation & Shell State ---
@@ -326,7 +335,7 @@ class ForgeViewModel(
     private val _providerTestResult = MutableStateFlow<Map<String, String>>(emptyMap())
     val providerTestResult: StateFlow<Map<String, String>> = _providerTestResult.asStateFlow()
 
-    // --- Polyglot Runtime Lab State (Node.js, Python, Lua, Go, Rust, WASM, C) ---
+    // --- Polyglot Runtime Lab State (Node.js, Python, Lua, Go, Rust, WASM, C, Blood, Mungil) ---
     private val _runtimeLanguage = MutableStateFlow(RuntimeLanguage.NODE_JS)
     val runtimeLanguage: StateFlow<RuntimeLanguage> = _runtimeLanguage.asStateFlow()
 
@@ -350,6 +359,11 @@ class ForgeViewModel(
 
     private var codexRunJob: Job? = null
     private var codexRunCounter: Int = 0
+    private var syncJob: Job? = null
+    private val listenerJobs = mutableListOf<Job>()
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private val connectivityManager: ConnectivityManager? =
+        appContext.getSystemService(ConnectivityManager::class.java)
 
     init {
         viewModelScope.launch {
@@ -359,15 +373,40 @@ class ForgeViewModel(
         }
         viewModelScope.launch { refreshClonedRepos() }
         startCloudListeners()
+        registerReconnectObserver()
+    }
+
+    private fun registerReconnectObserver() {
+        val cm = connectivityManager ?: return
+        if (!repository.isCloudAuthorized || networkCallback != null) return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                val hasInternet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                val hasValidated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                if (hasValidatedInternet(hasInternet, hasValidated)) {
+                    triggerCloudSync(showToast = false)
+                }
+            }
+        }
+        runCatching {
+            cm.registerDefaultNetworkCallback(callback)
+            networkCallback = callback
+        }
+    }
+
+    private fun stopCloudListeners() {
+        listenerJobs.forEach { it.cancel() }
+        listenerJobs.clear()
     }
 
     private fun startCloudListeners() {
+        stopCloudListeners()
         if (repository.isCloudAuthorized) {
-            viewModelScope.launch { repository.syncProjectsFromCloud().collect {} }
-            viewModelScope.launch { repository.syncMessagesFromCloud().collect {} }
-            viewModelScope.launch { repository.syncBrainFromCloud().collect {} }
-            viewModelScope.launch { repository.syncConnectorsFromCloud().collect {} }
-            viewModelScope.launch { repository.syncDeployRecordsFromCloud().collect {} }
+            listenerJobs += viewModelScope.launch { repository.syncProjectsFromCloud().collect {} }
+            listenerJobs += viewModelScope.launch { repository.syncMessagesFromCloud().collect {} }
+            listenerJobs += viewModelScope.launch { repository.syncBrainFromCloud().collect {} }
+            listenerJobs += viewModelScope.launch { repository.syncConnectorsFromCloud().collect {} }
+            listenerJobs += viewModelScope.launch { repository.syncDeployRecordsFromCloud().collect {} }
         }
         viewModelScope.launch {
             kotlinx.coroutines.delay(900)
@@ -453,13 +492,23 @@ class ForgeViewModel(
         }
     }
 
-    fun forceCloudSync() {
-        viewModelScope.launch {
+    fun forceCloudSync() = triggerCloudSync(showToast = true)
+
+    private fun triggerCloudSync(showToast: Boolean) {
+        if (syncJob?.isActive == true) return
+        syncJob = viewModelScope.launch {
             val res = repository.pushPendingToCloud()
-            res.onSuccess { count ->
-                _toastMessage.value = if (count > 0) "Synced $count pending item(s)" else "Cloud is up to date"
-            }.onFailure { err ->
-                _toastMessage.value = err.localizedMessage ?: "Offline — changes safely queued locally"
+            if (showToast) {
+                res.onSuccess { count ->
+                    val remainingErr = syncStatus.value.lastError
+                    _toastMessage.value = when {
+                        remainingErr != null -> remainingErr
+                        count > 0 -> "Synced $count pending item(s)"
+                        else -> "Cloud is up to date"
+                    }
+                }.onFailure { err ->
+                    _toastMessage.value = err.localizedMessage ?: "Offline — changes safely queued locally"
+                }
             }
         }
     }
@@ -540,6 +589,50 @@ class ForgeViewModel(
         }
     }
 
+    private data class ActiveProviderConfig(
+        val connector: CachedConnectorEntity,
+        val apiKey: String?,
+        val modelBadge: String
+    )
+
+    private suspend fun resolveActiveProvider(): ActiveProviderConfig? {
+        val activeId = activeProviderId.value
+        if (activeId == "firebase_ai_logic") return null
+        val conn = connectors.value.firstOrNull {
+            it.id == activeId && it.kind == ConnectorKind.PROVIDER.name && it.enabled
+        } ?: return null
+        val model = conn.modelId.trim()
+        if (model.isEmpty()) return null
+        val key = withContext(Dispatchers.IO) { keyStore.getKey(providerKeyId(conn.name)) }
+        return ActiveProviderConfig(
+            connector = conn,
+            apiKey = key,
+            modelBadge = "${conn.name}: $model"
+        )
+    }
+
+    private suspend fun runTextPrompt(
+        prompt: String,
+        instructions: String? = null,
+        useSearch: Boolean = false,
+        onPartial: (String) -> Unit
+    ): Pair<String, String> {
+        val custom = if (!useSearch) resolveActiveProvider() else null
+        if (custom != null) {
+            val out = integrations.chatCompletion(
+                baseUrl = custom.connector.endpointOrRepo,
+                apiKey = custom.apiKey,
+                modelId = custom.connector.modelId,
+                systemInstruction = instructions.orEmpty(),
+                prompt = prompt
+            )
+            onPartial(out)
+            return out to custom.modelBadge
+        }
+        val out = gemini.streamPrompt(prompt, instructions, useSearch, onPartial)
+        return out to GeminiService.MODEL_HYDROGEN
+    }
+
     // --- Multi-Turn Chat ---
     fun sendChatMessage(
         text: String,
@@ -557,44 +650,63 @@ class ForgeViewModel(
         viewModelScope.launch {
             _chatGenState.value = GenState.Loading
             // Snapshot conversation history BEFORE persisting the new user prompt to prevent duplication
-            val history = messages.value.takeLast(16).map { msg ->
+            val recentMsgs = messages.value.takeLast(16)
+            val history = recentMsgs.map { msg ->
                 content(if (msg.role == "model") "model" else "user") {
                     text(msg.text.take(2000))
                 }
             }
+            val customProvider = if (attachmentUri == null && mode != AiMode.SEARCH) {
+                resolveActiveProvider()
+            } else null
+            val activeBadge = customProvider?.modelBadge ?: mode.modelBadge
+
             repository.saveMessage(
                 role = "user",
                 text = promptText,
-                modelName = mode.modelBadge,
+                modelName = activeBadge,
                 attachmentLabel = attachmentLabel
             )
 
             try {
                 val sysRole = _selectedRole.value.systemPrompt + buildAiContextBlock(includeVisualRuntime = false)
 
-                var bitmap: Bitmap? = null
-                var bytes: ByteArray? = null
-                var mime: String? = null
-                if (attachmentUri != null) {
-                    val resolvedMime = attachmentMime ?: appContext.contentResolver.getType(attachmentUri) ?: "application/octet-stream"
-                    mime = resolvedMime
-                    if (resolvedMime.startsWith("image/")) {
-                        bitmap = loadScaledBitmap(attachmentUri)
-                    } else {
-                        bytes = readBytesBounded(attachmentUri)
+                val reply = if (customProvider != null) {
+                    val out = integrations.chatCompletion(
+                        baseUrl = customProvider.connector.endpointOrRepo,
+                        apiKey = customProvider.apiKey,
+                        modelId = customProvider.connector.modelId,
+                        systemInstruction = sysRole,
+                        history = recentMsgs.map { it.role to it.text },
+                        prompt = promptText
+                    )
+                    _chatGenState.value = GenState.Streaming(out)
+                    out
+                } else {
+                    var bitmap: Bitmap? = null
+                    var bytes: ByteArray? = null
+                    var mime: String? = null
+                    if (attachmentUri != null) {
+                        val resolvedMime = attachmentMime ?: appContext.contentResolver.getType(attachmentUri) ?: "application/octet-stream"
+                        mime = resolvedMime
+                        if (resolvedMime.startsWith("image/")) {
+                            bitmap = loadScaledBitmap(attachmentUri)
+                        } else {
+                            bytes = readBytesBounded(attachmentUri)
+                        }
                     }
-                }
 
-                val reply = gemini.streamConversation(
-                    mode = mode,
-                    systemRole = sysRole,
-                    history = history,
-                    prompt = promptText,
-                    photo = bitmap,
-                    rawMedia = bytes,
-                    rawMime = mime
-                ) { partial ->
-                    _chatGenState.value = GenState.Streaming(partial)
+                    gemini.streamConversation(
+                        mode = mode,
+                        systemRole = sysRole,
+                        history = history,
+                        prompt = promptText,
+                        photo = bitmap,
+                        rawMedia = bytes,
+                        rawMime = mime
+                    ) { partial ->
+                        _chatGenState.value = GenState.Streaming(partial)
+                    }
                 }
 
                 if (reply.isBlank()) {
@@ -605,7 +717,7 @@ class ForgeViewModel(
                 repository.saveMessage(
                     role = "model",
                     text = reply,
-                    modelName = mode.modelBadge
+                    modelName = activeBadge
                 )
                 _chatGenState.value = GenState.Success(reply)
                 if (speakReply) {
@@ -661,23 +773,23 @@ class ForgeViewModel(
                         append("\nAvoid: ${selection.negativePrompt}")
                     }
                 }
-                val bmp = gemini.createImage(
+                val generated = gemini.createImage(
                     prompt = finalPrompt,
                     ratioLabel = aspectRatio,
                     resolutionLabel = size,
                     sourcePhoto = refBitmap,
                     proQuality = proModel
                 )
-                _imageGenState.value = ImageGenState.Success(bmp, clean, aspectRatio, size)
+                _imageGenState.value = ImageGenState.Success(generated.bitmap, clean, aspectRatio, size)
                 repository.saveProject(
                     title = clean.take(40).ifBlank { "Generated Image" },
                     kind = ProjectKind.IMAGE,
                     prompt = clean,
-                    code = "Image generated ($aspectRatio · $size · QEngine ${visualTier.value.label})\nModel: ${if (proModel) GeminiService.MODEL_IMAGE_PRO else GeminiService.MODEL_IMAGE_FAST}\nOptimized Prompt:\n$finalPrompt",
+                    code = "Image generated ($aspectRatio · $size · QEngine ${visualTier.value.label})\nModel: ${generated.modelId}\nOptimized Prompt:\n$finalPrompt",
                     language = "markdown",
                     aspectRatio = aspectRatio,
                     resolution = size,
-                    modelName = if (proModel) GeminiService.MODEL_IMAGE_PRO else GeminiService.MODEL_IMAGE_FAST,
+                    modelName = generated.modelId,
                     tags = listOf("image", aspectRatio, size, visualTier.value.id)
                 )
             } catch (e: TimeoutCancellationException) {
@@ -709,7 +821,7 @@ class ForgeViewModel(
                 } else {
                     "Generate a complete single-file responsive mobile web application with inline CSS and interactive JavaScript, sleek obsidian/cyan aesthetic, lightweight DOM, and clean UX. Output valid HTML only.$brainCtx"
                 }
-                val raw = gemini.streamPrompt(clean, instructions) { partial ->
+                val (raw, modelUsed) = runTextPrompt(clean, instructions) { partial ->
                     _webGenState.value = GenState.Streaming(partial)
                 }
                 val html = DeployTemplates.extractHtmlBlock(raw)
@@ -720,7 +832,7 @@ class ForgeViewModel(
                     prompt = clean,
                     code = html,
                     language = "html",
-                    modelName = GeminiService.MODEL_HYDROGEN,
+                    modelName = modelUsed,
                     tags = listOf(if (isGame) "game" else "web", "html5")
                 )
                 res.onSuccess { id ->
@@ -767,7 +879,7 @@ class ForgeViewModel(
                 } else {
                     "Write a crisp, expressive single-narrator voiceover script ready for Text-to-Speech playback."
                 }
-                val result = gemini.streamPrompt(clean, style) { partial ->
+                val (result, modelUsed) = runTextPrompt(clean, style) { partial ->
                     _audioGenState.value = GenState.Streaming(partial)
                 }
                 _audioGenState.value = GenState.Success(result)
@@ -777,7 +889,7 @@ class ForgeViewModel(
                     prompt = clean,
                     code = result,
                     language = "markdown",
-                    modelName = GeminiService.MODEL_HYDROGEN,
+                    modelName = modelUsed,
                     tags = listOf("audio", "tts")
                 )
             } catch (e: CancellationException) {
@@ -915,7 +1027,7 @@ class ForgeViewModel(
                 val instruction = "Create a cinematic frame-by-frame video storyboard formatted for $aspectRatio video. " +
                     "Include 5 shots with Duration, Camera Motion, Lighting, On-Screen Action, Narration, and an Image Generation Prompt for each frame. " +
                     "Apply QEngine visual direction (900-char prompt budget): ${visual.prompt}. Avoid: ${visual.negativePrompt}.$ctxBlock"
-                val out = gemini.streamPrompt(clean, instruction) { partial ->
+                val (out, modelUsed) = runTextPrompt(clean, instruction) { partial ->
                     _videoGenState.value = GenState.Streaming(partial)
                 }
                 _videoGenState.value = GenState.Success(out)
@@ -926,7 +1038,7 @@ class ForgeViewModel(
                     code = out,
                     language = "markdown",
                     aspectRatio = aspectRatio,
-                    modelName = GeminiService.MODEL_HYDROGEN,
+                    modelName = modelUsed,
                     tags = listOf("video", aspectRatio)
                 )
             } catch (e: CancellationException) {
@@ -993,7 +1105,7 @@ class ForgeViewModel(
                     $current
                     Produce a complete, clean, working single-file output optimized for mobile on low-entry devices. Return the updated file only.$ctx
                 """.trimIndent()
-                val out = gemini.streamPrompt(fullPrompt) { partial ->
+                val (out, _) = runTextPrompt(fullPrompt) { partial ->
                     _codexAiState.value = GenState.Streaming(partial)
                 }
                 _codexCode.value = if (isHtml) DeployTemplates.extractHtmlBlock(out) else DeployTemplates.extractCodeBlock(out)
@@ -1022,7 +1134,7 @@ class ForgeViewModel(
                     "EXPLAIN" -> "Briefly explain how this code works and list 3 high-impact upgrades:\n\n$code"
                     else -> "Review this code for bugs, accessibility, and responsive layout improvements. Return ONLY the improved complete file:$ctx\n\n$code"
                 }
-                val out = gemini.streamPrompt(prompt) { partial ->
+                val (out, _) = runTextPrompt(prompt) { partial ->
                     _codexAiState.value = GenState.Streaming(partial)
                 }
                 if (action != "EXPLAIN") {
@@ -1102,7 +1214,7 @@ class ForgeViewModel(
         viewModelScope.launch { repository.deleteBrainItem(id) }
     }
 
-    // --- Polyglot Runtime Operations (Node.js, Python, Lua, Go, Rust, WASM, C) ---
+    // --- Polyglot Runtime Operations (Node.js, Python, Lua, Go, Rust, WASM, C, Blood, Mungil) ---
     fun selectRuntimeLanguage(language: RuntimeLanguage, loadTemplate: Boolean = true) {
         _runtimeLanguage.value = language
         if (loadTemplate) {
@@ -1148,11 +1260,16 @@ class ForgeViewModel(
     fun saveSandboxConfig(url: String, apiKey: String) {
         if (!saveCustomSandboxUrl(url)) return
         val trimmedKey = apiKey.trim()
-        viewModelScope.launch(Dispatchers.IO) {
-            if (trimmedKey.isBlank()) {
-                keyStore.removeKey("custom_sandbox")
-            } else {
-                keyStore.saveKey("custom_sandbox", trimmedKey)
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                if (trimmedKey.isBlank()) {
+                    keyStore.removeKey("custom_sandbox")
+                } else {
+                    keyStore.saveKey("custom_sandbox", trimmedKey)
+                }
+            }
+            if (!ok) {
+                _toastMessage.value = "Could not update encrypted sandbox key."
             }
         }
     }
@@ -1450,17 +1567,19 @@ class ForgeViewModel(
                 val stepLogs = StringBuilder()
                 val ctx = buildAiContextBlock(includeVisualRuntime = true)
 
+                var lastModelUsed = GeminiService.MODEL_HYDROGEN
                 skills.forEachIndexed { idx, skill ->
                     val stepLabel = "Step ${idx + 1}/${skills.size}: ${skill.title}"
                     _skillRunState.value = GenState.Streaming("$stepLabel — running…\n\n$stepLogs")
                     val instructions = "Execute the modular AI skill '${skill.title}'. Follow its directive accurately and return crisp, ready-to-use output.\n" +
                         "Skill Directive:\n${skill.content}$ctx"
-                    val out = gemini.streamPrompt(
+                    val (out, modelUsed) = runTextPrompt(
                         prompt = currentInput,
                         instructions = instructions
                     ) { partial ->
                         _skillRunState.value = GenState.Streaming("$stepLabel\n$partial")
                     }
+                    lastModelUsed = modelUsed
                     if (out.isBlank()) {
                         throw IllegalStateException("Step ${idx + 1} (${skill.title}) returned empty output.")
                     }
@@ -1479,7 +1598,7 @@ class ForgeViewModel(
                     prompt = cleanInput,
                     code = codeToSave,
                     language = lang,
-                    modelName = GeminiService.MODEL_HYDROGEN,
+                    modelName = lastModelUsed,
                     tags = listOf("skill", "pipeline")
                 ).onSuccess { id ->
                     _selectedProjectId.value = id
@@ -1597,21 +1716,25 @@ class ForgeViewModel(
         }
         val normalizedUrl = validated.getOrThrow().toString().trimEnd('/')
         val keyId = providerKeyId(name)
+        val existing = connectors.value.firstOrNull {
+            it.kind == ConnectorKind.PROVIDER.name && providerKeyId(it.name) == keyId
+        }
         viewModelScope.launch {
             val hasStoredKey = withContext(Dispatchers.IO) {
                 val saved = if (apiKey.isNotBlank()) keyStore.saveKey(keyId, apiKey) else false
                 saved || keyStore.getKey(keyId) != null
             }
             repository.saveConnector(
+                existingId = existing?.id,
                 kind = ConnectorKind.PROVIDER,
-                name = name,
+                name = name.trim(),
                 endpointOrRepo = normalizedUrl,
-                modelId = modelId,
+                modelId = modelId.trim(),
                 description = note.ifBlank { "OpenAI-compatible endpoint · Key encrypted on device" },
                 enabled = true,
                 hasKey = hasStoredKey
             )
-            _toastMessage.value = "Saved provider '$name'"
+            _toastMessage.value = if (existing != null) "Updated provider '$name'" else "Saved provider '$name'"
         }
         return true
     }
@@ -1652,7 +1775,11 @@ class ForgeViewModel(
     fun removeProviderKey(item: CachedConnectorEntity) {
         val keyId = providerKeyId(item.name)
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { keyStore.removeKey(keyId) }
+            val removed = withContext(Dispatchers.IO) { keyStore.removeKey(keyId) }
+            if (!removed) {
+                _toastMessage.value = "Could not delete encrypted key for ${item.name}"
+                return@launch
+            }
             repository.saveConnector(
                 existingId = item.id,
                 kind = ConnectorKind.safeParse(item.kind),
@@ -1700,9 +1827,21 @@ class ForgeViewModel(
 
     fun deleteConnector(item: CachedConnectorEntity) {
         val keyId = providerKeyId(item.name)
+        val sharedKeyExists = connectors.value.any {
+            it.id != item.id && it.kind == ConnectorKind.PROVIDER.name && providerKeyId(it.name) == keyId
+        }
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { keyStore.removeKey(keyId) }
+            var keyDeleteFailed = false
+            if (!sharedKeyExists) {
+                keyDeleteFailed = !withContext(Dispatchers.IO) { keyStore.removeKey(keyId) }
+            }
+            if (activeProviderId.value == item.id) {
+                preferences.setActiveProvider("firebase_ai_logic")
+            }
             repository.deleteConnector(item.id)
+            if (keyDeleteFailed) {
+                _toastMessage.value = "Connector deleted, but local key could not be cleared."
+            }
         }
     }
 
@@ -1865,8 +2004,17 @@ class ForgeViewModel(
             BitmapFactory.decodeStream(it, null, boundsOpts)
         } ?: throw IllegalStateException("Could not open selected image.")
 
+        val width = boundsOpts.outWidth
+        val height = boundsOpts.outHeight
+        if (width <= 0 || height <= 0) {
+            throw IllegalStateException("Unsupported or corrupted image file.")
+        }
+        if (width > 32_768 || height > 32_768) {
+            throw IllegalStateException("Image dimensions exceed safe decoding limit (32768 px).")
+        }
+
         var sampleSize = 1
-        val largest = maxOf(boundsOpts.outWidth, boundsOpts.outHeight)
+        val largest = maxOf(width, height)
         if (largest > maxDim) {
             while ((largest / (sampleSize * 2)) >= maxDim) {
                 sampleSize *= 2
@@ -1911,7 +2059,13 @@ class ForgeViewModel(
     }
 
     override fun onCleared() {
+        stopCloudListeners()
+        syncJob?.cancel()
         codexRunJob?.cancel()
+        networkCallback?.let { cb ->
+            runCatching { connectivityManager?.unregisterNetworkCallback(cb) }
+        }
+        networkCallback = null
         audioEngine.release()
         super.onCleared()
     }

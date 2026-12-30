@@ -102,6 +102,20 @@ data class ForgeProject(
         put("createdAt", FieldValue.serverTimestamp())
         put("updatedAt", FieldValue.serverTimestamp())
     }
+
+    fun toUpdateMap(): Map<String, Any> = buildMap {
+        put("title", title.trim().take(120).ifBlank { "Untitled Project" })
+        put("kind", ProjectKind.safeParse(kind).name)
+        put("prompt", prompt.take(8000))
+        put("code", code.take(200000))
+        put("language", language.trim().take(32).ifBlank { "html" })
+        aspectRatio.take(16).takeIf { it.isNotBlank() }?.let { put("aspectRatio", it) }
+        resolution.take(16).takeIf { it.isNotBlank() }?.let { put("resolution", it) }
+        modelName.take(80).takeIf { it.isNotBlank() }?.let { put("modelName", it) }
+        put("tags", tags.map { it.take(24) }.take(10))
+        put("starred", starred)
+        put("updatedAt", FieldValue.serverTimestamp())
+    }
 }
 
 @Keep
@@ -125,6 +139,12 @@ data class ChatMessage(
         put("modelName", modelName.take(80).ifBlank { "gemini-4-hydrogen" })
         attachmentLabel.take(160).takeIf { it.isNotBlank() }?.let { put("attachmentLabel", it) }
         put("createdAt", FieldValue.serverTimestamp())
+        put("updatedAt", FieldValue.serverTimestamp())
+    }
+
+    fun toUpdateMap(): Map<String, Any> = buildMap {
+        put("text", text.take(40000).ifBlank { " " })
+        attachmentLabel.take(160).takeIf { it.isNotBlank() }?.let { put("attachmentLabel", it) }
         put("updatedAt", FieldValue.serverTimestamp())
     }
 }
@@ -154,6 +174,15 @@ data class BrainItem(
             "updatedAt" to FieldValue.serverTimestamp()
         )
     }
+
+    fun toUpdateMap(): Map<String, Any> = mapOf(
+        "category" to BrainCategory.safeParse(category).name,
+        "title" to title.trim().take(120).ifBlank { "Untitled Entry" },
+        "content" to content.trim().take(24000).ifBlank { "-" },
+        "enabled" to enabled,
+        "tags" to tags.map { it.take(24) }.take(10),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
 }
 
 @Keep
@@ -185,6 +214,20 @@ data class ConnectorItem(
             "updatedAt" to FieldValue.serverTimestamp()
         )
     }
+
+    /**
+     * Mutable-field allowlist matching `firestore.rules` for connectors.
+     * Intentionally excludes immutable `userId`, `createdAt`, and `kind`.
+     */
+    fun toUpdateMap(): Map<String, Any> = mapOf(
+        "name" to name.trim().take(100).ifBlank { "Connector" },
+        "endpointOrRepo" to endpointOrRepo.trim().take(300).ifBlank { "local" },
+        "modelId" to modelId.trim().take(120),
+        "description" to description.trim().take(1000),
+        "enabled" to enabled,
+        "hasKey" to hasKey,
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
 }
 
 @Keep
@@ -210,6 +253,14 @@ data class DeployRecord(
             "updatedAt" to FieldValue.serverTimestamp()
         )
     }
+
+    fun toUpdateMap(): Map<String, Any> = mapOf(
+        "projectTitle" to projectTitle.trim().take(120).ifBlank { "Project" },
+        "target" to DeployTarget.safeParse(target).name,
+        "configText" to configText.take(60000).ifBlank { "# Config" },
+        "status" to if (status == "EXPORTED") "EXPORTED" else "READY",
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
 }
 
 // --- Room Entities (Offline-First Local Cache) ---

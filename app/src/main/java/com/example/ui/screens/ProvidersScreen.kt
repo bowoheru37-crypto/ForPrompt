@@ -138,7 +138,7 @@ fun ProvidersScreen(
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Protected by App Check. Zero API key needed. Automatic failover to flash-lite for fast responses.",
+                        text = "Protected by App Check. Zero API key needed. Automatic failover to flash-lite for fast responses, plus multimodal & image generation.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -268,7 +268,7 @@ fun ProvidersScreen(
                 items(providers, key = { it.id }) { p ->
                     val keyId = remember(p.name) { ForgeViewModel.providerKeyId(p.name) }
                     val isRevealed = p.id in revealedKeyIds
-                    val keyDisplay = remember(isRevealed, keyId, p.hasKey, rotatingProvider) {
+                    val keyDisplay = remember(isRevealed, keyId, p.hasKey, p.updatedAtMs) {
                         if (isRevealed) {
                             viewModel.keyStore.getKey(keyId) ?: "No key saved"
                         } else {
@@ -364,7 +364,10 @@ fun ProvidersScreen(
                                 ) { Text("Select") }
                             }
                             Spacer(modifier = Modifier.weight(1f))
-                            IconButton(onClick = { viewModel.deleteConnector(p) }) {
+                            IconButton(onClick = {
+                                revealedKeyIds = revealedKeyIds - p.id
+                                viewModel.deleteConnector(p)
+                            }) {
                                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete provider")
                             }
                         }
@@ -383,6 +386,7 @@ fun ProvidersScreen(
                 rotatingProvider = null
             },
             onClear = {
+                revealedKeyIds = revealedKeyIds - target.id
                 viewModel.removeProviderKey(target)
                 rotatingProvider = null
             }

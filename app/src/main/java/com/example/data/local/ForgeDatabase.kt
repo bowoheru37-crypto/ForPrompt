@@ -8,6 +8,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.CachedBrainItemEntity
@@ -35,6 +36,19 @@ interface ProjectDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: CachedProjectEntity)
 
+    @Query("SELECT * FROM cached_projects WHERE userId = :uid AND id = :id LIMIT 1")
+    suspend fun getById(uid: String, id: String): CachedProjectEntity?
+
+    @Query("UPDATE cached_projects SET synced = 1 WHERE userId = :uid AND id = :id")
+    suspend fun setSynced(uid: String, id: String): Int
+
+    @Transaction
+    suspend fun markSyncedIfMatches(snapshot: CachedProjectEntity): Boolean {
+        val current = getById(snapshot.userId, snapshot.id) ?: return false
+        if (current != snapshot) return false
+        return setSynced(snapshot.userId, snapshot.id) > 0
+    }
+
     @Query("DELETE FROM cached_projects WHERE userId = :uid AND id = :id")
     suspend fun deleteById(uid: String, id: String)
 
@@ -58,6 +72,19 @@ interface MessageDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: CachedMessageEntity)
+
+    @Query("SELECT * FROM cached_messages WHERE userId = :uid AND id = :id LIMIT 1")
+    suspend fun getById(uid: String, id: String): CachedMessageEntity?
+
+    @Query("UPDATE cached_messages SET synced = 1 WHERE userId = :uid AND id = :id")
+    suspend fun setSynced(uid: String, id: String): Int
+
+    @Transaction
+    suspend fun markSyncedIfMatches(snapshot: CachedMessageEntity): Boolean {
+        val current = getById(snapshot.userId, snapshot.id) ?: return false
+        if (current != snapshot) return false
+        return setSynced(snapshot.userId, snapshot.id) > 0
+    }
 
     @Query("DELETE FROM cached_messages WHERE userId = :uid AND id = :id")
     suspend fun deleteById(uid: String, id: String)
@@ -83,6 +110,19 @@ interface BrainDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: CachedBrainItemEntity)
 
+    @Query("SELECT * FROM cached_brain_items WHERE userId = :uid AND id = :id LIMIT 1")
+    suspend fun getById(uid: String, id: String): CachedBrainItemEntity?
+
+    @Query("UPDATE cached_brain_items SET synced = 1 WHERE userId = :uid AND id = :id")
+    suspend fun setSynced(uid: String, id: String): Int
+
+    @Transaction
+    suspend fun markSyncedIfMatches(snapshot: CachedBrainItemEntity): Boolean {
+        val current = getById(snapshot.userId, snapshot.id) ?: return false
+        if (current != snapshot) return false
+        return setSynced(snapshot.userId, snapshot.id) > 0
+    }
+
     @Query("DELETE FROM cached_brain_items WHERE userId = :uid AND id = :id")
     suspend fun deleteById(uid: String, id: String)
 }
@@ -104,6 +144,19 @@ interface ConnectorDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: CachedConnectorEntity)
 
+    @Query("SELECT * FROM cached_connectors WHERE userId = :uid AND id = :id LIMIT 1")
+    suspend fun getById(uid: String, id: String): CachedConnectorEntity?
+
+    @Query("UPDATE cached_connectors SET synced = 1 WHERE userId = :uid AND id = :id")
+    suspend fun setSynced(uid: String, id: String): Int
+
+    @Transaction
+    suspend fun markSyncedIfMatches(snapshot: CachedConnectorEntity): Boolean {
+        val current = getById(snapshot.userId, snapshot.id) ?: return false
+        if (current != snapshot) return false
+        return setSynced(snapshot.userId, snapshot.id) > 0
+    }
+
     @Query("DELETE FROM cached_connectors WHERE userId = :uid AND id = :id")
     suspend fun deleteById(uid: String, id: String)
 }
@@ -124,6 +177,19 @@ interface DeployRecordDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: CachedDeployRecordEntity)
+
+    @Query("SELECT * FROM cached_deploy_records WHERE userId = :uid AND id = :id LIMIT 1")
+    suspend fun getById(uid: String, id: String): CachedDeployRecordEntity?
+
+    @Query("UPDATE cached_deploy_records SET synced = 1 WHERE userId = :uid AND id = :id")
+    suspend fun setSynced(uid: String, id: String): Int
+
+    @Transaction
+    suspend fun markSyncedIfMatches(snapshot: CachedDeployRecordEntity): Boolean {
+        val current = getById(snapshot.userId, snapshot.id) ?: return false
+        if (current != snapshot) return false
+        return setSynced(snapshot.userId, snapshot.id) > 0
+    }
 
     @Query("DELETE FROM cached_deploy_records WHERE userId = :uid AND id = :id")
     suspend fun deleteById(uid: String, id: String)

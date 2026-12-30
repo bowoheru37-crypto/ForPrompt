@@ -170,7 +170,7 @@ object VisualLexiconEngine {
                             impact = o.optInt("impact", 0),
                             promptable = o.optBoolean("promptable", true),
                             modes = modeMap,
-                            tags = List(tagsArr.length()) { tagsArr.getString(it) },
+                            tags = List(tagsArr.length()) { tagsArr.getString(it).lowercase() },
                             note = o.optString("note", "")
                         )
                     )
@@ -196,10 +196,11 @@ object VisualLexiconEngine {
         budgetChars: Int = 900
     ): VisualSelection {
         val tagSet = (tags + "all").map { it.lowercase() }.toSet()
+        val trimmedScene = scene.trim()
         val scored = cachedTerms
             .filter { it.modes[tier] != "o" && it.promptable }
             .map { term ->
-                val hits = term.tags.count { it.lowercase() in tagSet }
+                val hits = term.tags.count { it in tagSet }
                 val relevance = if (hits == 0) 0.15 else 1.0 + hits * 0.6
                 val baseScore = (relevance * term.impact) / (term.cost + 1.0)
                 val finalScore = if (term.id in CORE_IDS) baseScore + 100.0 else baseScore
@@ -209,14 +210,14 @@ object VisualLexiconEngine {
 
         val picked = mutableListOf<VisualTerm>()
         val blocked = mutableSetOf<String>()
-        var used = scene.trim().length
+        var used = trimmedScene.length
 
         for ((term, _) in scored) {
             if (term.id in blocked) continue
-            val isCore = term.id in CORE_IDS
-            if (used + term.token.length + 2 > budgetChars && !isCore) continue
+            val separatorLen = if (used > 0) 2 else 0
+            if (used + term.token.length + separatorLen > budgetChars && picked.isNotEmpty()) continue
             picked.add(term)
-            used += term.token.length + 2
+            used += term.token.length + separatorLen
             cachedConflicts.forEach { group ->
                 if (term.id in group) {
                     group.filter { it != term.id }.forEach { blocked.add(it) }
@@ -237,10 +238,10 @@ object VisualLexiconEngine {
             }
         }
 
-        val fullPrompt = if (picked.isEmpty()) {
-            scene.trim()
-        } else {
-            "${scene.trim()}, ${picked.joinToString(", ") { it.token }}"
+        val fullPrompt = when {
+            picked.isEmpty() -> trimmedScene
+            trimmedScene.isEmpty() -> picked.joinToString(", ") { it.token }
+            else -> "$trimmedScene, ${picked.joinToString(", ") { it.token }}"
         }
 
         return VisualSelection(
@@ -260,7 +261,7 @@ object VisualLexiconEngine {
         val budget = tier.gpuBudget
         val candidates = cachedTerms
             .filter { it.modes[tier] in RUNTIME_MODES }
-            .filter { t -> t.tags.any { it.lowercase() in tagSet } }
+            .filter { t -> t.tags.any { it in tagSet } }
             .sortedByDescending { it.impact.toDouble() / (it.cost + 1.0) }
 
         val enabled = mutableListOf<VisualTerm>()

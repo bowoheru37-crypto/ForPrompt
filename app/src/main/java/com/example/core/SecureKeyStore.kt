@@ -88,29 +88,29 @@ class StudioPreferences(private val context: Context) {
 /**
  * Local device-only API key vault encrypted with Android Keystore AES-256-GCM.
  * Raw API keys for optional third-party providers never leave the device and are
- * never written to Firestore.
+ * never written to Firestore or included in cloud backups.
+ *
+ * Hardening:
+ * - Uses synchronous `.commit()` so write/delete failures are never silently dropped.
+ * - Supports versioned vault key rotation (`rotateKey()`) with rollback on failure.
+ * - Gracefully handles Keystore loss/backup restore without leaving wedged cached keys.
  */
-class SecureKeyStore(context: Context) {
-    private val prefs = context.getSharedPreferences("forge_key_vault", Context.MODE_PRIVATE)
-    private val keyAlias = "forge_studio_vault_key"
-    private val vaultLock = Any()
+class SecureKeyStore(
+    context: Context,
+    private val keyProvider: VaultKeyProvider = AndroidKeystoreVaultKeyProvider()
+) {
+    interface VaultKeyProvider {
+        fun getOrCreateKey(alias: String): SecretKey
+        fun getExistingKey(alias: String): SecretKey?
+        fun deleteKey(alias: String)
+    }
 
-    @Volatile
-    private var cachedSecretKey: SecretKey? = null
-
-    private fun getOrCreateSecretKey(): SecretKey {
-        cachedSecretKey?.let { return it }
-        synchronized(vaultLock) {
-            cachedSecretKey?.let { return it }
-            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-            val existing = keyStore.getKey(keyAlias, null) as? SecretKey
-            if (existing != null) {
-                cachedSecretKey = existing
-                return existing
-            }
+    class AndroidKeystoreVaultKeyProvider : VaultKeyProvider {
+        override fun getOrCreateKey(alias: String): SecretKey {
+            getExistingKey(alias)?.let { return it }
             val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
             val spec = KeyGenParameterSpec.Builder(
-                keyAlias,
+                alias,
                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
             )
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -118,30 +118,81 @@ class SecureKeyStore(context: Context) {
                 .setKeySize(256)
                 .build()
             keyGen.init(spec)
-            val created = keyGen.generateKey()
-            cachedSecretKey = created
-            return created
+            return keyGen.generateKey()
         }
+
+        override fun getExistingKey(alias: String): SecretKey? {
+            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            return keyStore.getKey(alias, null) as? SecretKey
+        }
+
+        override fun deleteKey(alias: String) {
+            runCatching {
+                val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+                if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
+            }
+        }
+    }
+
+    private val prefs = context.getSharedPreferences("forge_key_vault", Context.MODE_PRIVATE)
+    private val activeAliasPref = "__vault_active_alias__"
+    private val defaultAlias = "forge_studio_vault_key"
+    private val keyPrefix = "k_"
+    private val vaultLock = Any()
+
+    @Volatile
+    private var cachedAlias: String? = null
+    @Volatile
+    private var cachedSecretKey: SecretKey? = null
+
+    fun activeKeyAlias(): String = synchronized(vaultLock) {
+        prefs.getString(activeAliasPref, null)?.takeIf { it.isNotBlank() } ?: defaultAlias
+    }
+
+    private fun getOrCreateSecretKey(alias: String = activeKeyAlias()): SecretKey {
+        if (cachedAlias == alias) cachedSecretKey?.let { return it }
+        synchronized(vaultLock) {
+            if (cachedAlias == alias) cachedSecretKey?.let { return it }
+            val key = keyProvider.getOrCreateKey(alias)
+            cachedAlias = alias
+            cachedSecretKey = key
+            return key
+        }
+    }
+
+    private fun encryptWithKey(key: SecretKey, plain: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        val iv = cipher.iv
+        val encrypted = cipher.doFinal(plain.trim().toByteArray(Charsets.UTF_8))
+        val combined = ByteArray(iv.size + encrypted.size)
+        System.arraycopy(iv, 0, combined, 0, iv.size)
+        System.arraycopy(encrypted, 0, combined, iv.size, encrypted.size)
+        return Base64.encodeToString(combined, Base64.NO_WRAP)
+    }
+
+    private fun decryptWithKey(key: SecretKey, encoded: String): String? {
+        val combined = Base64.decode(encoded, Base64.NO_WRAP)
+        if (combined.size <= 12) return null
+        val iv = combined.copyOfRange(0, 12)
+        val cipherText = combined.copyOfRange(12, combined.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(cipherText), Charsets.UTF_8)
     }
 
     fun saveKey(providerId: String, rawKey: String): Boolean = synchronized(vaultLock) {
         if (providerId.isBlank()) return false
         return try {
             if (rawKey.isBlank()) {
-                prefs.edit().remove("k_$providerId").apply()
-                return true
+                return removeKey(providerId)
             }
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
-            val iv = cipher.iv
-            val encrypted = cipher.doFinal(rawKey.trim().toByteArray(Charsets.UTF_8))
-            val combined = ByteArray(iv.size + encrypted.size)
-            System.arraycopy(iv, 0, combined, 0, iv.size)
-            System.arraycopy(encrypted, 0, combined, iv.size, encrypted.size)
-            val encoded = Base64.encodeToString(combined, Base64.NO_WRAP)
-            prefs.edit().putString("k_$providerId", encoded).apply()
-            true
+            val encoded = encryptWithKey(getOrCreateSecretKey(), rawKey)
+            prefs.edit().putString("$keyPrefix$providerId", encoded).commit()
         } catch (e: Exception) {
+            // Invalidate cached key handle in case the Keystore entry was invalidated/wiped
+            cachedSecretKey = null
+            cachedAlias = null
             Log.e("SecureKeyStore", "Failed to encrypt key for $providerId", e)
             false
         }
@@ -150,24 +201,102 @@ class SecureKeyStore(context: Context) {
     fun getKey(providerId: String): String? = synchronized(vaultLock) {
         if (providerId.isBlank()) return null
         return try {
-            val encoded = prefs.getString("k_$providerId", null) ?: return null
-            val combined = Base64.decode(encoded, Base64.NO_WRAP)
-            if (combined.size <= 12) return null
-            val iv = combined.copyOfRange(0, 12)
-            val cipherText = combined.copyOfRange(12, combined.size)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(128, iv))
-            String(cipher.doFinal(cipherText), Charsets.UTF_8)
+            val encoded = prefs.getString("$keyPrefix$providerId", null) ?: return null
+            decryptWithKey(getOrCreateSecretKey(), encoded)
         } catch (e: Exception) {
+            cachedSecretKey = null
+            cachedAlias = null
             Log.e("SecureKeyStore", "Failed to decrypt key for $providerId", e)
             null
         }
     }
 
-    fun removeKey(providerId: String) = synchronized(vaultLock) {
-        if (providerId.isBlank()) return
-        prefs.edit().remove("k_$providerId").apply()
+    /**
+     * Deletes a stored key synchronously. Returns `false` if storage refused to commit deletion.
+     */
+    fun removeKey(providerId: String): Boolean = synchronized(vaultLock) {
+        if (providerId.isBlank()) return false
+        return try {
+            prefs.edit().remove("$keyPrefix$providerId").commit()
+        } catch (e: Exception) {
+            Log.e("SecureKeyStore", "Failed to remove key for $providerId", e)
+            false
+        }
     }
+
+    /**
+     * Removes any undecryptable/orphaned vault entries left behind after a backup restore or
+     * Keystore reset. Returns the count of evicted entries.
+     */
+    fun purgeUnreadableEntries(): Int = synchronized(vaultLock) {
+        val entries = prefs.all.filterKeys { it.startsWith(keyPrefix) }
+        if (entries.isEmpty()) return 0
+        val editor = prefs.edit()
+        var evicted = 0
+        val key = runCatching { getOrCreateSecretKey() }.getOrNull()
+        for ((prefKey, value) in entries) {
+            val encoded = value as? String
+            val readable = if (encoded == null || key == null) {
+                false
+            } else {
+                runCatching { decryptWithKey(key, encoded) != null }.getOrElse { false }
+            }
+            if (!readable) {
+                editor.remove(prefKey)
+                evicted++
+            }
+        }
+        return if (evicted > 0 && editor.commit()) evicted else 0
+    }
+
+    /**
+     * Rotates the vault encryption key atomically:
+     * 1. Generates a fresh AES-256-GCM key under a new alias.
+     * 2. Re-encrypts every readable secret with the new key.
+     * 3. Commits all re-encrypted entries + the new active alias together.
+     * 4. Deletes the previous Keystore alias only after the commit succeeds.
+     * On any failure, leaves the existing active alias and ciphertext untouched.
+     */
+    fun rotateKey(newAlias: String = "${defaultAlias}_${System.currentTimeMillis()}"): Boolean =
+        synchronized(vaultLock) {
+            val oldAlias = activeKeyAlias()
+            if (newAlias.isBlank() || newAlias == oldAlias) return false
+            return try {
+                val oldKey = keyProvider.getExistingKey(oldAlias)
+                val newKey = keyProvider.getOrCreateKey(newAlias)
+                val editor = prefs.edit()
+                var reEncrypted = 0
+                for ((prefKey, rawVal) in prefs.all) {
+                    if (!prefKey.startsWith(keyPrefix)) continue
+                    val encoded = rawVal as? String ?: continue
+                    val plain = if (oldKey != null) {
+                        runCatching { decryptWithKey(oldKey, encoded) }.getOrNull()
+                    } else null
+                    if (plain != null) {
+                        editor.putString(prefKey, encryptWithKey(newKey, plain))
+                        reEncrypted++
+                    } else {
+                        // Drop unreadable restored/corrupted entries rather than failing rotation
+                        editor.remove(prefKey)
+                    }
+                }
+                editor.putString(activeAliasPref, newAlias)
+                val committed = editor.commit()
+                if (!committed) {
+                    keyProvider.deleteKey(newAlias)
+                    return false
+                }
+                cachedAlias = newAlias
+                cachedSecretKey = newKey
+                keyProvider.deleteKey(oldAlias)
+                Log.i("SecureKeyStore", "Vault key rotated cleanly ($reEncrypted entries re-encrypted).")
+                true
+            } catch (e: Exception) {
+                runCatching { keyProvider.deleteKey(newAlias) }
+                Log.e("SecureKeyStore", "Vault key rotation failed; previous key preserved", e)
+                false
+            }
+        }
 
     fun getMaskedHint(providerId: String): String {
         val value = getKey(providerId) ?: return "No key saved"

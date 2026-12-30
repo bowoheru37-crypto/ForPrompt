@@ -3,8 +3,8 @@ package com.example.data
 /**
  * Single source of truth for Forge Studio's complete starter ecosystem:
  * Knowledge, Memory, Modular Skills, and Plugin Connectors across all generators
- * (Web, Game, Image, Audio/Music, Video/Storyboard, Code) and all 7 runtimes
- * (Node.js, Python, Lua, Go, Rust, WebAssembly, C).
+ * (Web, Game, Image, Audio/Music, Video/Storyboard, Code) and all 9 runtimes
+ * (Node.js, Python, Lua, Go, Rust, WebAssembly, C, Blood, Mungil).
  */
 data class EcosystemBrainSeed(
     val category: BrainCategory,
@@ -27,7 +27,7 @@ object EcosystemCatalog {
         EcosystemPluginSeed("Brain Context", "tool://auto-brain", "Inject enabled Knowledge, Memory & Skills into prompts"),
         EcosystemPluginSeed("SAF Export", "tool://saf-bundle", "Zero-permission upload/download for HTML, ZIP, PNG, WAV & JSON"),
         EcosystemPluginSeed("Node.js / WASM Engine", "runtime://local-v8-wasm", "Offline Chromium V8 + Node shims & native WebAssembly runner"),
-        EcosystemPluginSeed("Lua & Python Engine", "runtime://local-lua-python", "Offline pure-Kotlin Lua 5.x core & Python-Lite interpreters"),
+        EcosystemPluginSeed("Kotlin Micro-Engines", "runtime://local-lua-python-blood-mungil", "Offline pure-Kotlin Lua 5.x, Python-Lite, Blood effects subset & Mungil ID/EN"),
         EcosystemPluginSeed("Cloud Compiler Sandbox", "https://wandbox.org", "Real online GCC (C), Go, Rust, CPython, Node & Lua compiler API"),
         EcosystemPluginSeed("GitHub Repo Cloner", "tool://github-cloner", "Safe ZIP clone (25 MB limit, Zip-Slip protected) into offline browser")
     )
@@ -35,9 +35,9 @@ object EcosystemCatalog {
     val knowledgePack: List<EcosystemBrainSeed> = listOf(
         EcosystemBrainSeed(
             category = BrainCategory.KNOWLEDGE,
-            title = "Polyglot 7-Runtime Guide",
-            content = "Forge Studio runs 7 languages: Node.js/JS (offline V8 + Buffer/path/util/process/events/assert shims), Python (offline Python-Lite core or full CPython via Cloud), Lua (offline Lua 5.x core), WebAssembly (offline WAT assembler & .wasm binary runner), Go, Rust, and C (compiled live via Wandbox or custom Piston endpoint).",
-            tags = listOf("runtime", "nodejs", "python", "lua", "go", "rust", "wasm", "c")
+            title = "Polyglot 9-Runtime Guide",
+            content = "Forge Studio runs 9 languages: Node.js/JS (offline V8 + Buffer/path/util/process/events/assert shims), Python (offline Python-Lite core or full CPython via Cloud), Lua (offline Lua 5.x core), WebAssembly (offline WAT assembler & .wasm binary runner), Blood (offline algebraic-effects subset inspired by blood-lang.org), Mungil (built-in tiny bilingual ID/EN micro-script), plus Go, Rust, and C (compiled live via Wandbox or custom Piston endpoint).",
+            tags = listOf("runtime", "nodejs", "python", "lua", "go", "rust", "wasm", "c", "blood", "mungil")
         ),
         EcosystemBrainSeed(
             category = BrainCategory.KNOWLEDGE,
@@ -75,7 +75,7 @@ object EcosystemCatalog {
         EcosystemBrainSeed(
             category = BrainCategory.MEMORY,
             title = "Preferred Output Format",
-            content = "Return complete, runnable single-file artifacts ready for Codex, Live WebView Preview, or Runtime Lab (Node.js, Python, Lua, Go, Rust, WAT/WASM, C) with brief explanation and zero placeholders.",
+            content = "Return complete, runnable single-file artifacts ready for Codex, Live WebView Preview, or Runtime Lab (Node.js, Python, Lua, Go, Rust, WAT/WASM, C, Blood, Mungil) with brief explanation and zero placeholders.",
             tags = listOf("output", "workflow")
         )
     )
@@ -120,14 +120,14 @@ object EcosystemCatalog {
         EcosystemBrainSeed(
             category = BrainCategory.SKILL,
             title = "Polyglot Systems Coder",
-            content = "Write clean, zero-dependency, compiler-ready code in Go, Rust, C (C17), or WebAssembly Text (WAT i32 modules). Avoid unsafe/unbounded allocations, handle edge cases, print clear output, and return runnable source only.",
-            tags = listOf("go", "rust", "c", "wasm", "systems")
+            content = "Write clean, zero-dependency, compiler-ready code in Go, Rust, C (C17), WebAssembly Text (WAT i32 modules), or Blood (algebraic effects with effect/handler/perform/resume). Avoid unsafe/unbounded allocations, handle edge cases, print clear output, and return runnable source only.",
+            tags = listOf("go", "rust", "c", "wasm", "blood", "systems")
         ),
         EcosystemBrainSeed(
             category = BrainCategory.SKILL,
             title = "Script Automator",
-            content = "Build concise, self-contained automation scripts for Node.js (using core shims like path, Buffer, events, assert), Python 3 (stdlib-only), or Lua 5.x (tables/math/string). Return clean runnable code ready for instant on-device execution.",
-            tags = listOf("nodejs", "python", "lua", "automation")
+            content = "Build concise, self-contained automation scripts for Node.js (core shims: path, Buffer, events, assert), Python 3 (stdlib-only), Lua 5.x (tables/math/string), or Mungil (tiny bilingual ID/EN micro-script). Return clean runnable code ready for instant on-device execution.",
+            tags = listOf("nodejs", "python", "lua", "mungil", "automation")
         )
     )
 

@@ -3,6 +3,9 @@ name: Android CI
 on:
   push:
     branches: ["main", "integration/*"]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
   pull_request:
     branches: ["main"]
 
@@ -26,11 +29,11 @@ jobs:
 
       - name: Static secret & policy sanity check
         run: |
-          if grep -rnIE 'AIza[0-9A-Za-z_-]{35}|BEGIN (RSA |EC |)PRIVATE KEY|signInAnonymously\(' app/src/main; then
-            echo "Disallowed secret pattern or anonymous auth detected"
+          if grep -rnIE 'AIza[0-9A-Za-z_-]{35}|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|BEGIN (RSA |EC |)PRIVATE KEY|signInAnonymously\(|\.body\?\.string\(\)|\.body\.string\(\)' app/src/main; then
+            echo "Disallowed secret pattern, anonymous auth, or unbounded body read detected"
             exit 1
           fi
-          if grep -rnE 'READ_EXTERNAL_STORAGE|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO' app/src/main/AndroidManifest.xml; then
+          if grep -rnE 'READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO' app/src/main/AndroidManifest.xml; then
             echo "Broad storage permission detected"
             exit 1
           fi
