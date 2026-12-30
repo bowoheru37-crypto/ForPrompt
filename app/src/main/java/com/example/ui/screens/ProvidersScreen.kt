@@ -109,6 +109,18 @@ fun ProvidersScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            item(key = "provider_routing_disclosure") {
+                ForgeCard(modifier = Modifier.widthIn(max = 760.dp)) {
+                    Text("Generation routing", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "AI generation currently uses Firebase AI Logic and requires a configured Firebase app plus internet access. " +
+                            "Custom provider profiles can be saved and connection-tested, but selecting one does not route generation to it yet.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             // Built-in Firebase AI Logic card
             item(key = "builtin_firebase") {
                 val isBuiltInSelected = activeProviderId == "firebase_ai_logic"
@@ -325,7 +337,7 @@ fun ProvidersScreen(
                             if (isActive) {
                                 Icon(
                                     imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = "Selected provider",
+                                    contentDescription = "Selected provider profile; not an active generation route",
                                     tint = MaterialTheme.colorScheme.tertiary,
                                     modifier = Modifier.size(22.dp)
                                 )
@@ -385,7 +397,7 @@ fun ProvidersScreen(
                                 OutlinedButton(
                                     onClick = { viewModel.setActiveProvider(p.id) },
                                     modifier = Modifier.height(48.dp)
-                                ) { Text("Select") }
+                                ) { Text("Select profile") }
                             }
                             Spacer(modifier = Modifier.weight(1f))
                             IconButton(onClick = { viewModel.deleteConnector(p) }) {
