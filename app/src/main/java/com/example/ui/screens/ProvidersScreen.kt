@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.CachedConnectorEntity
 import com.example.data.ConnectorKind
 import com.example.data.FreeProviderTemplates
+import com.google.firebase.FirebaseApp
 import com.example.ui.ForgeViewModel
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ForgeCard
@@ -68,6 +69,10 @@ fun ProvidersScreen(
     val connectors by viewModel.connectors.collectAsStateWithLifecycle()
     val testResults by viewModel.providerTestResult.collectAsStateWithLifecycle()
     val activeProviderId by viewModel.activeProviderId.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val hasDefaultFirebaseApp = remember(context) {
+        FirebaseApp.getApps(context).any { it.name == FirebaseApp.DEFAULT_APP_NAME }
+    }
 
     val providers = remember(connectors) {
         connectors.filter { it.kind == ConnectorKind.PROVIDER.name }
@@ -105,7 +110,8 @@ fun ProvidersScreen(
         ) {
             // Built-in Firebase AI Logic card
             item(key = "builtin_firebase") {
-                val isBuiltInActive = activeProviderId == "firebase_ai_logic"
+                val isBuiltInSelected = activeProviderId == "firebase_ai_logic"
+                val isBuiltInActive = isBuiltInSelected && hasDefaultFirebaseApp
                 ForgeCard(
                     modifier = Modifier.widthIn(max = 760.dp),
                     borderColor = if (isBuiltInActive) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.7f)
@@ -124,22 +130,36 @@ fun ProvidersScreen(
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
-                        if (isBuiltInActive) {
-                            StatusPill(
-                                icon = Icons.Rounded.VerifiedUser,
-                                label = "Active",
-                                tint = MaterialTheme.colorScheme.tertiary
-                            )
-                        } else {
-                            OutlinedButton(
-                                onClick = { viewModel.setActiveProvider("firebase_ai_logic") },
-                                modifier = Modifier.height(48.dp)
-                            ) { Text("Use") }
+                        when {
+                            !hasDefaultFirebaseApp -> {
+                                StatusPill(
+                                    icon = Icons.Rounded.NetworkCheck,
+                                    label = "Not configured",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+                            isBuiltInActive -> {
+                                StatusPill(
+                                    icon = Icons.Rounded.VerifiedUser,
+                                    label = "Active",
+                                    tint = MaterialTheme.colorScheme.tertiary
+                                )
+                            }
+                            else -> {
+                                OutlinedButton(
+                                    onClick = { viewModel.setActiveProvider("firebase_ai_logic") },
+                                    modifier = Modifier.height(48.dp)
+                                ) { Text("Use") }
+                            }
                         }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Protected by App Check. Zero API key needed. Automatic failover to flash-lite for fast responses.",
+                        text = if (hasDefaultFirebaseApp) {
+                            "Uses Firebase AI Logic. Requires internet access and valid Firebase App Check configuration; no provider API key is stored in the device vault. Automatic model failover is available for retryable service errors."
+                        } else {
+                            "Unavailable in this installation: the default Firebase app is not configured. Cloud AI generation needs Firebase configuration and internet access. Local workspace, saved projects, and on-device runtimes remain available offline."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
