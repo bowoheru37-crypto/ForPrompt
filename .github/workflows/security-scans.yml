@@ -58,6 +58,62 @@ jobs:
         run: python -m pip install --disable-pip-version-check mobsfscan==1.2.0
       - name: Scan Android source and generate SARIF baseline
         run: mobsfscan app/src --type android --sarif --output mobsfscan.sarif --no-fail
+      - name: Triage Gradle-derived task-hijacking source-scan finding
+        run: |
+          python - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+
+          gradle = Path("app/build.gradle.kts").read_text(encoding="utf-8")
+          manifest = Path("app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+          match = re.search(r"\\btargetSdk\\s*=\\s*(\\d+)", gradle)
+          if not match:
+              raise SystemExit("Could not verify targetSdk from app/build.gradle.kts")
+          target_sdk = int(match.group(1))
+          if target_sdk < 29:
+              raise SystemExit(f"StrandHogg platform mitigation requires targetSdk >= 29; found {target_sdk}")
+          if not re.search(r'android:taskAffinity\\s*=\\s*""', manifest):
+              raise SystemExit('MainActivity must keep android:taskAffinity="" as defense in depth')
+
+          sarif_path = Path("mobsfscan.sarif")
+          sarif = json.loads(sarif_path.read_text(encoding="utf-8"))
+          for run in sarif.get("runs", []):
+              rules = {
+                  rule.get("id"): rule
+                  for rule in run.get("tool", {}).get("driver", {}).get("rules", [])
+              }
+              for result in run.get("results", []):
+                  rule_id = result.get("ruleId", "")
+                  rule = rules.get(rule_id, {})
+                  severity = float(rule.get("properties", {}).get("security-severity", 0) or 0)
+                  if severity >= 7.0 and rule_id != "android_task_hijacking2":
+                      raise SystemExit(f"Untriaged high-severity MobSFScan finding: {rule_id} ({severity})")
+                  if rule_id == "android_task_hijacking2":
+                      locations = result.get("locations", [])
+                      paths = [
+                          location.get("physicalLocation", {}).get("artifactLocation", {}).get("uri", "")
+                          for location in locations
+                      ]
+                      if not paths or any(path != "app/src/main/AndroidManifest.xml" for path in paths):
+                          raise SystemExit("Unexpected location for task-hijacking finding; manual review required")
+                      suppressions = result.setdefault("suppressions", [])
+                      suppressions.append({
+                          "kind": "external",
+                          "status": "accepted",
+                          "justification": (
+                              f"Reviewed source-only false positive: app/build.gradle.kts declares "
+                              f"targetSdk={target_sdk} (>=29), which satisfies the platform-level "
+                              "StrandHogg 2.0 mitigation stated by this MobSFScan rule; "
+                              'MainActivity also sets android:taskAffinity="". '
+                              "The source-only scan cannot resolve the Gradle DSL target SDK. "
+                              "singleInstance is intentionally not used because it would alter "
+                              "the launcher task/navigation model."
+                          ),
+                      })
+          sarif_path.write_text(json.dumps(sarif, indent=2) + "\\n", encoding="utf-8")
+          print(f"MobSFScan triage passed: verified targetSdk={target_sdk}, empty launcher task affinity.")
+          PY
       - name: Upload MobSFScan SARIF for review
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
