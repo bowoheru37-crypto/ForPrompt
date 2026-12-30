@@ -138,7 +138,7 @@ data class ChatMessage(
     val sessionId: String = "default",
     val role: String = "user",
     val text: String = "",
-    val modelName: String = "gemini-4-hydrogen",
+    val modelName: String = AiModelCatalog.GEMINI_HYDROGEN,
     val attachmentLabel: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -148,7 +148,7 @@ data class ChatMessage(
         put("sessionId", sessionId.take(64).ifBlank { "default" })
         put("role", if (role == "model") "model" else "user")
         put("text", text.take(40000).ifBlank { " " })
-        put("modelName", modelName.take(80).ifBlank { "gemini-4-hydrogen" })
+        put("modelName", modelName.take(80).ifBlank { AiModelCatalog.GEMINI_HYDROGEN })
         attachmentLabel.take(160).takeIf { it.isNotBlank() }?.let { put("attachmentLabel", it) }
         put("createdAt", FieldValue.serverTimestamp())
         put("updatedAt", FieldValue.serverTimestamp())
