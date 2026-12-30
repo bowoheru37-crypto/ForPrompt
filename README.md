@@ -119,3 +119,6 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 CI #119 passed on exact HEAD `fb6cb7300722095180c16bd9a8a359dbc69ccf2e`, including the five new DNS tests. CI #121 exposed a regression-test setup error: the fake DNS was injected after, rather than before, the guarded-DNS wrapper. The factory/test seam is corrected so every injected system DNS is wrapped by the production guard; CI #122 will verify the corrected snapshot.
 
 Emulator success is not physical-device proof. No zero-defect, complete-security or 100% completion claim is made. Keep issue #1 open until mandatory evidence is complete or residual risks are explicitly accepted.
+
+
+Latest correction commit: `13c7b19c857502b251c8fd88c161f24d40ff750c`. CI #122 is the required exact-head validation; CI #121's single test failure remains in the history and is not counted as a pass.
