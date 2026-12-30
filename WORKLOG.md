@@ -178,3 +178,15 @@ This entry supersedes older branch-count and CI-current-head statements above. E
 - The new workflow is an important security improvement, but dependency locking/scanning and full-history secret scanning are not yet proven green. Review scanner scope, lockfile artifact flow and actual findings after completion.
 - Issue #1 remains the only open issue; no open PRs. No merge to main, force-push, history rewrite, branch deletion or file deletion.
 - Existing device, API 24/25/Maestro, live Firebase, adversarial archive/network, vault lifecycle, broader SAST/license/provenance, production identity, release and branch-protection gates remain open.
+
+
+## Dependency vulnerability triage — 2026-12-30 20:13 WIB
+
+- Latest Android CI #166 passed on `fcd2fe90b9896e04ea3669c1a9806e4fb6d94cf1`: Android build/lint/unit-Robolectric/instrumented tests and Firestore emulator tests passed.
+- Latest security workflow #3 failed only at OSV dependency scanning. Secret scan (full Git history), Android MobSFScan baseline, and npm/Gradle dependency lock resolution passed.
+- OSV identified three Medium advisories across two npm packages: `glob 10.5.0` (GHSA-3g3m-2fjr-6pw4; fixed 13.0.7) and `minimatch 9.0.9` (GHSA-c859-jr93-m5j4; fixed 11.0.8; GHSA-g3hv-75wg-m249; fixed 11.0.1). The vulnerable entries are nested under `archiver-utils` and `exegesis` in the generated npm dependency graph.
+- Remediation committed on this branch: `35f595a82abff02b41d5d7fc1141b0548955c533` replaces narrow package-scoped glob overrides with a single root npm override forcing patched `glob@14.0.9`. This should remove vulnerable glob 10 and its minimatch 9 dependency chain. This is **pending exact-head OSV confirmation**, not yet marked fixed.
+- The security workflow regenerates package-lock with `npm install --package-lock-only` before `npm ci` and scans the regenerated lockfile artifact. The checked-in lockfile must be reconciled with the effective generated graph before final acceptance; do not treat a green ephemeral scan as proof that the committed lock is current.
+- Do not suppress OSV findings or set `fail-on-vuln=false`. Retain fail-closed scanning and verify the next OSV report contains no affected package.
+- Android CI #165 failed at unit/Robolectric tests; the immediately subsequent #166 passed on a newer exact SHA. Keep the failure in history; do not rewrite or delete it.
+- Current comparison and branch inventory must be refreshed after this checkpoint; no promotion to main is authorized.
