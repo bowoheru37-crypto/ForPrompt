@@ -3,7 +3,6 @@ package com.example.core
 import android.util.Log
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
-import org.json.JSONObject
 
 enum class OperationType(val value: String) {
     CREATE("create"),
@@ -22,10 +21,13 @@ enum class OperationType(val value: String) {
 internal fun safeFirestoreDiagnosticSummary(
     errorCode: String,
     operationType: OperationType
-): String = JSONObject().apply {
-    put("errorCode", errorCode)
-    put("operationType", operationType.value)
-}.toString()
+): String {
+    // Both fields are sourced from an enum/class name, so no user-controlled value
+    // or JSON/Android runtime dependency is required for this diagnostic record.
+    val safeCode = errorCode.filter { it.isLetterOrDigit() || it == '_' }.take(80)
+        .ifBlank { "UnknownError" }
+    return "errorCode=$safeCode;operationType=${operationType.value}"
+}
 
 fun handleFirestoreError(
     exception: Throwable,
