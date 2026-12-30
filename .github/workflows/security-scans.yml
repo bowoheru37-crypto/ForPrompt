@@ -81,9 +81,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - name: Regenerate npm lockfile for reviewed overrides
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-      - name: Install exact npm dependency graph
+      - name: Install the committed npm dependency graph
         run: npm ci --no-audit --no-fund
       - name: Set up Java 25 for Firebase Emulator Suite
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -103,8 +101,10 @@ jobs:
           packages: 'platforms;android-37.0 build-tools;37.0.0'
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - name: Resolve and lock all patched app configurations
-        run: ./gradlew --no-daemon :app:dependencies --write-locks
+      - name: Verify committed Android dependency locks are reproducible
+        run: |
+          ./gradlew --no-daemon :app:dependencies --write-locks
+          git diff --exit-code -- app/gradle.lockfile
       - name: Verify both dependency lockfiles
         run: |
           test -s package-lock.json
