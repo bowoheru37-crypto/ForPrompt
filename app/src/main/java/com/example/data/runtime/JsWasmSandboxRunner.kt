@@ -41,6 +41,9 @@ class JsWasmSandboxRunner(private val appContext: Context) {
 
     companion object {
         private const val MAX_HTML_CHARS = 512 * 1024
+        private const val MAX_WASM_HTML_CHARS = 6 * 1024 * 1024
+        private const val MAX_WASM_BYTES = 4 * 1024 * 1024
+        private const val MAX_NODE_SOURCE_CHARS = 64 * 1024
         private const val MAX_LOG_ENTRIES = 250
         private const val MAX_LOG_BYTES = 48_000
         private const val MAX_TIMERS = 16
@@ -150,6 +153,18 @@ class JsWasmSandboxRunner(private val appContext: Context) {
         stdin: String = "",
         probeExpr: String = ""
     ): ExecutionResult {
+        if (code.length > MAX_NODE_SOURCE_CHARS) {
+            return ExecutionResult(
+                language = RuntimeLanguage.NODE_JS,
+                modeUsed = "ON-DEVICE",
+                compilerName = "Chromium V8 + Node.js Shims",
+                stdout = "",
+                stderr = "Node.js source exceeds the 64 KiB on-device execution limit.",
+                exitCode = 1,
+                elapsedMs = 0L,
+                ok = false
+            )
+        }
         val encodedCode = Base64.encodeToString(code.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         val encodedStdin = Base64.encodeToString(stdin.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         val encodedProbe = Base64.encodeToString(probeExpr.trim().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
@@ -499,6 +514,18 @@ class JsWasmSandboxRunner(private val appContext: Context) {
 
     @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
     suspend fun runWasmBytes(wasmBytes: ByteArray): ExecutionResult {
+        if (wasmBytes.isEmpty() || wasmBytes.size > MAX_WASM_BYTES) {
+            return ExecutionResult(
+                language = RuntimeLanguage.WASM,
+                modeUsed = "ON-DEVICE",
+                compilerName = "Chromium WebAssembly Engine",
+                stdout = "",
+                stderr = "WASM binary must be between 1 byte and 4 MiB.",
+                exitCode = 1,
+                elapsedMs = 0L,
+                ok = false
+            )
+        }
         val b64 = Base64.encodeToString(wasmBytes, Base64.NO_WRAP)
         val html = """
             <!DOCTYPE html><html><head><meta charset="utf-8"></head><body><script>
@@ -532,7 +559,9 @@ class JsWasmSandboxRunner(private val appContext: Context) {
         return evalHtml(
             html = html,
             language = RuntimeLanguage.WASM,
-            compilerName = "Chromium WebAssembly Engine"
+            compilerName = "Chromium WebAssembly Engine",
+            maxHtmlChars = MAX_WASM_HTML_CHARS,
+            maxHtmlDescription = "6 MiB"
         )
     }
 
@@ -541,15 +570,17 @@ class JsWasmSandboxRunner(private val appContext: Context) {
     private suspend fun evalHtml(
         html: String,
         language: RuntimeLanguage,
-        compilerName: String
+        compilerName: String,
+        maxHtmlChars: Int = MAX_HTML_CHARS,
+        maxHtmlDescription: String = "512 KiB"
     ): ExecutionResult {
-        if (html.length > MAX_HTML_CHARS) {
+        if (html.length > maxHtmlChars) {
             return ExecutionResult(
                 language = language,
                 modeUsed = "ON-DEVICE",
                 compilerName = compilerName,
                 stdout = "",
-                stderr = "Sandbox document exceeds the 512 KiB on-device execution limit.",
+                stderr = "Sandbox document exceeds the $maxHtmlDescription on-device execution limit.",
                 exitCode = 1,
                 elapsedMs = 0L,
                 ok = false
