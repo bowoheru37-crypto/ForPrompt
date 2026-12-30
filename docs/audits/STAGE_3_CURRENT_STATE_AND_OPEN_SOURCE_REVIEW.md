@@ -311,3 +311,45 @@ Target device acceptance includes itel A70 class hardware (Android 13 / low-memo
 ### Execution record
 - 2026-12-30 07:17 +0700: Rechecked repository metadata, branches, issue/PR inventory, compare counts, latest commit, and CI #95 job/step conclusions.
 - 2026-12-30 07:17 +0700: Confirmed README and earlier audit status snapshots were stale relative to the live 101-ahead branch and CI #95; this section supersedes those snapshots without deleting historical evidence.
+
+
+## 10. Verified audit refresh — 2026-12-30 (CI #96)
+
+### Exact repository state
+- Default branch `main`: `78fb3b56c879edf456d967cd83cebf7873793282`; unchanged.
+- Active branch: `integration/forprompt-comprehensive-audit`.
+- Integration comparison: **103 commits ahead, 0 behind** main; merge base is main HEAD.
+- The latest commit at the start of this refresh was `c3cbdadbd4be87f73d4efe7f15b41699b661ba94` (README status refresh).
+- Branch inventory: only `main` and `integration/forprompt-comprehensive-audit`.
+- Issue inventory: #1 is the only open issue; no closed issues returned by the repository search. PR inventory: no open PRs; PR #2 is closed/merged and was a main→integration reconciliation, not production promotion.
+
+### CI #96 — exact documentation-head evidence
+- Run: [Android CI #96](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52644484617).
+- Head: `c3cbdadbd4be87f73d4efe7f15b41699b661ba94`.
+- Conclusion: **success**; both jobs and every listed step completed successfully.
+- Android job: JDK 17/Android SDK setup, static secret and permission policy, unit/Robolectric tests, lint, ephemeral debug keystore, debug APK assembly, release signing fail-closed checks, APK upload, KVM/TCG setup and API 35 instrumented tests all passed.
+- Firestore job: Node.js 24, Java 25, locked npm installation and Firestore security-rules emulator tests all passed.
+- CI #96 validates the documentation commit and unchanged application source at this exact SHA. It does not establish physical-device, production Firebase, or complete adversarial security acceptance.
+
+### Tree reconciliation findings
+- `app/src/main/java/com/example/data/network/EndpointPolicy.kt` was removed from integration and its responsibility is now represented by `RemoteEndpointPolicy.kt`; callers in `IntegrationsClient.kt` use guarded DNS, HTTPS validation and disabled redirects. This is a consolidation, not evidence that every endpoint edge case is accepted; the full DNS/IPv6/redirect adversarial matrix remains open.
+- `app/src/main/java/com/example/data/repository/SnapshotReconciler.kt` was removed and snapshot reconciliation logic is now located in `ForgeRepository.kt`. This is a responsibility consolidation; repository-level conflict, empty snapshot, tombstone and all-five-family behavior still requires the remaining end-to-end matrix.
+- Legacy tests `SecurityAndSyncUnitTest.kt` and `SyncReconciliationRobolectricTest.kt` were removed while focused coverage was added in `ForgeDatabaseSyncTest.kt`, `RemoteEndpointPolicyTest.kt`, `WorkspaceBundleIoTest.kt`, and related test files. Do not infer coverage equivalence solely from file names; acceptance remains based on behavior and exact tests.
+- `WORKLOG.md` was removed from the integration tree although it exists in main. The old file contains stale statements (including external issue/actions being unavailable and earlier Firebase/runtime assertions). To avoid restoring misleading historical status, a concise canonical root `WORKLOG.md` is being reintroduced, with this audit document as the detailed evidence ledger and Git history preserving the old file.
+- No deletion is treated as safe solely because of similar names. The removed/replacement pairs above remain explicitly documented for review.
+
+### Open acceptance matrix — unchanged
+- Physical itel A70-class profiling and acceptance: cold/warm startup, memory/GC, jank, thermal/battery, low-storage, lifecycle/process-death and accessibility.
+- API 24/25 compatibility and full Maestro critical journeys.
+- Configured non-production Firebase Auth/App Check/Firestore E2E and offline/missing-config behavior.
+- Full account-switch/listener teardown and offline conflict/replay across all five synced entity families.
+- Adversarial DNS, IPv4/IPv6 special/reserved ranges, redirects and metadata endpoint matrix; ZIP bomb, disk-full, rollback and concurrency import matrix.
+- Vault restore/rotation/deletion failure coverage; complete OSV/SCA, Kotlin/Android SAST, secret scanning, license and provenance review.
+- Final dead-code/duplicate-responsibility/dependency/doc-drift review, production app identity confirmation and signed release with protected external secrets.
+- Main branch protection is reported disabled by the prior repository metadata audit. Recheck and enable required checks/review protections according to owner policy before production promotion; no settings mutation is performed in this refresh.
+
+### Execution record
+- 2026-12-30: CI #96 was rechecked after completion; both jobs and all required steps are successful on exact SHA `c3cbdad`.
+- 2026-12-30: Rechecked branch/issue/PR inventory and comparison: 103 ahead / 0 behind; main unchanged.
+- 2026-12-30: Reviewed changed-file removals for endpoint policy, snapshot reconciliation, old tests and worklog; documented replacements and residual acceptance without deleting additional source files.
+- Documentation updates made after CI #96 require a fresh exact-head CI run before the refreshed documentation tree is considered validated.
