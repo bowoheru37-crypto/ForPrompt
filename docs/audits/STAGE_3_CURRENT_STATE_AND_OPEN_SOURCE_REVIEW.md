@@ -600,3 +600,29 @@ This entry supersedes older branch-count and CI-current-head statements above. E
 - npm remediation is committed in `package.json` as a root `glob@14.0.9` override. CI successfully regenerated the npm lock and installed the exact graph; OSV must confirm the vulnerable nested glob/minimatch packages are gone. The repository's checked-in `package-lock.json` remains an explicit reconciliation item because CI currently regenerates it before `npm ci` and scanning; do not treat an ephemeral generated lock as a committed lockfile.
 - No broad Kotlin source extraction or deletion was performed in this pass. The 2,097-line ViewModel and 1,028-line Repository remain high-priority refactor candidates; responsibility mapping and targeted regression seams are required before extraction. No file deletion based only on similar names.
 - Issue #1 remains open; no main promotion, force-push, history rewrite or branch deletion. Outstanding device, API 24/25/Maestro, live Firebase, archive/network adversarial, vault lifecycle, release and governance gates remain open.
+
+
+
+## Superseding checkpoint — 2026-12-30 (dependency lock reconciliation and cancellation safety)
+
+- Current integration HEAD: `63e9cfac96cd5c24422db0dbb55befcfce84a94e`; current `main`: `78fb3b56c879edf456d967cd83cebf7873793282`. Compare: **197 ahead / 0 behind**, with `main` as merge base. No source from `main` is pending reconciliation at this checkpoint.
+- Only branches observed: `main` and `integration/forprompt-comprehensive-audit`. Issue #1 remains the sole open issue; no open PRs. No main update, force-push, history rewrite, branch deletion, or file deletion.
+- npm lock reconciliation: committed CI-generated `package-lock.json` in `0e29cab916746d9f557bb7e443e7598b3c89928c`. It contains 649 package entries; the audited graph no longer contains `glob@10.5.0` or `minimatch@9.0.9`. The root override remains `glob@14.0.9`.
+- Android lock reconciliation: committed generated `app/gradle.lockfile` in `490a667123c7819f8c5b47dc7ac6f8d74d810f3e`. Updated the security workflow in `1e94922fa0ceff155c5e9f6d50061acf7c115433` to install the committed npm graph with `npm ci` (no silent npm lock regeneration) and regenerate/check Android dependency locks against the committed file.
+- The first new lock-drift check failed on `1e94922...` for a single generated `empty=` configuration metadata difference and the missing trailing newline; Gradle dependency resolution itself succeeded. The exact generated metadata delta has been committed in `c0c7242537a1adc0698b63e929a955e3134d31d3`. Keep that failed run in the history; do not report the current check green until the new run confirms it.
+- Focused cancellation hardening: `db4f11d68eaef8f1cdedf46a65c8cce713599645` replaces clone retry fallback handling with `getOrElsePreservingCancellation`, ensuring cancellation propagates instead of becoming an ordinary failed download. Regression test committed in `63e9cfac96cd5c24422db0dbb55befcfce84a94e`.
+- Exact-head workflows for `63e9cf...` are running: Android CI [run 52761492857](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52761492857) (Firestore emulator and Android build/test jobs in progress); Security CI [run 52761493166](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52761493166) (full-history secret scan passed; Android SAST and committed npm/Gradle lock validation in progress). Neither is counted as a full pass yet; OSV remains gated on lock validation.
+- Earlier Security CI [run 52757587599](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52757587599) returned **No issues found** with `--fail-on-vuln=true` against its downloaded CI-generated dependency artifacts. This is historical evidence only; the new exact-head run must scan the now-committed locks.
+- Source audit remains in progress. No speculative large-file extraction or deletion has been made. Existing Room migration/owner scoping, sync outbox, bounded archive handling, endpoint/DNS restrictions, key-vault lifecycle, audio/runtime and UI state contracts remain protected pending focused regression coverage.
+
+### Acceptance still open
+
+- Physical itel A70-class profiling and end-to-end acceptance (cold/warm startup, RAM/GC, jank, thermal/battery, low storage, process-death recovery and touch/accessibility).
+- API 24/25 compatibility and complete Maestro critical journeys.
+- Configured non-production Firebase Auth/App Check/Firestore E2E, cross-account listener teardown, offline replay and all model-family conflict/recovery journeys.
+- Adversarial DNS rebinding/mixed-answer/redirect/metadata coverage; archive ZIP bomb, disk-full, interrupted import, rollback and concurrent operations.
+- Vault restore, rotation, key-loss and deletion-failure cases.
+- Full OSV/SCA, Kotlin/Android SAST triage, secret scan, license and dependency provenance review against the current exact head.
+- Final duplicate-responsibility/dead-code/dependency/docs-drift audit, production app identity confirmation, signed-release controls and branch-protection/required-check governance.
+
+**Disposition:** keep issue #1 open and keep integration isolated from `main`. Emulator/CI success does not imply physical-device acceptance or zero defects. Promotion requires exact-head tests, all mandatory evidence, and explicit owner authorization.
