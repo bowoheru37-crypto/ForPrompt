@@ -599,3 +599,11 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 - Compatibility review: Firebase CLI v16.0.1 uses the `glob` and `sync` APIs; inspected source did not use the removed v15 stream APIs. Node 24 CI satisfies glob v15's Node 20 or >=22 engine declaration.
 - This is a major transitive override, so it is not accepted based only on source inspection. Required evidence: exact-head `npm ci`, Firestore rules emulator tests, OSV scan with zero affected dependencies, and Android/security workflows on the same final SHA.
 - No advisory suppression, package exclusion or fail-on-vulnerability relaxation was introduced.
+
+
+## 2026-12-31 — Origin-rebase correctness follow-up
+
+- A post-implementation mathematical review found that the first `WorldOrigin` primitive stored cell indices but did not retain/subtract the origin's local X/Z offsets or Y height. That would make camera-relative coordinates offset within the same cell.
+- Corrected `WorldOrigin` to store validated normalized local X/Z and finite Y, made `WorldOrigin.at(position)` preserve the complete position, and calculate all three relative axes against that origin.
+- Added a focused unit test for an origin with non-zero local offsets and height, checking exact zero at the origin and expected relative coordinates across adjacent cells.
+- Test suite is now 16 cases; exact-source Android CI must rerun after the dependency and coordinate corrections. Prior 145-test / zero-failure report applies only to the pre-correction SHA and is not final acceptance evidence.

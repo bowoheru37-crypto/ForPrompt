@@ -54,9 +54,9 @@ class WorldPosition private constructor(
         if (deltaCellZ < -maxCellDelta || deltaCellZ > maxCellDelta) return null
 
         return RelativeWorldPosition(
-            xMeters = deltaCellX.toDouble() * CELL_METERS + localX,
-            yMeters = yMeters,
-            zMeters = deltaCellZ.toDouble() * CELL_METERS + localZ
+            xMeters = deltaCellX.toDouble() * CELL_METERS + localX - origin.localX,
+            yMeters = yMeters - origin.yMeters,
+            zMeters = deltaCellZ.toDouble() * CELL_METERS + localZ - origin.localZ
         )
     }
 
@@ -130,10 +130,27 @@ class WorldPosition private constructor(
     }
 }
 
-data class WorldOrigin(val cellX: Long, val cellZ: Long) {
+data class WorldOrigin(
+    val cellX: Long,
+    val cellZ: Long,
+    val localX: Double = 0.0,
+    val yMeters: Double = 0.0,
+    val localZ: Double = 0.0
+) {
+    init {
+        require(localX.isFinite() && localX >= 0.0 && localX < WorldPosition.CELL_METERS)
+        require(localZ.isFinite() && localZ >= 0.0 && localZ < WorldPosition.CELL_METERS)
+        require(yMeters.isFinite())
+    }
+
     companion object {
-        fun at(position: WorldPosition): WorldOrigin =
-            WorldOrigin(position.cellX, position.cellZ)
+        fun at(position: WorldPosition): WorldOrigin = WorldOrigin(
+            cellX = position.cellX,
+            cellZ = position.cellZ,
+            localX = position.localX,
+            yMeters = position.yMeters,
+            localZ = position.localZ
+        )
     }
 }
 

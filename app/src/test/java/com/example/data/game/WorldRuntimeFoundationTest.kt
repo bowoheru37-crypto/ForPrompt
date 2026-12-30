@@ -33,6 +33,25 @@ class WorldRuntimeFoundationTest {
     }
 
     @Test
+    fun originRebasingSubtractsOriginLocalOffsetAndHeight() {
+        val originPosition = WorldPosition.fromCell(3L, 250.0, 10.0, -2L, 750.0)
+        val origin = WorldOrigin.at(originPosition)
+
+        val atOrigin = originPosition.relativeTo(origin)
+        assertNotNull(atOrigin)
+        assertEquals(0.0, atOrigin!!.xMeters, 0.0)
+        assertEquals(0.0, atOrigin.yMeters, 0.0)
+        assertEquals(0.0, atOrigin.zMeters, 0.0)
+
+        val nearby = WorldPosition.fromCell(4L, 400.0, 15.0, -1L, 900.0)
+        val relative = nearby.relativeTo(origin)
+        assertNotNull(relative)
+        assertEquals(1_150.0, relative!!.xMeters, 0.0)
+        assertEquals(5.0, relative.yMeters, 0.0)
+        assertEquals(1_150.0, relative.zMeters, 0.0)
+    }
+
+    @Test
     fun translatingWorldPositionCrossesCellBoundaries() {
         val start = WorldPosition.fromCell(0L, 1.0, 3.0, 0L, 999.0)
         val moved = start.translated(deltaX = -2.0, deltaY = 4.0, deltaZ = 2.0)

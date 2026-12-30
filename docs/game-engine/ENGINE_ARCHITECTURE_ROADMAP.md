@@ -87,7 +87,7 @@ New package: app/src/main/java/com/example/data/game/
 | Primitive | Current implementation | Explicit boundary |
 |---|---|---|
 | 1 km world cells | Signed Long X/Z cell indices with normalized local Double offsets and Double Y. | Not terrain, spatial indexing or streaming. |
-| Origin rebasing | WorldOrigin and relativeTo return nearby coordinates or no result outside a configured cell radius. | Camera tracking and renderer adapter are not connected. |
+| Origin rebasing | WorldOrigin preserves the complete local X/Z and Y origin; relativeTo subtracts all three local offsets and rejects distant cells. | Camera tracking and renderer adapter are not connected. |
 | Render conversion | Nearby rebased coordinates convert to Float only within an explicit range. | No claim of global precision in GPU code. |
 | Q16.16 scalar | Signed fixed-point arithmetic with division-by-zero and overflow failure. | Not a deterministic physics solver. |
 | Fixed-step clock | Bounded accumulator, nominal 60 Hz default, capped catch-up and dropped-time reporting. | Does not create or own a game loop. |
@@ -105,7 +105,7 @@ Status definitions: Implemented primitive means source and targeted unit tests a
 
 | ID | System | Status and next acceptance |
 |---|---|---|
-| 0.1 | World Scale Engine | Partial: 1 km cells, Double local offsets and guarded origin-relative conversion. Add camera origin management, spatial index, world bounds and streaming integration. |
+| 0.1 | World Scale Engine | Partial: 1 km cells, Double local offsets and guarded origin-relative conversion. Add camera origin lifecycle management, spatial index, world bounds and streaming integration. |
 | 0.2 | Job System | Policy only: mobile concurrency/queue ceilings exist. Add bounded task graph, priorities, cancellation, dependency validation and lifecycle shutdown. Never create 128 workers on an entry phone. |
 | 0.3 | Memory Budgeting | Partial: managed-heap budget and synchronized accounting. Add resource owners, reference tracking, native/GPU telemetry, LRU eviction and low-memory callbacks. |
 | 0.4 | Deterministic Simulation | Partial: Q16.16 arithmetic, fixed-step clock and seeded PRNG. Add input log, stable system ordering, replay serialization and cross-device/version replay tests. |
@@ -275,3 +275,8 @@ Hosted emulator CI does not prove physical itel A70 acceptance or live Firebase 
 ## 11. Dependency security correction — 2026-12-31
 
 The Security workflow identified GHSA-ph72-6qx5-m2gq in the npm test-tooling dependency tree: `glob@14.0.9`, fixed upstream in `15.0.5`. The root override, not Firebase CLI's declared semver range, had pinned this affected version. The remediation updates the root override and lock graph to glob 15.0.5 with its required path-scurry 4.1.2 while retaining the separate path-scurry 3.x node used by other packages. The inspected Firebase CLI v16.0.1 call sites use `glob()`/`sync`; no stream API use was found in the reviewed paths. This API review is not a substitute for runtime testing. Acceptance remains pending until npm clean installation, Firestore emulator tests and the fail-on-vulnerability OSV scan all pass on the exact final SHA.
+
+
+### Origin-relative math correction
+
+The origin includes both 1 km cell indices and the camera/local X, Y and Z offsets. A position relative to the origin is calculated as `(cellDelta × 1000) + localPosition − localOrigin` on X/Z and `positionY − originY` on Y. This prevents the camera-relative frame from retaining the camera's local offset within the current cell. A dedicated test covers zero displacement at a non-zero origin and an adjacent-cell displacement.
