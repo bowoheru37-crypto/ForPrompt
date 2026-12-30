@@ -6,6 +6,8 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.speech.tts.TextToSpeech
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.OutputStream
@@ -175,6 +177,7 @@ class AudioEngine(context: Context) {
             val pcmBytes = ByteArray(16 * 1024)
             var sampleIndex = 0
             while (sampleIndex < pcm.size) {
+                currentCoroutineContext().ensureActive()
                 val sampleCount = minOf(pcmBytes.size / 2, pcm.size - sampleIndex)
                 for (i in 0 until sampleCount) {
                     val sample = pcm[sampleIndex + i].toInt()
