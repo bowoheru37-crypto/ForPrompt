@@ -56,8 +56,15 @@ jobs:
         shell: bash
         run: |
           set -eu
-          if grep -RInE 'AIza[0-9A-Za-z_-]{35}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|signInAnonymously[[:space:]]*[(]' app/src/main; then
-            echo "Disallowed credential material or anonymous authentication reference detected."
+          # Scan all tracked text files, not only the Android main source tree.
+          # Markdown is excluded to keep historical examples and documentation from
+          # being treated as executable credential/configuration material.
+          if git grep -I -nE 'AIza[0-9A-Za-z_-]{35}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|AKIA[0-9A-Z]{16}|(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{30,}' -- . ':!*.md'; then
+            echo "Potential credential material detected in tracked text files."
+            exit 1
+          fi
+          if git grep -I -nE 'signInAnonymously[[:space:]]*[(]' -- . ':!*.md'; then
+            echo "Disallowed anonymous authentication reference detected."
             exit 1
           fi
           if grep -nE 'READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|MANAGE_EXTERNAL_STORAGE|usesCleartextTraffic[[:space:]]*=[[:space:]]*"true"' app/src/main/AndroidManifest.xml; then
