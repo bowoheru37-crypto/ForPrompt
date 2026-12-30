@@ -65,28 +65,27 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 
 ### Branch and issue state
 
-- Production/default branch: `main` at `78fb3b56c879edf456d967cd83cebf7873793282` (unchanged).
-- Active engineering branch: `integration/forprompt-comprehensive-audit` at `ba0a202951c4590695d87c7384d9b3ad5e9aae85`.
-- Integration is **137 commits ahead / 0 behind** main; main is the merge base. There is no remaining main-only commit to reconcile.
+- `main` remains at `78fb3b56c879edf456d967cd83cebf7873793282` and is unchanged.
+- Active branch `integration/forprompt-comprehensive-audit` is at `f8b1e84a6922075a86eb2fa6509594caf4371cff`, **142 commits ahead / 0 behind** main; main is the merge base.
 - Only branches are `main` and `integration/forprompt-comprehensive-audit`; both currently report `protected=false`.
-- Issue [#1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1) is the only open issue and remains the master acceptance tracker. Issue #2 is closed. There are no open PRs; [PR #2](https://github.com/bowoheru37-crypto/ForPrompt/pull/2) merged main into integration only.
+- Issue [#1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1) is the only open issue and remains the master acceptance tracker. Issue #2 is closed. There are no open PRs; [PR #2](https://github.com/bowoheru37-crypto/ForPrompt/pull/2) reconciled main into integration only.
 - No production promotion, force-push, history rewrite, branch deletion or file deletion occurred.
 
 ### CI evidence and current run
 
-- [CI #126](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52730742959) passed on exact SHA `cf47854df2d4e419a1ca65542840e5e5f33a6600`: Android build, lint, unit/Robolectric, debug APK, release-signing fail-closed guard, API 35 instrumented tests, and Firestore rules emulator.
-- CI #128 had a successful Firestore job but its Android job was cancelled by subsequent pushes; it is not a full pass. CI #129 and #130 were also superseded before a complete exact-head result.
-- [CI #131](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52735429367) is the current exact-head run for `ba0a202...`; pending at this documentation snapshot. Count it as passed only when both jobs complete successfully.
+- [CI #126](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52730742959) passed on exact SHA `cf47854df2d4e419a1ca65542840e5e5f33a6600`, including Android build, lint, unit/Robolectric, debug APK, release-signing guard, API 35 instrumentation and Firestore rules emulator tests.
+- Runs #128–#132 were superseded/cancelled during follow-up commits; no incomplete run is counted as a full pass.
+- [CI #133](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52735692475) is the current exact-HEAD workflow on `f8b1e84a6922075a86eb2fa6509594caf4371cff`; both Android and Firestore jobs were queued at this checkpoint.
 
 ### Changes in the current audit pass
 
-- `RemoteEndpointPolicy.kt` now rejects reserved local DNS zone apexes as well as subdomains for `local`, `internal`, `home.arpa`, `lan`, and `localdomain`.
-- `RemoteEndpointPolicyTest.kt` adds HTTPS URL and DNS lookup regression cases for those zone apexes and their subdomains.
-- `.github/workflows/android-ci.yml` skips Markdown-only pushes and pull requests; mixed source/documentation changes still run the full Android and Firestore workflow.
-- Canonical tracking remains in [WORKLOG.md](WORKLOG.md), [Issue #1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1), and the [Stage 3 audit ledger](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md).
+- `RemoteEndpointPolicy.kt` now rejects reserved local DNS zone apexes as well as subdomains for `local`, `internal`, `home.arpa`, `lan`, and `localdomain`; regression tests cover HTTPS parsing and DNS lookup.
+- `.github/workflows/android-ci.yml` scans all tracked text files for common credential/private-key patterns and disallowed anonymous-auth references. Markdown is excluded from the scanner.
+- Markdown-only push events skip the expensive Android pipeline. Pull-request events always run full CI so required checks are not left pending because of path filtering.
+- Canonical tracking is maintained in [WORKLOG.md](WORKLOG.md), [Issue #1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1), and the [Stage 3 audit ledger](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md).
 
 ### Remaining acceptance gates
 
-Physical itel A70-class RAM/GC, frame pacing and thermal/battery profiling; API 24/25 compatibility and complete Maestro flows; configured non-production Firebase Auth/App Check/Firestore end-to-end tests and account-switch teardown; full endpoint/metadata/DNS and archive-import adversarial matrix; keystore restore/rotation/key-loss coverage; OSV/SCA, Kotlin/Android SAST, secret/license/provenance review; final dead-code/dependency/documentation-drift audit; production application identity, signed release and branch protection/required checks.
+Physical itel A70-class RAM/GC, frame pacing and thermal/battery profiling; API 24/25 compatibility and complete Maestro flows; configured non-production Firebase Auth/App Check/Firestore end-to-end tests and account-switch teardown; full endpoint/metadata/DNS and archive-import adversarial matrix; keystore restore/rotation/key-loss coverage; dedicated OSV/SCA, Kotlin/Android SAST, comprehensive secret/license/provenance review; final dead-code/dependency/documentation-drift audit; production application identity, signed release and branch protection/required checks.
 
-**Promotion rule:** keep Issue #1 open and do not merge integration into `main` until each mandatory gate has reproducible evidence, exact-head CI is green, residual risks are accepted, and production promotion is explicitly authorized. Hosted emulator results do not replace physical-device or live Firebase validation.
+**Promotion rule:** keep Issue #1 open and do not merge integration into `main` until each mandatory gate has reproducible evidence, exact-head CI is green, residual risks are accepted, and promotion is explicitly authorized. Hosted emulator results do not replace physical-device or live Firebase validation.
