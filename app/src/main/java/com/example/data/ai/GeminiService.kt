@@ -146,12 +146,12 @@ class GeminiService {
             return withTimeout(PRIMARY_BUDGET_MS) { call(primary) }
         } catch (timeout: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            Log.w(LOG_TAG, "Primary timed out; switching to Flash-Lite", timeout)
+            Log.w(LOG_TAG, "Primary timed out; switching to Flash-Lite (${timeout.javaClass.simpleName}).")
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (err: Exception) {
             if (!shouldFailover(err)) throw err
-            Log.w(LOG_TAG, "Primary transient failure; switching to Flash-Lite", err)
+            Log.w(LOG_TAG, "Primary transient failure; switching to Flash-Lite (${err.javaClass.simpleName}).")
         }
         return withTimeout(FALLBACK_BUDGET_MS) { call(backup) }
     }
