@@ -207,3 +207,33 @@ Physical itel A70 profiling; API 24/25 and complete Maestro execution; configure
 - PR #3 reconciled main into integration only. Main was not changed. Issue #1 remains open as the master acceptance tracker; no open PRs.
 - Hosted CI does not prove physical itel A70 performance, API 24/25 execution, live Firebase E2E, complete adversarial archive/vault recovery, production signing or branch protection. Do not promote to main until these gates are evidenced and explicitly authorized.
 - Detailed evidence and SAST triage: `WORKLOG.md` and `docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md`.
+
+
+## Superseding live checkpoint — 2026-12-31
+
+This checkpoint supersedes older current-head, PR-inventory and CI-status statements above. Historical snapshots remain intact.
+
+### Branch reconciliation
+- Production/default `main`: `ffe58302e0efd9139029c04d5ac4bb5ade87f076` (unchanged).
+- Active work branch: `integration/forprompt-comprehensive-audit`.
+- Latest compare before this documentation-only update: **252 ahead / 0 behind**; merge base = main HEAD.
+- PR #3 (main -> integration) is merged with merge commit `448060980774ea3a73f12f4d99e1ad0993d9b3e2`; PR #2 is also merged into integration. Neither promoted integration to production.
+- Only two branches exist. Issue #1 is the only open issue; no open PRs. No force-push, history rewrite, branch deletion, or main update.
+
+### Runtime defect and correction
+- Android CI #210 failed one of 123 unit tests on source SHA `d1457664c634cd060016830e895f2910d57f8a7f`: Python-Lite f-string overflow regression at `InterpreterResourceSafetyTest.kt:97`.
+- Root cause: Python string multiplication silently capped repetition count at 500, preventing the test from exercising the intended 16,000-character boundary.
+- Corrected with pre-allocation budget validation that avoids integer multiplication overflow, preserves exact-limit behavior, and rejects oversized repetition.
+- Added a regression test accepting exactly 16,000 characters and rejecting 16,001.
+- Fix commits: `83556ae2e2eb13acc3d6fd1b1d757aef9da60b6e`; test commit: `3d98d53c73d1e4c5d637e3a19809c348af80b6fe`.
+
+### Exact-head CI status — pending
+- Android CI #213: [run 52808713326](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52808713326), exact SHA `3d98d53c73d1e4c5d637e3a19809c348af80b6fe`. Firestore rules job passed; Android unit/Robolectric job was still running at this checkpoint.
+- Security CI #50: [run 52808713858](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52808713858), same exact SHA. Gitleaks and MobSF SAST jobs passed; dependency-lock reproducibility was still running.
+- These are not full-workflow passes until all jobs complete successfully.
+- Earlier Android CI #210 failure remains in history. Android CI #208 and Security CI #46 passed on exact SHA `3d0ff5aa...`, but do not validate the newer correction.
+
+### Acceptance gates still open
+Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured non-production Firebase Auth/App Check/Firestore E2E and account switching; adversarial DNS/archive/disk-full/rollback/concurrency matrix; vault restore/key-loss/deletion-failure; residual SAST/manual license and provenance review; final dead-code/duplicate-responsibility audit; production signing identity and branch-protection/required-check governance.
+
+**Disposition:** keep Issue #1 open. Do not promote integration to main. Record final CI outcomes against exact SHA `3d98d53...` when available. Hosted emulator CI does not prove physical-device acceptance or live Firebase readiness.
