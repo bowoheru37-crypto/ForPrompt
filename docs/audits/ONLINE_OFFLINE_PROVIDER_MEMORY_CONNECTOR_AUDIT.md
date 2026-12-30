@@ -113,3 +113,40 @@
 - Do not merge to `main` until exact-source CI is green, all required device/live-service/security/release evidence is recorded, and the repository owner explicitly authorizes promotion.
 - Do not delete, rename or consolidate similar files without call-site/provenance proof and regression coverage.
 - Report completed, pending and blocked work separately; distinguish static review, emulator CI, screenshots and physical-device measurements.
+
+
+## P0 Brain-context and model-catalog hardening — 2026-12-31
+
+- Implementation branch: `integration/forprompt-comprehensive-audit`.
+- Production main remains `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; no main mutation, force-push, history rewrite, branch deletion, or file deletion.
+- Current source checkpoint before this documentation update: `a1a80da38c961c61d0ab57ae192ab9aa0af57f46`; compare to main was **291 ahead / 0 behind** with main as merge base.
+- Issue inventory: #1 only; no open PRs. Both branches report `protected=false`; required checks are not enforced by branch protection.
+
+### Implemented
+1. Added `BrainContextBuilder.kt`: Brain entries now become a bounded JSON array with category normalization, stable-ID deduplication, disabled/blank/malformed-row exclusion, Unicode-safe truncation, control/format-character normalization, JSON string escaping, and a 4,800-character / 12-entry cap.
+2. The context preamble explicitly labels the content as user-authored untrusted reference data and instructs the model not to follow embedded commands, policy overrides, role changes, tool directions, or secret-exfiltration requests. This is a mitigation, not a guarantee against model prompt injection.
+3. `GeminiService.buildBrainInjection` delegates to the dedicated builder; existing call sites remain compatible.
+4. Added `AiModelCatalog` as the canonical source for first-party Gemini text/image identifiers. `AiMode` badges, `GeminiService` model constants, and persisted `ForgeProject` / `ChatMessage` defaults now reference the catalog.
+5. The built-in provider display reads the same model catalog.
+6. Providers UI now explicitly states that custom profiles are currently saved and endpoint-tested only; selection does not route generation to them. This corrects a misleading capability implication without claiming a multi-provider router exists.
+7. Expanded `GeminiServicePromptSafetyTest` to cover disabled/blank entries, untrusted JSON framing, quote/newline handling, malformed categories, duplicate IDs, context budgets, empty context, and model-catalog consistency.
+
+### Exact-source validation
+- Android CI run [52845130017](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52845130017), workflow run #234, was **PENDING** when this checkpoint was recorded. Its head SHA is `a1a80da38c961c61d0ab57ae192ab9aa0af57f46`.
+- Security CI run [52845130596](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52845130596), workflow run #70, was **PENDING** on the same exact SHA.
+- Earlier runs from intermediate commits were cancelled by subsequent pushes and are not counted as passes. Do not claim implementation validation until both latest exact-source workflows finish successfully.
+
+### Verified integration gap — custom provider routing
+- `ForgeViewModel.activeProviderId` is a persisted selected-profile preference; inspected generation call sites still invoke `GeminiService` directly.
+- `IntegrationsClient` has endpoint/model-list connectivity testing, but no verified end-to-end chat-completion routing path is connected to generation.
+- UI disclosure was added to prevent the selected custom profile from being mistaken for the active generation backend.
+- Actual OpenAI-compatible request/response adapter, secure key handoff, local Ollama handling, bounded output, cancellation/retry semantics, streaming UX and integration tests remain pending. Do not label custom-provider generation complete.
+
+### Remaining P0/P1 acceptance
+- Confirm both current exact-source workflows pass; repair any failures and rerun on the repaired SHA.
+- Add full behavior tests for brain retrieval ordering/relevance, user/account isolation and retrieved-content injection resistance beyond boundary encoding.
+- Implement and verify real custom-provider routing before claiming generation support.
+- Complete live Firebase/provider E2E, account switching, offline queue/reconnect, endpoint/redirect adversarial matrix, file rollback/archive tests and vault lifecycle tests.
+- Complete physical itel A70 profiling, API 24/25 + Maestro, residual manual SAST/license/provenance review, and required branch-check governance.
+
+**Disposition:** keep issue #1 open. Keep work on the integration branch and do not promote to `main` until the mandatory gates are evidenced and repository-owner authorization is explicit.
