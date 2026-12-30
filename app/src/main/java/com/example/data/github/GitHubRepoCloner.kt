@@ -137,7 +137,7 @@ class GitHubRepoCloner(private val context: Context) {
                             }
                             totalRead > 0L
                         }
-                    }.getOrElse { ex ->
+                    }.getOrElsePreservingCancellation { ex ->
                         lastErr = ex.localizedMessage ?: lastErr
                         false
                     }
@@ -365,6 +365,18 @@ internal fun isSafeGitBranchName(branch: String): Boolean {
             !segment.endsWith(".lock", ignoreCase = true)
     }
 }
+
+
+/** Preserve structured cancellation when translating a Result failure into a fallback. */
+internal inline fun <T> Result<T>.getOrElsePreservingCancellation(
+    onFailure: (Throwable) -> T
+): T = fold(
+    onSuccess = { it },
+    onFailure = { error ->
+        if (error is CancellationException) throw error
+        onFailure(error)
+    }
+)
 
 private suspend fun <T> runCatchingNonCancellation(
     block: suspend () -> T
