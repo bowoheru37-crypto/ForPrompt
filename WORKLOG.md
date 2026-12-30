@@ -5,13 +5,13 @@
 ## Current repository state — 2026-12-30
 
 - Repository: [bowoheru37-crypto/ForPrompt](https://github.com/bowoheru37-crypto/ForPrompt)
-- Active branch: `integration/forprompt-comprehensive-audit` at `ba0a202951c4590695d87c7384d9b3ad5e9aae85`.
+- Active branch: `integration/forprompt-comprehensive-audit` at `f8b1e84a6922075a86eb2fa6509594caf4371cff`.
 - Production/default `main`: `78fb3b56c879edf456d967cd83cebf7873793282` (unchanged).
-- Current compare: integration **137 ahead / 0 behind** main; main is the merge base.
-- Only branches are `main` and `integration/forprompt-comprehensive-audit`; both report unprotected. No open PRs; Issue #1 is the only open issue and remains the master acceptance tracker.
-- Latest previously complete full CI: #126 passed on exact SHA `cf47854...`. CI #131 is the current exact-head workflow for `ba0a202...` and is pending; do not label the current HEAD validated until both Android and Firestore jobs succeed.
-- Current audit changes: reserved local DNS apex rejection + regression tests; Markdown-only CI trigger optimization. Detailed checkpoint is recorded at the end of this file and in the Stage 3 ledger.
-- No main promotion, force-push, history rewrite, branch deletion or file deletion.
+- Current compare: integration **142 ahead / 0 behind** main; main is the merge base.
+- Only two branches exist; both report unprotected. No open PRs. Issue #1 is the only open issue and remains the master acceptance tracker.
+- Latest previously complete full CI: #126 passed on exact SHA `cf47854...`. CI #133 is the current exact-head run for `f8b1e84a6922075a86eb2fa6509594caf4371cff`; both jobs were queued at the latest checkpoint and are not yet accepted.
+- New audit changes: reserved local DNS apex rejection + regression tests; repo-wide tracked-text credential pattern scanning; Markdown-only push CI optimization while PR checks remain full.
+- No main promotion, force-push, history rewrite, branch deletion or source-file deletion.
 
 ## Latest full CI evidence
 
@@ -129,3 +129,29 @@ This entry supersedes older branch-count and CI-current-head statements above. E
 7. Final dead-code/duplicate-responsibility/dependency/documentation-drift audit; confirm production application identity, signed release controls and required branch checks.
 
 **Disposition:** keep issue #1 open and do not promote integration to `main` until the outstanding evidence is recorded, all exact-head gates pass, and promotion is explicitly authorized. CI success does not establish zero defects or 100% acceptance.
+
+
+## Current audit checkpoint — 2026-12-30 18:02 WIB
+
+- Latest integration HEAD: `f8b1e84a6922075a86eb2fa6509594caf4371cff`.
+- Production/default `main`: `78fb3b56c879edf456d967cd83cebf7873793282` (unchanged).
+- Compare: **142 commits ahead / 0 behind**; merge base is main HEAD. Branch inventory is unchanged: main + integration only. Both report unprotected. There are no open PRs; Issue #1 is the sole open issue. PR #2 merged main into integration only.
+- Security fix: `RemoteEndpointPolicy.kt` rejects both apex and descendants for reserved local zones `local`, `internal`, `home.arpa`, `lan`, and `localdomain`. `RemoteEndpointPolicyTest.kt` covers HTTPS parsing and guarded-DNS resolution for apexes and subdomains. Implementation commit `ec61d473...`; regression commit `e2898f41...`.
+- CI hardening: Markdown-only push events are skipped to avoid rebuilding Android for documentation-only branch updates. `pull_request` always runs full CI so a future required PR check is not left pending due to path filters. Source/workflow changes still run both Android and Firestore jobs.
+- Secret scanning: static CI policy now uses `git grep -I` across all tracked text files (excluding Markdown) for Google, AWS, GitHub token/private-key patterns, and separately checks for disallowed anonymous authentication calls. Android storage/cleartext permission guard remains in place. Workflow commits `ba0a202...`, `e4352ce...`, and `f8b1e84...`.
+- Current exact-head workflow: [CI #133](`https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52735692475`) on `f8b1e84a6922075a86eb2fa6509594caf4371cff`; both jobs were queued at this checkpoint. It is **not yet a pass**.
+- CI #126 is the latest fully successful run before the latest DNS/CI hardening. Runs #128–#132 were superseded/cancelled during rapid sequential commits; they are not counted as full passes. Their individual successful Firestore job does not substitute for a complete Android + Firestore success.
+- README, WORKLOG and this Stage 3 ledger are reconciled below. These Markdown-only updates are excluded from push CI but PR checks remain enabled.
+- No changes to `main`; no force-push, history rewrite, branch deletion, or source-file deletion.
+
+### Acceptance gates still OPEN
+
+1. Physical itel A70-class profiling: startup, RAM/GC, frame pacing, thermal/battery, low storage and process-death recovery.
+2. API 24/25 compatibility and complete Maestro critical user journeys.
+3. Configured non-production Firebase Auth/App Check/Firestore E2E, cross-account listener teardown, offline replay and conflict journeys for all five entity types.
+4. Full adversarial DNS/endpoint/metadata matrix and archive import failure cases: ZIP bomb, disk-full, rollback, interruption, concurrency and path/symlink handling.
+5. Keystore restore, rotation, key-loss and deletion-failure coverage.
+6. OSV/SCA, Kotlin/Android SAST, full secret scanning, license and dependency-provenance review. The current regex guard is not a replacement for a dedicated secret scanner or SCA/SAST.
+7. Final dead-code/duplicate-responsibility/dependency/documentation drift audit; confirm production application identity, signed-release controls and required branch checks.
+
+**Disposition:** keep Issue #1 open. Do not promote integration to `main` until outstanding gates have reproducible evidence, current exact-head CI is green, residual risks are accepted, and production promotion is explicitly authorized. Hosted emulator CI does not prove physical-device or live-production Firebase acceptance.
