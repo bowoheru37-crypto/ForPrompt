@@ -19,6 +19,7 @@ object LocalLuaInterpreter {
     private const val MAX_STEPS = 50_000
     private const val MAX_DEPTH = 48
     private const val MAX_OUTPUT_CHARS = 32_000
+    private const val MAX_STRING_CHARS = 16_000
     private const val TIMEOUT_MS = 2_500L
 
     private class ReturnSignal(val value: Any?) : RuntimeException(null, null, false, false)
@@ -147,6 +148,9 @@ object LocalLuaInterpreter {
             "rep" to { a: List<Any?> ->
                 val s = luaToString(a.getOrNull(0))
                 val n = asNum(a.getOrNull(1)).toInt().coerceIn(0, 500)
+                if (s.length.toLong() * n > MAX_STRING_CHARS) {
+                    throw IllegalStateException("string.rep output exceeds $MAX_STRING_CHARS chars")
+                }
                 s.repeat(n)
             },
             "sub" to { a: List<Any?> ->
@@ -173,7 +177,17 @@ object LocalLuaInterpreter {
                 val sep = a.getOrNull(1)?.let { luaToString(it) } ?: ""
                 if (t == null) "" else {
                     val n = luaLength(t)
-                    (1..n).joinToString(sep) { luaToString(t[it.toDouble()]) }
+                    buildString(minOf(MAX_STRING_CHARS, 256)) {
+                        for (index in 1..n) {
+                            val value = luaToString(t[index.toDouble()])
+                            val extra = value.length + if (index > 1) sep.length else 0
+                            if (length.toLong() + extra > MAX_STRING_CHARS) {
+                                throw IllegalStateException("table.concat output exceeds $MAX_STRING_CHARS chars")
+                            }
+                            if (index > 1) append(sep)
+                            append(value)
+                        }
+                    }
                 }
             }
         )
@@ -204,6 +218,9 @@ object LocalLuaInterpreter {
                 val sb = StringBuilder()
                 i++
                 while (i < n && src[i] != q) {
+                    require(sb.length < MAX_STRING_CHARS) {
+                        "string literal exceeds $MAX_STRING_CHARS chars"
+                    }
                     if (src[i] == '\\' && i + 1 < n) {
                         i++
                         sb.append(
@@ -221,7 +238,22 @@ object LocalLuaInterpreter {
             }
             if (c.isDigit() || (c == '.' && i + 1 < n && src[i + 1].isDigit())) {
                 val start = i
-                while (i < n && (src[i].isDigit() || src[i] == '.')) i++
+                var hasDot = false
+                if (src[i] == '.') {
+                    hasDot = true
+                    i++
+                }
+                while (i < n) {
+                    val ch = src[i]
+                    when {
+                        ch.isDigit() -> i++
+                        ch == '.' && !hasDot && !(i + 1 < n && src[i + 1] == '.') -> {
+                            hasDot = true
+                            i++
+                        }
+                        else -> break
+                    }
+                }
                 out.add(Token(TKind.NUM, src.substring(start, i), line))
                 continue
             }
@@ -373,6 +405,9 @@ object LocalLuaInterpreter {
                     expectSym(",")
                     val endV = asNum(parseExpr(env))
                     val stepV = if (matchSym(",")) asNum(parseExpr(env)) else 1.0
+                    if (!startV.isFinite() || !endV.isFinite() || !stepV.isFinite()) {
+                        throw IllegalStateException("Line ${t.line}: 'for' limits and step must be finite numbers")
+                    }
                     if (stepV == 0.0) throw IllegalStateException("Line ${t.line}: 'for' step cannot be 0")
                     expectKw("do")
                     val bodyPos = pos
@@ -534,8 +569,18 @@ object LocalLuaInterpreter {
         }
 
         private fun parseConcat(env: Env): Any? {
-            val left = parseAdd(env)
-            return if (matchSym("..")) luaToString(left) + luaToString(parseConcat(env)) else left
+            val first = parseAdd(env)
+            if (!matchSym("..")) return first
+
+            var value = luaToString(first)
+            do {
+                val right = luaToString(parseAdd(env))
+                if (value.length.toLong() + right.length > MAX_STRING_CHARS) {
+                    throw IllegalStateException("string concatenation exceeds $MAX_STRING_CHARS chars")
+                }
+                value += right
+            } while (matchSym(".."))
+            return value
         }
 
         private fun parseAdd(env: Env): Any? {
