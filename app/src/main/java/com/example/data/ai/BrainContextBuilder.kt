@@ -31,12 +31,9 @@ internal object BrainContextBuilder {
         var included = 0
 
         val candidates = items.asSequence()
-            .filter { it.enabled && it.content.isNotBlank() }
-            .distinctBy { item ->
-                item.id.takeIf(String::isNotBlank)
-                    ?.let { "id:" + it }
-                    ?: ("entry:" + item.category + "\u0000" + item.title + "\u0000" + item.content)
-            }
+            // Persisted Room entries always have stable IDs. Ignore malformed transient rows.
+            .filter { it.id.isNotBlank() && it.enabled && it.content.isNotBlank() }
+            .distinctBy { it.id }
             .take(MAX_CONTEXT_ITEMS)
 
         for (item in candidates) {
