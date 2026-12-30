@@ -415,11 +415,13 @@ object LocalPythonInterpreter {
                 val r = evalExpr(s.substring(idx + op.length), env)
                 return when (op) {
                     "*" -> if (l is String) {
-                        val count = asNum(r).toLong().coerceIn(0L, MAX_STRING_CHARS.toLong()).toInt()
-                        if (l.length.toLong() * count > MAX_STRING_CHARS) {
+                        val requestedCount = asNum(r).toLong().coerceAtLeast(0L)
+                        if (l.isNotEmpty() &&
+                            requestedCount > MAX_STRING_CHARS.toLong() / l.length.toLong()
+                        ) {
                             throw IllegalStateException("MemoryError: repeated string exceeds $MAX_STRING_CHARS chars")
                         }
-                        l.repeat(count)
+                        l.repeat(if (l.isEmpty()) 0 else requestedCount.toInt())
                     } else narrow(asNum(l) * asNum(r))
                     "//" -> {
                         val denominator = asNum(r)
