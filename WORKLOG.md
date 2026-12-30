@@ -472,3 +472,13 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 - In Android CI #213 on exact source SHA `3d98d53c73d1e4c5d637e3a19809c348af80b6fe`, `:app:testDebugUnitTest` completed **SUCCESS** and the test report artifact upload succeeded.
 - Android lint was running at this checkpoint. Debug APK assembly, release signing guard, and API 35 instrumented tests remain pending; therefore the Android workflow is not yet a full PASS.
 - Security CI #50 remains fully successful on the same exact source SHA.
+
+
+## Exact-head failure analysis and corrective checkpoint — 2026-12-31 03:40 WIB
+
+- Repository snapshot before correction: integration HEAD `7d724c2809c905a12f14122992224d24f6396241`; `main` HEAD `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; integration is 263 ahead / 0 behind. No production branch mutation.
+- Latest exact-head Android CI run [52832129672](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52832129672) failed during Android instrumentation-test compilation, not during app source compilation, unit/Robolectric tests, lint, or debug APK assembly. `ExampleInstrumentedTest.kt` imported the unavailable Compose UI test JUnit4 v2 API (`ComposeUiTestConfig`) and passed a removed configuration argument. Corrected to the stable JUnit4 API and default rule factory.
+- Latest exact-head security scan [52832130084](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52832130084) passed full-history Gitleaks and MobSFScan baseline; lock reproducibility failed only because Gradle 9.9.4 generated its canonical regeneration-comment line, which was absent from the committed lockfile. The dependency graph itself did not change in the logged diff. The committed lockfile header is synchronized with Gradle output; dependency versions/coordinates remain unchanged.
+- Firestore emulator tests passed in both latest workflows. OSV scan was skipped because the preceding lock-validation job failed; no OSV clean result is claimed for this HEAD.
+- Corrective code/lock changes are followed by exact-head workflow reruns. Do not count earlier green runs as validation of the corrected SHA.
+- Physical itel A70 profiling, API 24/25, full Maestro journeys, configured live Firebase/cross-account E2E, extended adversarial/archive/vault matrices, license/provenance review, production signing and branch governance remain separate acceptance gates. Issue #1 remains open.
