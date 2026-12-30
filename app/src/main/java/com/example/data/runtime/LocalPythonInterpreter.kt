@@ -415,7 +415,7 @@ object LocalPythonInterpreter {
                 val r = evalExpr(s.substring(idx + op.length), env)
                 return when (op) {
                     "*" -> if (l is String) {
-                        val count = asNum(r).toInt().coerceIn(0, 500)
+                        val count = asNum(r).toLong().coerceIn(0L, MAX_STRING_CHARS.toLong()).toInt()
                         if (l.length.toLong() * count > MAX_STRING_CHARS) {
                             throw IllegalStateException("MemoryError: repeated string exceeds $MAX_STRING_CHARS chars")
                         }
