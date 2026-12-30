@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.security.KeyStore
+import java.util.LinkedHashMap
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -111,12 +112,24 @@ class SecureKeyStore(context: Context, ownerId: String) {
         return "k_" + ownerNamespace + "_" + providerId
     }
 
+    private fun cacheSecretKey(key: SecretKey): SecretKey {
+        cachedSecretKeys[keyAlias] = key
+        while (cachedSecretKeys.size > MAX_CACHED_SECRET_KEYS) {
+            val oldest = cachedSecretKeys.entries.iterator()
+            if (oldest.hasNext()) {
+                oldest.next()
+                oldest.remove()
+            }
+        }
+        return key
+    }
+
     private fun getOrCreateSecretKey(): SecretKey = synchronized(vaultLock) {
         cachedSecretKeys[keyAlias]?.let { return@synchronized it }
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val existing = keyStore.getKey(keyAlias, null) as? SecretKey
         if (existing != null) {
-            cachedSecretKeys[keyAlias] = existing
+            cacheSecretKey(existing)
             return@synchronized existing
         }
         val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
@@ -129,7 +142,7 @@ class SecureKeyStore(context: Context, ownerId: String) {
             .setKeySize(256)
             .build()
         keyGen.init(spec)
-        keyGen.generateKey().also { cachedSecretKeys[keyAlias] = it }
+        cacheSecretKey(keyGen.generateKey())
     }
 
     fun saveKey(providerId: String, rawKey: String): Boolean = synchronized(vaultLock) {
@@ -210,8 +223,9 @@ class SecureKeyStore(context: Context, ownerId: String) {
             MAX_PROVIDER_KEY_BYTES + GCM_IV_BYTES + GCM_TAG_BYTES
         private const val MAX_ENCODED_VALUE_CHARS =
             ((MAX_ENCRYPTED_VALUE_BYTES + 2) / 3) * 4
+        private const val MAX_CACHED_SECRET_KEYS = 8
         private val PROVIDER_ID_PATTERN = Regex("[a-z0-9_]{1,120}")
         private val vaultLock = Any()
-        private val cachedSecretKeys = mutableMapOf<String, SecretKey>()
+        private val cachedSecretKeys = LinkedHashMap<String, SecretKey>(16, 0.75f, true)
     }
 }
