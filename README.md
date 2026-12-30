@@ -61,28 +61,33 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 - JKS and generic keystore files are ignored by Git.
 - Do not disable TLS verification or bypass the Firestore ownership checks to work around integration failures.
 
-## Current validation limits
+## Verified repository and CI status — 2026-12-30
 
-Latest verified exact-head validation: Android CI run [#68](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52591236012) passed on commit `a8c21e5039c81db3ec2fec7612b7c726cabd912c`. Both jobs passed: Android build/unit-Robolectric/lint/debug APK/release-signing guard/API 35 instrumented tests, and Firestore security-rules emulator tests. Earlier runs #66 and #67 also passed on their recorded exact commits. Any subsequent source or documentation commit requires a new exact-head CI result before merge. Emulator success is not physical-device acceptance: startup, memory, thermal, battery, jank, process-death recovery, and accessibility still require a real low-memory Android device in the itel A70 class.
+### Branch and issue state
+- Default branch: `main` at `78fb3b56c879edf456d967cd83cebf7873793282` (unchanged).
+- Active work branch: `integration/forprompt-comprehensive-audit`, 106 commits ahead / 0 behind main at the latest comparison.
+- Branches: `main` and `integration/forprompt-comprehensive-audit` only.
+- Issue [#1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1) remains the only open issue and is the master acceptance tracker.
+- No open PRs. PR [#2](https://github.com/bowoheru37-crypto/ForPrompt/pull/2) merged main into integration only; it did not promote integration to main.
 
-## Latest verified integration status — 2026-12-30 07:17 +0700
+### Latest CI evidence
+- [CI #96](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52644484617) passed on exact SHA `c3cbdadbd4be87f73d4efe7f15b41699b661ba94`. Both Android and Firestore jobs and all steps passed, including unit/Robolectric, lint, debug APK, fail-closed signing guard, API 35 instrumentation, static secret/permission policy and Firestore rules emulator tests.
+- Documentation updates after #96 are being validated by [CI #97](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52646006117). Do not treat #96 as validating later commits. Confirm #97 terminal result against its exact HEAD before accepting this latest documentation tree.
 
-- Working branch: `integration/forprompt-comprehensive-audit`, latest verified HEAD `90a43557cba3a380b0ca7ad02d67ed4020a5efe3`.
-- `main` remains unchanged at `78fb3b56c879edf456d967cd83cebf7873793282`; integration is 101 commits ahead and 0 behind main.
-- Android CI [run #95](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52633363741) passed on the exact integration HEAD. Android unit/Robolectric, lint, debug APK, fail-closed signing guard, API 35 instrumentation, static secret/permission policy and Firestore rules emulator jobs all passed.
-- PR [#2](https://github.com/bowoheru37-crypto/ForPrompt/pull/2) is merged main→integration, not a production promotion. No PR is currently open.
-- Issue [#1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1) remains open. Physical itel A70-class, API 24/25, configured Firebase E2E, broader account/offline replay, adversarial network/import, supply-chain and release acceptance remain outstanding.
-- The latest workspace lifecycle change scopes a ViewModelStore to each workspace and clears it on disposal; dedicated unit tests and exact-head CI #95 pass.
-- See the [Stage 3 audit ledger](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md) for the full evidence, historical CI record and remaining acceptance matrix. Emulator results are not physical-device proof.
+### Architecture and tree notes
+- `RemoteEndpointPolicy.kt` is the canonical remote endpoint/DNS policy; it replaced the former `EndpointPolicy.kt`. Adversarial DNS, IPv4/IPv6, redirect and metadata-endpoint acceptance remains open.
+- `ForgeRepository.kt` now owns snapshot reconciliation previously in `SnapshotReconciler.kt`. End-to-end conflict, empty snapshot, tombstone and all-five-entity coverage remains open.
+- Focused tests replaced older broad sync test files. Test acceptance is based on behavior, not matching filenames.
+- Root [WORKLOG.md](WORKLOG.md) is the concise operational index; [Stage 3 audit ledger](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md) is the detailed evidence/history and acceptance matrix.
 
+### Remaining acceptance
+- Physical itel A70-class profiling: startup, memory/GC, jank, thermal/battery, low storage, lifecycle/process death and accessibility.
+- API 24/25 compatibility and complete Maestro critical journeys.
+- Configured non-production Firebase Auth/App Check/Firestore end-to-end and offline/missing-config behavior.
+- Cross-account listener teardown and offline conflict/replay across all five synced entity families.
+- Adversarial endpoint/DNS and archive/import matrices, including IPv4/IPv6 special ranges, redirects, metadata endpoints, ZIP bombs, disk-full, rollback and concurrency.
+- Vault restore/rotation/deletion failure coverage; OSV/SCA, Kotlin/Android SAST, full secret scanning, license and provenance review.
+- Final dead-code/duplicate-responsibility/dependency/doc-drift audit, production identity confirmation and signed release with protected external secrets.
+- Confirm main branch protection and required-check policy before production promotion.
 
-## Current verified status — 2026-12-30 (CI #96)
-
-- Working branch: `integration/forprompt-comprehensive-audit`; at the start of this refresh its HEAD was `c3cbdadbd4be87f73d4efe7f15b41699b661ba94`.
-- `main` remains unchanged at `78fb3b56c879edf456d967cd83cebf7873793282`; integration is 103 commits ahead and 0 behind.
-- Android CI [run #96](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52644484617) succeeded on exact SHA `c3cbdad`. Both Android and Firestore jobs, including unit/Robolectric, lint, APK assembly, release signing guard, API 35 instrumentation, static policy and Firestore rules emulator, passed.
-- PR #2 is merged main→integration only. No open PRs. Issue #1 remains the sole open issue.
-- The old root `WORKLOG.md` was absent on integration despite existing on main; it contained stale status assertions. A concise canonical worklog is being restored, while the detailed evidence and historical ledger remain in the Stage 3 audit document and Git history.
-- Removed `EndpointPolicy.kt` and `SnapshotReconciler.kt` responsibilities are consolidated in `RemoteEndpointPolicy.kt` and `ForgeRepository.kt` respectively. Their full adversarial and end-to-end acceptance remains open.
-- Physical itel A70-class, API 24/25, configured Firebase E2E, broader account/offline replay, adversarial network/import, supply-chain and release acceptance remain outstanding. Emulator success is not physical-device proof.
-- Any commit after #96 requires fresh exact-head CI. See [Stage 3 audit ledger](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md) and [WORKLOG.md](WORKLOG.md).
+Emulator success is not physical-device proof. No zero-defect, complete-security or 100% completion claim is made. Keep issue #1 open until all mandatory criteria are evidenced or residual risks are explicitly accepted.
