@@ -274,3 +274,40 @@ Target device acceptance includes itel A70 class hardware (Android 13 / low-memo
 - 2026-12-30: Verified run #78's two jobs and every required step concluded successfully on exact HEAD `0618951`.
 - 2026-12-30: Corrected stale audit assertions: PR #2 is merged main→integration; integration is 84 ahead/0 behind; main remains at `78fb3b56`.
 - 2026-12-30: No application source was changed in this audit refresh. Remaining device/security acceptance is explicitly open; no zero-defect or 100% completion claim is made.
+
+
+## 9. Verified audit refresh — 2026-12-30 07:17 +0700
+
+### Live repository state
+- Default branch `main`: `78fb3b56c879edf456d967cd83cebf7873793282` (unchanged).
+- Active integration branch: `integration/forprompt-comprehensive-audit`.
+- GitHub compare: integration is **101 commits ahead, 0 behind** main; merge base equals main HEAD.
+- Latest integration commit verified: `90a43557cba3a380b0ca7ad02d67ed4020a5efe3` — `fix(auth): clear workspace ViewModels on account switch`.
+- PR #2 is merged and remains a main→integration reconciliation only. No open PRs. Issue #1 is the sole open issue and remains the acceptance tracker.
+- No direct main update, force-push, history rewrite, or source deletion was performed.
+
+### Exact-head CI evidence — refreshed
+- Android CI run [#95](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52633363741) completed successfully for exact integration HEAD `90a43557cba3a380b0ca7ad02d67ed4020a5efe3`.
+- Firestore security rules emulator job: **PASS**.
+- Android job: **PASS** — static secret/permission policy, unit and Robolectric tests, lint, debug APK, release signing fail-closed guard, and API 35 instrumented tests all completed successfully.
+- This validates the workspace-scoped ViewModelStore lifecycle fix and its unit tests on the exact SHA. It does not prove physical-device, production Firebase, or complete adversarial acceptance.
+- Combined commit status endpoint returned no external status entries; the authoritative evidence here is the completed successful job/step conclusions from run #95.
+
+### Newly confirmed implementation evidence
+- Each authenticated or guest workspace receives its own `WorkspaceViewModelStoreOwner` inside the keyed Compose subtree.
+- Disposing/switching the workspace clears its ViewModelStore, invoking `onCleared()` and cancelling the old ViewModel scope.
+- Unit tests prove store cleanup and isolation between two workspace owners.
+
+### Outstanding acceptance — still open
+- Physical itel A70-class validation: cold/warm startup, memory/GC, jank, thermal/battery, low-storage, background/foreground, process-death recovery and accessibility.
+- API 24/25 compatibility and broader Maestro journeys.
+- Configured non-production Firebase Auth/App Check/Firestore end-to-end and offline/missing-config behavior.
+- Full cross-account listener teardown and offline conflict/replay coverage across all five synced entity families.
+- Adversarial DNS/IPv4/IPv6/redirect/metadata endpoint matrix; ZIP bomb, disk-full, rollback and concurrency import matrix.
+- Vault restore/rotation/deletion failure coverage, complete OSV/SCA, Kotlin/Android SAST, secret scan and license/provenance review.
+- Final dead-code/duplicate-responsibility/dependency/doc-drift review, production application identity confirmation and signed release with protected external secrets.
+- No 100% completion, zero-defect, or complete-security claim is made. Issue #1 remains open until evidence is recorded for each mandatory criterion or the owner explicitly accepts a documented residual risk.
+
+### Execution record
+- 2026-12-30 07:17 +0700: Rechecked repository metadata, branches, issue/PR inventory, compare counts, latest commit, and CI #95 job/step conclusions.
+- 2026-12-30 07:17 +0700: Confirmed README and earlier audit status snapshots were stale relative to the live 101-ahead branch and CI #95; this section supersedes those snapshots without deleting historical evidence.
