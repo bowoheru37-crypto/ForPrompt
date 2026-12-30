@@ -1,0 +1,69 @@
+package com.example.data.io
+
+import java.io.ByteArrayInputStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class BoundedInputReaderTest {
+
+    @Test
+    fun readsExactlyWithinLimit() = runBlocking {
+        val expected = ByteArray(16 * 1024) { (it % 127).toByte() }
+
+        val actual = readBoundedBytes(ByteArrayInputStream(expected), expected.size)
+
+        assertArrayEquals(expected, actual)
+    }
+
+    @Test
+    fun rejectsFirstByteBeyondLimitWithoutReturningOversizedBuffer() = runBlocking {
+        val error = assertThrows(IllegalStateException::class.java) {
+            runBlocking {
+                readBoundedBytes(
+                    ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)),
+                    maxBytes = 3,
+                    limitErrorMessage = "limit exceeded"
+                )
+            }
+        }
+
+        assertEquals("limit exceeded", error.message)
+    }
+
+    @Test
+    fun recoversFromZeroLengthBulkRead() = runBlocking {
+        val source = byteArrayOf(4, 5, 6)
+        val input = object : ByteArrayInputStream(source) {
+            private var returnZero = true
+
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                if (returnZero) {
+                    returnZero = false
+                    return 0
+                }
+                return super.read(buffer, offset, length)
+            }
+        }
+
+        assertArrayEquals(source, readBoundedBytes(input, source.size))
+    }
+
+    @Test
+    fun checksCoroutineCancellationBeforeReading() {
+        val cancelledJob = Job().apply { cancel() }
+
+        assertThrows(CancellationException::class.java) {
+            runBlocking {
+                withContext(cancelledJob) {
+                    readBoundedBytes(ByteArrayInputStream(byteArrayOf(1)), 8)
+                }
+            }
+        }
+    }
+}
