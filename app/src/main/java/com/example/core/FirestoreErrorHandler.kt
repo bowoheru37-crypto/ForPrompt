@@ -2,6 +2,8 @@ package com.example.core
 
 import android.util.Log
 import com.google.firebase.firestore.FirebaseFirestoreException
+import java.util.Collections
+import java.util.IdentityHashMap
 import kotlinx.coroutines.CancellationException
 
 enum class OperationType(val value: String) {
@@ -11,6 +13,30 @@ enum class OperationType(val value: String) {
     LIST("list"),
     GET("get"),
     WRITE("write"),
+}
+
+
+private const val MAX_CAUSE_CHAIN_DEPTH = 32
+
+/**
+ * Finds the first matching cause without trusting arbitrary Throwable cause graphs.
+ * Identity tracking prevents cycles; a depth cap bounds work on malformed chains.
+ */
+internal fun findInCauseChain(
+    error: Throwable,
+    maxDepth: Int = MAX_CAUSE_CHAIN_DEPTH,
+    predicate: (Throwable) -> Boolean
+): Throwable? {
+    if (maxDepth <= 0) return null
+    val visited = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
+    var current: Throwable? = error
+    repeat(maxDepth) {
+        val candidate = current ?: return null
+        if (!visited.add(candidate)) return null
+        if (predicate(candidate)) return candidate
+        current = candidate.cause
+    }
+    return null
 }
 
 /**
@@ -34,10 +60,8 @@ fun handleFirestoreError(
     operationType: OperationType,
     @Suppress("UNUSED_PARAMETER") path: String?
 ): String {
-    val rootError = generateSequence(exception) { it.cause }
-        .firstOrNull { it is FirebaseFirestoreException }
-        ?: generateSequence(exception) { it.cause }
-            .firstOrNull { it !is CancellationException }
+    val rootError = findInCauseChain(exception) { it is FirebaseFirestoreException }
+        ?: findInCauseChain(exception) { it !is CancellationException }
         ?: exception
 
     val errorCode = (rootError as? FirebaseFirestoreException)?.code?.name
