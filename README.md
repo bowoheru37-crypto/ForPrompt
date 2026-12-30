@@ -237,3 +237,8 @@ This checkpoint supersedes older current-head, PR-inventory and CI-status statem
 Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured non-production Firebase Auth/App Check/Firestore E2E and account switching; adversarial DNS/archive/disk-full/rollback/concurrency matrix; vault restore/key-loss/deletion-failure; residual SAST/manual license and provenance review; final dead-code/duplicate-responsibility audit; production signing identity and branch-protection/required-check governance.
 
 **Disposition:** keep Issue #1 open. Do not promote integration to main. Record final CI outcomes against exact SHA `3d98d53...` when available. Hosted emulator CI does not prove physical-device acceptance or live Firebase readiness.
+
+
+### CI status correction — 2026-12-31
+- Security CI #50 [run 52808713858](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52808713858) has now completed **SUCCESS** on exact SHA `3d98d53c73d1e4c5d637e3a19809c348af80b6fe`. Full-history Gitleaks, MobSF SAST, npm/Gradle lock reproducibility, Firestore emulator validation and OSV all passed.
+- Android CI #213 [run 52808713326](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52808713326) remains **IN PROGRESS** in `:app:testDebugUnitTest`; no Android PASS is claimed yet.
