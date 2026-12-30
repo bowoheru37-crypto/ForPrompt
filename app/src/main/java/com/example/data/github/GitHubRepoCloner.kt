@@ -4,6 +4,8 @@ import android.content.Context
 import com.example.core.getOrElsePreservingCancellation
 import com.example.data.ClonedFileEntry
 import com.example.data.ClonedRepoSummary
+import com.example.data.io.copyBoundedStreamBlocking
+import com.example.data.io.readBoundedBytesBlocking
 import com.example.data.network.RemoteEndpointPolicy
 import com.example.data.network.awaitResponse
 import kotlinx.coroutines.CancellationException
@@ -125,20 +127,15 @@ class GitHubRepoCloner(private val context: Context) {
                             if (contentLen > MAX_ARCHIVE_BYTES) {
                                 throw IllegalStateException("Repository archive exceeds 25 MB mobile limit.")
                             }
-                            var totalRead = 0L
-                            body.byteStream().use { input ->
+                            val totalRead = body.byteStream().use { input ->
                                 FileOutputStream(tempZip).use { output ->
-                                    val buf = ByteArray(8192)
-                                    var read = input.read(buf)
-                                    while (read != -1) {
-                                        coroutineContext.ensureActive()
-                                        totalRead += read
-                                        if (totalRead > MAX_ARCHIVE_BYTES) {
-                                            throw IllegalStateException("Repository archive exceeds 25 MB mobile limit.")
-                                        }
-                                        output.write(buf, 0, read)
-                                        read = input.read(buf)
-                                    }
+                                    copyBoundedStreamBlocking(
+                                        input = input,
+                                        output = output,
+                                        maxBytes = MAX_ARCHIVE_BYTES,
+                                        limitErrorMessage = "Repository archive exceeds 25 MB mobile limit.",
+                                        checkActive = { coroutineContext.ensureActive() }
+                                    )
                                 }
                             }
                             totalRead > 0L
@@ -166,7 +163,6 @@ class GitHubRepoCloner(private val context: Context) {
                 var archivePathSegments = 0L
                 var extractedBytes = 0L
                 val seenArchivePaths = HashSet<String>()
-                val buf = ByteArray(8192)
                 ZipInputStream(tempZip.inputStream().buffered()).use { zis ->
                     var entry = zis.nextEntry
                     while (entry != null) {
@@ -221,18 +217,16 @@ class GitHubRepoCloner(private val context: Context) {
                             check(parent != null && (parent.mkdirs() || parent.isDirectory)) {
                                 "Could not create extracted file directory."
                             }
-                            FileOutputStream(outFile).use { fos ->
-                                var read = zis.read(buf)
-                                while (read != -1) {
-                                    coroutineContext.ensureActive()
-                                    extractedBytes += read
-                                    if (extractedBytes > MAX_EXTRACTED_BYTES) {
-                                        throw IllegalStateException("Extracted size exceeds 35 MB limit.")
-                                    }
-                                    fos.write(buf, 0, read)
-                                    read = zis.read(buf)
-                                }
+                            val extractedFromEntry = FileOutputStream(outFile).use { fos ->
+                                copyBoundedStreamBlocking(
+                                    input = zis,
+                                    output = fos,
+                                    maxBytes = MAX_EXTRACTED_BYTES - extractedBytes,
+                                    limitErrorMessage = "Extracted size exceeds 35 MB limit.",
+                                    checkActive = { coroutineContext.ensureActive() }
+                                )
                             }
+                            extractedBytes += extractedFromEntry
                             fileCount++
                         }
                         zis.closeEntry()
@@ -342,17 +336,18 @@ class GitHubRepoCloner(private val context: Context) {
                 if (ext in BINARY_EXTENSIONS) {
                     throw IllegalStateException("Binary file (.$ext) cannot be opened in text editor.")
                 }
-                val bytes = ByteArray(minOf(target.length(), MAX_READ_BYTES.toLong()).toInt())
-                var offset = 0
-                target.inputStream().use { input ->
-                    while (offset < bytes.size) {
-                        val read = input.read(bytes, offset, bytes.size - offset)
-                        if (read < 0) break
-                        offset += read
-                    }
+                val initialLength = target.length()
+                val coroutineContext = currentCoroutineContext()
+                val bytes = target.inputStream().use { input ->
+                    readBoundedBytesBlocking(
+                        input = input,
+                        maxBytes = MAX_READ_BYTES,
+                        rejectOversize = false,
+                        checkActive = { coroutineContext.ensureActive() }
+                    )
                 }
-                val text = String(bytes, 0, offset, Charsets.UTF_8)
-                if (target.length() > MAX_READ_BYTES) {
+                val text = String(bytes, Charsets.UTF_8)
+                if (initialLength > MAX_READ_BYTES || target.length() > bytes.size) {
                     text + "\n\n/* Truncated at 160 KB for mobile editor performance */"
                 } else text
             }
