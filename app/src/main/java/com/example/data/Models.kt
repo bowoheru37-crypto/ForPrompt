@@ -60,11 +60,22 @@ enum class DeployTarget(val label: String, val fileName: String) {
     }
 }
 
+/**
+ * Canonical identifiers for first-party Firebase AI Logic models.
+ * Keep user-visible mode badges and runtime constructors bound to this catalog.
+ */
+object AiModelCatalog {
+    const val GEMINI_HYDROGEN = "gemini-4-hydrogen"
+    const val GEMINI_FLASH_LITE = "gemini-3.5-flash-lite"
+    const val GEMINI_IMAGE_FAST = "gemini-nano-banana-2.1"
+    const val GEMINI_IMAGE_PRO = "gemini-3-pro-image"
+}
+
 enum class AiMode(val label: String, val shortLabel: String, val modelBadge: String) {
-    FAST("Fast (Flash-Lite)", "Fast", "gemini-3.5-flash-lite"),
-    BALANCED("Balanced (Hydrogen)", "Balanced", "gemini-4-hydrogen"),
-    DEEP_THINK("Deep Think (HIGH)", "Deep", "gemini-4-hydrogen · HIGH"),
-    SEARCH("Search Grounded", "Search", "gemini-4-hydrogen + Search")
+    FAST("Fast (Flash-Lite)", "Fast", AiModelCatalog.GEMINI_FLASH_LITE),
+    BALANCED("Balanced (Hydrogen)", "Balanced", AiModelCatalog.GEMINI_HYDROGEN),
+    DEEP_THINK("Deep Think (HIGH)", "Deep", AiModelCatalog.GEMINI_HYDROGEN + " · HIGH"),
+    SEARCH("Search Grounded", "Search", AiModelCatalog.GEMINI_HYDROGEN + " + Search")
 }
 
 // --- Firestore Models (@Keep, @IgnoreExtraProperties, @DocumentId, default values, no is-prefixed booleans) ---
@@ -81,7 +92,7 @@ data class ForgeProject(
     val language: String = "html",
     val aspectRatio: String = "",
     val resolution: String = "",
-    val modelName: String = "gemini-4-hydrogen",
+    val modelName: String = AiModelCatalog.GEMINI_HYDROGEN,
     val tags: List<String> = emptyList(),
     val starred: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
