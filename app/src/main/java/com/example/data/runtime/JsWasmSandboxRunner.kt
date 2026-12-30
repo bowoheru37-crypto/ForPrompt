@@ -44,6 +44,8 @@ class JsWasmSandboxRunner(private val appContext: Context) {
         private const val MAX_WASM_HTML_CHARS = 6 * 1024 * 1024
         private const val MAX_WASM_BYTES = 4 * 1024 * 1024
         private const val MAX_NODE_SOURCE_CHARS = 64 * 1024
+        private const val MAX_NODE_STDIN_CHARS = 16 * 1024
+        private const val MAX_NODE_PROBE_CHARS = 4 * 1024
         private const val MAX_LOG_ENTRIES = 250
         private const val MAX_LOG_BYTES = 48_000
         private const val MAX_TIMERS = 16
@@ -153,13 +155,22 @@ class JsWasmSandboxRunner(private val appContext: Context) {
         stdin: String = "",
         probeExpr: String = ""
     ): ExecutionResult {
-        if (code.length > MAX_NODE_SOURCE_CHARS) {
+        val inputLimitMessage = when {
+            code.length > MAX_NODE_SOURCE_CHARS ->
+                "Node.js source exceeds the 64 KiB on-device execution limit."
+            stdin.length > MAX_NODE_STDIN_CHARS ->
+                "Node.js stdin exceeds the 16 KiB on-device execution limit."
+            probeExpr.length > MAX_NODE_PROBE_CHARS ->
+                "Node.js probe exceeds the 4 KiB on-device execution limit."
+            else -> null
+        }
+        if (inputLimitMessage != null) {
             return ExecutionResult(
                 language = RuntimeLanguage.NODE_JS,
                 modeUsed = "ON-DEVICE",
                 compilerName = "Chromium V8 + Node.js Shims",
                 stdout = "",
-                stderr = "Node.js source exceeds the 64 KiB on-device execution limit.",
+                stderr = inputLimitMessage,
                 exitCode = 1,
                 elapsedMs = 0L,
                 ok = false
