@@ -14,8 +14,25 @@ import okhttp3.ResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+
+internal fun cloudSandboxOfflineMessage(error: Throwable): String? {
+    val causes = generateSequence(error) { it.cause }.take(8).toList()
+    val messages = causes.joinToString(" ") { it.message.orEmpty() }.lowercase()
+    val dnsUnavailable = causes.any { it is UnknownHostException } ||
+        "unable to resolve host" in messages ||
+        "no address associated with hostname" in messages ||
+        "network is unreachable" in messages ||
+        "temporary failure in name resolution" in messages
+    return if (dnsUnavailable) {
+        "Cloud compiler is unavailable because internet/DNS is offline. Your source was not compiled. " +
+            "Reconnect and retry Auto/Cloud, or switch to an on-device runtime (Node.js, Python-Lite, Lua, WASM, Blood, or Mungil)."
+    } else {
+        null
+    }
+}
 
 /**
  * Unified polyglot execution engine for Node.js, Python, Lua, Go, Rust, WebAssembly, and C.
@@ -181,7 +198,7 @@ class PolyglotRuntimeEngine(context: Context) {
             modeUsed = "OFFLINE",
             compilerName = language.label,
             stdout = "",
-            stderr = "${language.label} requires a native compiler toolchain. Switch mode to Auto or Cloud to compile via Wandbox / your custom sandbox endpoint (zero DCL on device).",
+            stderr = "${language.label} has no bundled on-device compiler. Choose Node.js, Python-Lite, Lua, WASM, Blood, or Mungil for offline execution, or reconnect and use Auto/Cloud for remote compilation.",
             exitCode = 127,
             elapsedMs = 0L,
             ok = false
@@ -287,12 +304,14 @@ class PolyglotRuntimeEngine(context: Context) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            val offlineMessage = cloudSandboxOfflineMessage(e)
             ExecutionResult(
                 language = language,
-                modeUsed = "CLOUD (Wandbox)",
+                modeUsed = if (offlineMessage != null) "OFFLINE" else "CLOUD (Wandbox)",
                 compilerName = language.label,
                 stdout = "",
-                stderr = e.localizedMessage ?: "Cloud sandbox unreachable. Check connection or try On-Device mode.",
+                stderr = offlineMessage ?: e.localizedMessage
+                    ?: "Cloud sandbox unreachable. Check connection or try On-Device mode.",
                 exitCode = 1,
                 elapsedMs = System.currentTimeMillis() - start,
                 ok = false
