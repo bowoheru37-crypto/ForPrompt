@@ -4,9 +4,25 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.UnknownHostException
 
 class RuntimeInputBudgetTest {
 
+    @Test
+    fun wandboxDnsFailureIsReportedAsOfflineWithSupportedFallbacks() {
+        val message = cloudSandboxOfflineMessage(
+            UnknownHostException("Unable to resolve host \"wandbox.org\": No address associated with hostname")
+        )
+
+        assertTrue(message.orEmpty().contains("internet/DNS is offline"))
+        assertTrue(message.orEmpty().contains("Node.js"))
+        assertTrue(message.orEmpty().contains("Python-Lite"))
+    }
+
+    @Test
+    fun compilerErrorsAreNotMisclassifiedAsOffline() {
+        assertEquals(null, cloudSandboxOfflineMessage(IllegalStateException("compiler rejected source")))
+    }
 
     @Test
     fun sandboxBridgeAcceptsPayloadAtLimit() {
