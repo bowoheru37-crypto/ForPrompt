@@ -40,6 +40,7 @@ data class JsDebugTemplate(
 class JsWasmSandboxRunner(private val appContext: Context) {
 
     companion object {
+        private const val MAX_HTML_CHARS = 512 * 1024
         private const val MAX_LOG_ENTRIES = 250
         private const val MAX_LOG_BYTES = 48_000
         private const val MAX_TIMERS = 16
@@ -542,6 +543,18 @@ class JsWasmSandboxRunner(private val appContext: Context) {
         language: RuntimeLanguage,
         compilerName: String
     ): ExecutionResult {
+        if (html.length > MAX_HTML_CHARS) {
+            return ExecutionResult(
+                language = language,
+                modeUsed = "ON-DEVICE",
+                compilerName = compilerName,
+                stdout = "",
+                stderr = "Sandbox document exceeds the 512 KiB on-device execution limit.",
+                exitCode = 1,
+                elapsedMs = 0L,
+                ok = false
+            )
+        }
         val deferred = CompletableDeferred<String>()
         var webView: WebView? = null
         return try {
