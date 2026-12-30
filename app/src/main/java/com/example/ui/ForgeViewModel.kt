@@ -428,7 +428,6 @@ class ForgeViewModel(
 
     private fun startCloudListeners() {
         if (repository.isCloudAuthorized) {
-            enqueuePendingCloudSync()
             viewModelScope.launch { repository.syncProjectsFromCloud().collect {} }
             viewModelScope.launch { repository.syncMessagesFromCloud().collect {} }
             viewModelScope.launch { repository.syncBrainFromCloud().collect {} }
