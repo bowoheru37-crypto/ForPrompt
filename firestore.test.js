@@ -179,6 +179,20 @@ test("Messages, BrainItems, Connectors, and DeployRecords validate schemas", asy
     })
   );
 
+
+  await assertSucceeds(
+    base.collection("messages").doc("m1").update({
+      text: "updated message",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    base.collection("messages").doc("m1").update({
+      createdAt: new Date(Date.now() - 500),
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+
   await assertSucceeds(
     base.collection("brainItems").doc("k1").set({
       userId: ALICE_UID,
@@ -189,6 +203,20 @@ test("Messages, BrainItems, Connectors, and DeployRecords validate schemas", asy
       tags: ["skill"],
       createdAt: past,
       updatedAt: past,
+    })
+  );
+
+
+  await assertSucceeds(
+    base.collection("brainItems").doc("k1").update({
+      title: "Updated skill",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    base.collection("brainItems").doc("k1").update({
+      createdAt: new Date(Date.now() - 500),
+      updatedAt: new Date(Date.now() - 400),
     })
   );
 
@@ -204,6 +232,20 @@ test("Messages, BrainItems, Connectors, and DeployRecords validate schemas", asy
       hasKey: false,
       createdAt: past,
       updatedAt: past,
+    })
+  );
+
+
+  await assertSucceeds(
+    base.collection("connectors").doc("c1").update({
+      name: "Updated plugin",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    base.collection("connectors").doc("c1").update({
+      createdAt: new Date(Date.now() - 500),
+      updatedAt: new Date(Date.now() - 400),
     })
   );
 
@@ -233,6 +275,19 @@ test("Messages, BrainItems, Connectors, and DeployRecords validate schemas", asy
       status: "READY",
       createdAt: past,
       updatedAt: past,
+    })
+  );
+
+  await assertSucceeds(
+    base.collection("deployRecords").doc("d1").update({
+      status: "EXPORTED",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    base.collection("deployRecords").doc("d1").update({
+      createdAt: new Date(Date.now() - 500),
+      updatedAt: new Date(Date.now() - 400),
     })
   );
 });

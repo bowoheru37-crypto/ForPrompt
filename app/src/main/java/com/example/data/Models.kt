@@ -102,6 +102,21 @@ data class ForgeProject(
         put("createdAt", FieldValue.serverTimestamp())
         put("updatedAt", FieldValue.serverTimestamp())
     }
+
+    /** Mutable fields only: createdAt and userId are immutable Firestore rule invariants. */
+    fun toUpdateMap(): Map<String, Any> = mapOf(
+        "title" to title.trim().take(120).ifBlank { "Untitled Project" },
+        "kind" to ProjectKind.safeParse(kind).name,
+        "prompt" to prompt.take(8000),
+        "code" to code.take(200000),
+        "language" to language.trim().take(32).ifBlank { "html" },
+        "aspectRatio" to aspectRatio.take(16),
+        "resolution" to resolution.take(16),
+        "modelName" to modelName.take(80),
+        "tags" to tags.map { it.take(24) }.take(10),
+        "starred" to starred,
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
 }
 
 @Keep
@@ -127,6 +142,12 @@ data class ChatMessage(
         put("createdAt", FieldValue.serverTimestamp())
         put("updatedAt", FieldValue.serverTimestamp())
     }
+
+    fun toUpdateMap(): Map<String, Any> = mapOf(
+        "text" to text.take(40000).ifBlank { " " },
+        "attachmentLabel" to attachmentLabel.take(160),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
 }
 
 @Keep
@@ -154,6 +175,15 @@ data class BrainItem(
             "updatedAt" to FieldValue.serverTimestamp()
         )
     }
+
+    fun toUpdateMap(): Map<String, Any> = mapOf(
+        "category" to BrainCategory.safeParse(category).name,
+        "title" to title.trim().take(120).ifBlank { "Untitled Entry" },
+        "content" to content.trim().take(24000).ifBlank { "-" },
+        "enabled" to enabled,
+        "tags" to tags.map { it.take(24) }.take(10),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
 }
 
 @Keep
@@ -185,6 +215,17 @@ data class ConnectorItem(
             "updatedAt" to FieldValue.serverTimestamp()
         )
     }
+
+    fun toUpdateMap(): Map<String, Any> = mapOf(
+        "kind" to ConnectorKind.safeParse(kind).name,
+        "name" to name.trim().take(100).ifBlank { "Connector" },
+        "endpointOrRepo" to endpointOrRepo.trim().take(300).ifBlank { "local" },
+        "modelId" to modelId.trim().take(120),
+        "description" to description.trim().take(1000),
+        "enabled" to enabled,
+        "hasKey" to hasKey,
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
 }
 
 @Keep
@@ -210,6 +251,14 @@ data class DeployRecord(
             "updatedAt" to FieldValue.serverTimestamp()
         )
     }
+
+    fun toUpdateMap(): Map<String, Any> = mapOf(
+        "projectTitle" to projectTitle.trim().take(120).ifBlank { "Project" },
+        "target" to DeployTarget.safeParse(target).name,
+        "configText" to configText.take(60000).ifBlank { "# Config" },
+        "status" to if (status == "EXPORTED") "EXPORTED" else "READY",
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
 }
 
 // --- Room Entities (Offline-First Local Cache) ---

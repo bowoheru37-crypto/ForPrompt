@@ -24,6 +24,7 @@ import com.example.data.SyncStatus
 import com.example.data.local.ForgeDatabase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -97,6 +98,29 @@ class ForgeRepository(
     private fun userRoot(uid: String) = requireNotNull(db) {
         "Firebase Firestore is not configured."
     }.collection("users").document(uid)
+
+    /**
+     * Replays an offline row without mutating immutable Firestore fields.
+     * The transaction closes the read/create race: existing documents receive
+     * only an update map; missing documents receive the complete create map.
+     */
+    private suspend fun syncPendingDocument(
+        document: DocumentReference,
+        createValues: Map<String, Any>,
+        updateValues: Map<String, Any>
+    ) {
+        requireNotNull(db) { "Firebase Firestore is not configured." }
+            .runTransaction { transaction ->
+                val current = transaction.get(document)
+                if (current.exists()) {
+                    transaction.update(document, updateValues)
+                } else {
+                    transaction.set(document, createValues)
+                }
+                true
+            }
+            .await()
+    }
 
     private val deletableCollections = setOf(
         "projects", "messages", "brainItems", "connectors", "deployRecords"
@@ -887,7 +911,11 @@ class ForgeRepository(
                     tags = p.tagsCsv.split(",").filter { it.isNotBlank() }.take(10),
                     starred = p.starred
                 )
-                root.collection("projects").document(p.id).set(model.toCreateMap(uid)).await()
+                syncPendingDocument(
+                    root.collection("projects").document(p.id),
+                    model.toCreateMap(uid),
+                    model.toUpdateMap()
+                )
                 if (localDb.projectDao().markSyncedIfUnchanged(p)) syncedCount++
             }
 
@@ -899,7 +927,11 @@ class ForgeRepository(
                     modelName = m.modelName,
                     attachmentLabel = m.attachmentLabel
                 )
-                root.collection("messages").document(m.id).set(model.toCreateMap(uid)).await()
+                syncPendingDocument(
+                    root.collection("messages").document(m.id),
+                    model.toCreateMap(uid),
+                    model.toUpdateMap()
+                )
                 if (localDb.messageDao().markSyncedIfUnchanged(m)) syncedCount++
             }
 
@@ -911,7 +943,11 @@ class ForgeRepository(
                     enabled = b.enabled,
                     tags = b.tagsCsv.split(",").filter { it.isNotBlank() }.take(10)
                 )
-                root.collection("brainItems").document(b.id).set(model.toCreateMap(uid)).await()
+                syncPendingDocument(
+                    root.collection("brainItems").document(b.id),
+                    model.toCreateMap(uid),
+                    model.toUpdateMap()
+                )
                 if (localDb.brainDao().markSyncedIfUnchanged(b)) syncedCount++
             }
 
@@ -925,7 +961,11 @@ class ForgeRepository(
                     enabled = c.enabled,
                     hasKey = c.hasKey
                 )
-                root.collection("connectors").document(c.id).set(model.toCreateMap(uid)).await()
+                syncPendingDocument(
+                    root.collection("connectors").document(c.id),
+                    model.toCreateMap(uid),
+                    model.toUpdateMap()
+                )
                 if (localDb.connectorDao().markSyncedIfUnchanged(c)) syncedCount++
             }
 
@@ -936,7 +976,11 @@ class ForgeRepository(
                     configText = d.configText,
                     status = d.status
                 )
-                root.collection("deployRecords").document(d.id).set(model.toCreateMap(uid)).await()
+                syncPendingDocument(
+                    root.collection("deployRecords").document(d.id),
+                    model.toCreateMap(uid),
+                    model.toUpdateMap()
+                )
                 if (localDb.deployRecordDao().markSyncedIfUnchanged(d)) syncedCount++
             }
 
