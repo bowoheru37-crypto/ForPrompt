@@ -66,7 +66,7 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 
 - Repository: https://github.com/bowoheru37-crypto/ForPrompt
 - Active audit branch: integration/forprompt-comprehensive-audit
-- Current code head: 8bd82661897bc642393e6caaba8bac2cf2261e41
+- Current code head: 8bd82661897bc642393e6caaba8bac2cf2261e41 (validated code SHA); latest branch HEAD is ebcfc48cb62c9b8eb89765c0e313dbbc9588d6dc (documentation-only update).
 - main: 78fb3b56c879edf456d967cd83cebf7873793282 (unchanged).
 - Compare: 227 ahead / 0 behind; merge base is main. Only main and the integration branch exist. Issue #1 is the only open issue; no open PRs.
 - No merge, force-push, history rewrite, branch deletion or source-file deletion was performed.
@@ -79,7 +79,7 @@ Android CI #52771171078 on 8bd8266:
 - Debug APK assembly and upload: passed.
 - Release signing fails closed when production signing secrets are absent: passed.
 - Firestore security rules emulator: passed.
-- Android API 35 instrumented tests: running at the last checkpoint; do not treat Android CI as fully passed until this final job completes.
+- Android API 35 instrumented tests: passed. Android CI run completed successfully.
 
 Security CI #52771171764 on the same code head: all jobs passed.
 - Full-history Gitleaks: passed.

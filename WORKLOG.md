@@ -272,3 +272,23 @@ This entry supersedes older branch-count and CI-current-head statements above. E
 - Full-file-wide dead-code/duplicate-responsibility audit; no broad source extraction or deletion was attempted without mapped call sites and regression seams.
 
 Disposition: keep issue #1 open. Do not merge or promote to main until API 35 instrumentation completes on this head, remaining gates are evidenced and the owner authorizes promotion.
+
+ 
+## Final exact-head closure — 2026-12-30
+
+
+
+## Final exact-head closure — 2026-12-30
+
+- Validated code SHA: 8bd82661897bc642393e6caaba8bac2cf2261e41.
+- Android CI #52771171078 completed with conclusion SUCCESS. All steps passed, including 103 unit/Robolectric tests, Android lint, debug APK assembly/upload, release signing fail-closed, and API 35 instrumented tests.
+- Security CI #52771171764 completed with conclusion SUCCESS. Gitleaks, Android SAST triage, npm/Gradle lock verification and OSV passed; OSV log explicitly says No issues found with fail-on-vuln enabled.
+- Android artifacts: debug APK artifact 18249003272; unit/Robolectric report artifact 18248878426.
+- Documentation-only commit ebcfc48cb62c9b8eb89765c0e313dbbc9588d6dc updates this checkpoint. It does not alter the validated code tree.
+- Current compare after documentation update: 228 ahead / 0 behind main; main SHA remains 78fb3b56c879edf456d967cd83cebf7873793282.
+
+- Exact-head CI closure completed: Android CI 52771171078 and Security CI 52771171764 both SUCCESS on code SHA 8bd82661897bc642393e6caaba8bac2cf2261e41. Android: unit/Robolectric 103/103, lint, debug APK assembly/upload, release signing fail-closed and API 35 instrumented tests passed. Security: Gitleaks, MobSFScan triage, committed lock reproducibility and OSV passed; OSV output explicitly reports No issues found with fail-on-vuln enabled.
+- Artifacts: debug APK 18249003272; Android unit/Robolectric XML/HTML reports 18248878426.
+- Documentation-only follow-up commit ebcfc48cb62c9b8eb89765c0e313dbbc9588d6dc is the current branch HEAD; the tested code tree is unchanged from 8bd82661897bc642393e6caaba8bac2cf2261e41.
+- Final compare: 228 ahead / 0 behind main; main SHA remains 78fb3b56c879edf456d967cd83cebf7873793282. No PR opened and no promotion performed.
+
