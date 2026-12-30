@@ -1,10 +1,37 @@
 package com.example.core
 
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FirestoreErrorHandlerTest {
+
+
+    @Test
+    fun causeTraversalFindsMatchingCauseAndStopsAtCycle() {
+        val first = IllegalStateException("outer")
+        val second = IllegalArgumentException("inner")
+        first.initCause(second)
+        second.initCause(first)
+
+        assertSame(second, findInCauseChain(first) { it is IllegalArgumentException })
+        assertNull(findInCauseChain(first) { it is SecurityException })
+    }
+
+    @Test
+    fun causeTraversalHonorsDepthLimit() {
+        val root = IllegalStateException("root")
+        var current: Throwable = root
+        repeat(40) { index ->
+            val next = IllegalArgumentException("cause-$index")
+            current.initCause(next)
+            current = next
+        }
+
+        assertNull(findInCauseChain(root, maxDepth = 16) { it === current })
+    }
 
     @Test
     fun diagnosticSummaryContainsOnlySafeErrorCategoryAndOperation() {
