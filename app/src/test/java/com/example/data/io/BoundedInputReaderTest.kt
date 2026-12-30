@@ -22,7 +22,7 @@ class BoundedInputReaderTest {
     }
 
     @Test
-    fun rejectsFirstByteBeyondLimitWithoutReturningOversizedBuffer() = runBlocking {
+    fun rejectsFirstByteBeyondLimitWithoutReturningOversizedBuffer() {
         val error = assertThrows(IllegalStateException::class.java) {
             runBlocking {
                 readBoundedBytes(
