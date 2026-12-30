@@ -31,13 +31,13 @@ internal fun isWithinArchiveExtractionBudget(entryCount: Int, totalPathSegments:
         totalPathSegments in 0L..MAX_ARCHIVE_PATH_SEGMENTS
 
 /** Keep GitHub archive redirects HTTPS-only and reject private/reserved DNS destinations. */
-internal fun createGitHubCloneClient(dns: Dns = RemoteEndpointPolicy.guardedDns()): OkHttpClient =
+internal fun createGitHubCloneClient(systemDns: Dns = Dns.SYSTEM): OkHttpClient =
     OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(false)
-        .dns(dns)
+        .dns(RemoteEndpointPolicy.guardedDns(systemDns))
         .build()
 
 class GitHubRepoCloner(private val context: Context) {

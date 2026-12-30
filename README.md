@@ -93,7 +93,7 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 
 ### Clone download network hardening
 - The GitHub archive downloader now uses the shared guarded DNS policy for both initial and redirected hosts and disables HTTPS-to-HTTP redirect following while retaining HTTPS redirects required by GitHub's archive delivery.
-- A regression test verifies the clone client rejects a private DNS answer and does not follow TLS downgrade redirects. The change is awaiting exact-head CI #120.
+- A regression test verifies the clone client rejects a private DNS answer and does not follow TLS downgrade redirects. The change is awaiting exact-head CI #122 after correcting the DNS test seam identified by CI #121.
 
 ### CI correction history
 - CI #112 failed at test-source compilation because the Android test SDK did not expose `NetworkCapabilities.Builder`; no production source compile failure was reported.
@@ -116,6 +116,6 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 - Final dead-code/duplicate responsibility/dependency/doc drift audit; production identity, signed release and branch protection/required checks.
 - Branch-protection details were not readable through the connected GitHub permission (403); no repository settings were changed. Both branch metadata checks reported `protected=false`.
 
-CI #119 passed on exact HEAD `fb6cb7300722095180c16bd9a8a359dbc69ccf2e`, including the five new DNS tests. The subsequent GitHub clone transport hardening is awaiting CI #120 on the final documentation/source snapshot.
+CI #119 passed on exact HEAD `fb6cb7300722095180c16bd9a8a359dbc69ccf2e`, including the five new DNS tests. CI #121 exposed a regression-test setup error: the fake DNS was injected after, rather than before, the guarded-DNS wrapper. The factory/test seam is corrected so every injected system DNS is wrapped by the production guard; CI #122 will verify the corrected snapshot.
 
 Emulator success is not physical-device proof. No zero-defect, complete-security or 100% completion claim is made. Keep issue #1 open until mandatory evidence is complete or residual risks are explicitly accepted.

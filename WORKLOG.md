@@ -79,3 +79,11 @@ Exact SHA: `0862a357a7873c439a7526b5328fd14c3c114951`
 ## Promotion rule
 
 Do not merge integration into `main` until all mandatory code/security/device acceptance is evidenced, exact-head CI is green, branch protection/required checks are established, residual risks are explicitly accepted, and the repository owner authorizes promotion. Keep issue #1 open while any gate remains open.
+
+
+## CI #121 failure analysis and correction — 2026-12-30
+
+- CI #121 failed one unit test: `GitHubRepoClonerPolicyTest.cloneClientBlocksTlsDowngradeAndRejectsPrivateDnsAnswers` (75 tests completed, one failed).
+- Root cause was the test seam: the fake DNS was passed directly as the client's DNS implementation, bypassing the wrapper the test intended to verify. Production factory default already used the guarded DNS wrapper.
+- Corrected factory contract: accept a `systemDns` dependency and always wrap it with `RemoteEndpointPolicy.guardedDns(systemDns)`. The test now injects the fake *system* DNS, proving the client still enforces the guard.
+- No production policy weakening was made. CI #122 must pass before this fix is accepted.

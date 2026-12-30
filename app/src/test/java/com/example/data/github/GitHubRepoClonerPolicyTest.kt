@@ -47,7 +47,7 @@ class GitHubRepoClonerPolicyTest {
 
     @Test
     fun cloneClientBlocksTlsDowngradeAndRejectsPrivateDnsAnswers() {
-        val client = createGitHubCloneClient(object : Dns {
+        val client = createGitHubCloneClient(systemDns = object : Dns {
             override fun lookup(hostname: String): List<InetAddress> =
                 listOf(InetAddress.getByName("10.0.0.8"))
         })

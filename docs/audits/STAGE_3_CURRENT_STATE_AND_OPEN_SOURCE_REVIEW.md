@@ -451,3 +451,11 @@ The repository cloner used a dedicated OkHttp client with redirects enabled, but
 ### Verification status
 - CI #119 passed on exact HEAD `fb6cb7300722095180c16bd9a8a359dbc69ccf2e`. Android unit/Robolectric, lint, debug APK, release-signing guard, API 35 instrumentation, and Firestore rules all passed, including the five DNS regression tests.
 - The GitHub clone transport hardening in this section is a subsequent change and remains pending its own exact-head CI.
+
+
+## CI #121 regression-test failure and repair — 2026-12-30
+
+- CI #121 failed at `GitHubRepoClonerPolicyTest.cloneClientBlocksTlsDowngradeAndRejectsPrivateDnsAnswers`, line 57. 75 unit tests ran and one assertion failed; Firestore rules passed.
+- Diagnosis: the client factory accepted an already-built DNS implementation and used it directly. The test supplied a raw fake DNS, which bypassed the guard. This did not show a production default-path defect; it showed the injection seam could bypass the security wrapper.
+- Repair: the factory now accepts `systemDns` and unconditionally applies `RemoteEndpointPolicy.guardedDns(systemDns)`. The test injects a fake system resolver and verifies a private answer is rejected by the client's effective DNS.
+- HTTPS→HTTP redirect following remains disabled. The source/test repair is pending exact-head CI #122.
