@@ -1,6 +1,8 @@
 package com.example.core
 
+import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -31,6 +33,19 @@ class FirestoreErrorHandlerTest {
         }
 
         assertNull(findInCauseChain(root, maxDepth = 16) { it === current })
+    }
+
+
+    @Test
+    fun firestoreErrorHandlerRethrowsWrappedCoroutineCancellation() {
+        val cancellation = CancellationException("sync cancelled")
+        val wrapped = IllegalStateException("stream wrapper", cancellation)
+
+        val thrown = assertThrows(CancellationException::class.java) {
+            handleFirestoreError(wrapped, OperationType.LIST, "private/path")
+        }
+
+        assertSame(cancellation, thrown)
     }
 
     @Test
