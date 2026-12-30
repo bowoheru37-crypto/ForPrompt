@@ -122,3 +122,21 @@ Emulator success is not physical-device proof. No zero-defect, complete-security
 
 
 Latest correction commit: `13c7b19c857502b251c8fd88c161f24d40ff750c`. CI #122 is the required exact-head validation; CI #121's single test failure remains in the history and is not counted as a pass.
+
+
+## Superseding checkpoint — exact-head CI #123 (2026-12-30)
+
+This checkpoint supersedes all earlier statements in this document that CI #123 was pending or that the corrected GitHub clone DNS test seam was still awaiting validation.
+
+- Exact integration HEAD: `6d146dde8c6bee555b6ae2864cf407db929e3a52`.
+- CI #123: https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52713085963 — **PASS**, both jobs completed successfully on the exact HEAD.
+- Android job passed: static secret/permission policy, unit and Robolectric tests, Android lint, debug APK assembly, release-signing fail-closed guard, artifact upload, and API 35 instrumented tests.
+- Firestore job passed: locked Firebase test tooling setup and Firestore security-rules emulator tests.
+- The corrected clone-client DNS seam is covered by this successful exact-head run. CI #121 remains a historical failed test attempt; CI #122 was superseded/cancelled and is not counted as a pass.
+- Reconciled branch comparison: integration is 129 commits ahead / 0 behind `main`; merge base and main HEAD remain `78fb3b56c879edf456d967cd83cebf7873793282`.
+- Open inventory: issue #1 is the sole open issue; no open PRs. Issue #1 has been updated with this evidence and remains open for outstanding acceptance gates.
+- No merge to main, force-push, history rewrite, branch deletion, or production promotion occurred.
+
+### Remaining acceptance (not proven by CI #123)
+
+Physical itel A70-class profiling; API 24/25 and complete Maestro journeys; configured non-production Firebase Auth/App Check E2E and cross-account teardown; full adversarial endpoint/metadata and archive-import failure matrices; vault restore/rotation/deletion failures; OSV/SCA, Kotlin/Android SAST, complete secret/license/provenance review; final dead-code and dependency audit; production identity, signed release and branch protection/required checks. Emulator CI is not physical-device or production Firebase proof.
