@@ -270,3 +270,8 @@ Hosted emulator CI does not prove physical itel A70 acceptance or live Firebase 
 10. Close remaining Android/Firebase/security/device/release gates only when evidence exists.
 
 **Disposition:** this change adds testable Layer 0 primitives only. Task graph, actual allocators/eviction, physics, 3D rendering, virtual texturing, scan pipeline, world streaming, NPC systems, character animation, HRTF, multiplayer, anti-cheat, terrain/cinematic editor, GPU profiler and physical-device benchmarks remain unimplemented or unaccepted.
+
+
+## 11. Dependency security correction — 2026-12-31
+
+The Security workflow identified GHSA-ph72-6qx5-m2gq in the npm test-tooling dependency tree: `glob@14.0.9`, fixed upstream in `15.0.5`. The root override, not Firebase CLI's declared semver range, had pinned this affected version. The remediation updates the root override and lock graph to glob 15.0.5 with its required path-scurry 4.1.2 while retaining the separate path-scurry 3.x node used by other packages. The inspected Firebase CLI v16.0.1 call sites use `glob()`/`sync`; no stream API use was found in the reviewed paths. This API review is not a substitute for runtime testing. Acceptance remains pending until npm clean installation, Firestore emulator tests and the fail-on-vulnerability OSV scan all pass on the exact final SHA.

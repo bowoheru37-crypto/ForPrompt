@@ -589,3 +589,13 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 - Updated README and added one canonical knowledge seed to EcosystemCatalog so generated prompts do not misrepresent low-end engine capabilities.
 - Validation at this documentation checkpoint: pending exact-source Android CI, unit/Robolectric, lint, debug APK and security/dependency scans. Do not count source tests as passing until CI reports the exact implementation SHA.
 - Physical itel A70 RAM/GC/jank/thermal/battery and process-death acceptance, API 24/25, live Firebase, extended archive/vault failure matrix, manual SAST/license/provenance, branch governance and production signing remain separate release gates.
+
+
+## 2026-12-31 — OSV GHSA-ph72-6qx5-m2gq dependency remediation
+
+- Security workflow run 52849784951 on the pre-remediation source found one medium-severity advisory: npm `glob@14.0.9`, GHSA-ph72-6qx5-m2gq, fixed upstream in `15.0.5`. The scanner completed its scan and the reporter failed because a vulnerable dependency was present; this is not recorded as a clean scan.
+- Dependency provenance: the root npm override pinned all consumers to `14.0.9`; `firebase-tools@16.0.1` declares `glob ^14.0.6`. Upgrading Firebase CLI alone would not guarantee removal of the vulnerable resolved version.
+- Remediation: root override moved to exact `glob@15.0.5`; npm lockfile now records the v15.0.5 tarball/integrity and its required nested `path-scurry@4.1.2`. The pre-existing root `path-scurry@3.0.3` and `minipass` remain for their other dependents; no unrelated dependency tree is removed.
+- Compatibility review: Firebase CLI v16.0.1 uses the `glob` and `sync` APIs; inspected source did not use the removed v15 stream APIs. Node 24 CI satisfies glob v15's Node 20 or >=22 engine declaration.
+- This is a major transitive override, so it is not accepted based only on source inspection. Required evidence: exact-head `npm ci`, Firestore rules emulator tests, OSV scan with zero affected dependencies, and Android/security workflows on the same final SHA.
+- No advisory suppression, package exclusion or fail-on-vulnerability relaxation was introduced.
