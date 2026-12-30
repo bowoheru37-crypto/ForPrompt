@@ -159,6 +159,20 @@ class RemoteEndpointPolicyTest {
     }
 
     @Test
+    fun rejectsReservedLocalZoneApexesAndSubdomains() {
+        listOf("local", "internal", "home.arpa", "lan", "localdomain").forEach { zone ->
+            listOf("https://$zone/hook", "https://service.$zone/hook").forEach { url ->
+                assertThrows("Expected $url to be rejected", IllegalArgumentException::class.java) {
+                    RemoteEndpointPolicy.parseHttpsUrl(url)
+                }
+            }
+            assertThrows("Expected DNS lookup for $zone to be rejected", IllegalArgumentException::class.java) {
+                RemoteEndpointPolicy.guardedDns(fixedDns("2606:4700:4700::1111")).lookup(zone)
+            }
+        }
+    }
+
+    @Test
     fun rejectsLocalhostSubdomainsAndTrailingDotVariants() {
         listOf("https://localhost./hook", "https://api.localhost/hook", "https://printer.local/hook").forEach { url ->
             assertThrows("Expected $url to be rejected", IllegalArgumentException::class.java) {
