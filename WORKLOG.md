@@ -607,3 +607,24 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 - Corrected `WorldOrigin` to store validated normalized local X/Z and finite Y, made `WorldOrigin.at(position)` preserve the complete position, and calculate all three relative axes against that origin.
 - Added a focused unit test for an origin with non-zero local offsets and height, checking exact zero at the origin and expected relative coordinates across adjacent cells.
 - Test suite is now 16 cases; exact-source Android CI must rerun after the dependency and coordinate corrections. Prior 145-test / zero-failure report applies only to the pre-correction SHA and is not final acceptance evidence.
+
+
+## 2026-12-31 06:18 WIB — exact-head Android and security acceptance checkpoint
+
+- Final integration source HEAD: `93a82a5396ce53d4ae7c60c4a357a633b7fc08df`; `main` remains `ffe58302e0efd9139029c04d5ac4bb5ade87f076`. GitHub compare reports **299 ahead / 0 behind**, with main as merge base. No main promotion, force-push, history rewrite, branch deletion or file deletion.
+- Android CI [run 52851430267](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52851430267) completed SUCCESS on that exact HEAD. Unit/Robolectric XML report: **146 tests, 0 failures, 0 errors, 0 skipped**. Android lint, ephemeral debug keystore, debug APK assembly/upload, fail-closed release-signing guard, API 35 instrumented tests and Firestore rules emulator all passed.
+- Security CI [run 52851430929](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52851430929) completed SUCCESS on the same exact HEAD. Full-history Gitleaks, MobSFScan Kotlin/XML SAST baseline + SARIF upload, committed npm and Gradle lock reproducibility, Firestore emulator rules, and OSV dependency scan all passed. OSV ran with fail-on-vulnerability enabled and its log reports **No issues found**.
+- The final tested source includes the correction to world-origin rebasing (all local X/Z offsets and Y height are subtracted consistently) and the npm glob override/lockfile remediation. Regression coverage includes non-zero origin offsets; test report is 146/146 green.
+- The earlier Android lint-in-progress and OSV-pending notes above are historical checkpoints and are superseded by the exact-head PASS recorded here. They remain in history for traceability.
+- Issue #1 received an exact-head checkpoint comment: https://github.com/bowoheru37-crypto/ForPrompt/issues/1#issuecomment-8237786059.
+
+### Acceptance still open — do not close Issue #1
+1. Physical itel A70-class validation: startup, RAM/GC, jank/frame pacing, thermal/battery, low-storage, ANR/OOM/crash and process-death recovery. Hosted emulator CI is not physical-device evidence.
+2. API 24/25 compatibility and complete Maestro critical journeys.
+3. Configured non-production Firebase Auth/App Check/Firestore E2E, account switching/listener teardown, offline replay and conflict recovery.
+4. Expanded adversarial DNS/SSRF/redirect/metadata and archive ZIP-bomb/disk-full/interruption/rollback/concurrency tests.
+5. Vault restore/rotation/key-loss/deletion-failure matrix.
+6. Manual review of remaining SAST findings, license/dependency provenance, and final dead-code/duplicate-responsibility/documentation-drift audit.
+7. Confirm production app identity, signed-release process and branch protection/required-check governance. Detailed branch-protection inspection remains unavailable (403); configuration is not claimed.
+
+**Disposition:** exact-head implementation CI and automated security gates are green, but overall product/release acceptance is not complete. Keep Issue #1 open; do not promote integration to `main` until remaining evidence is recorded and repository-owner authorization is explicit.
