@@ -108,4 +108,63 @@ class RemoteEndpointPolicyTest {
         }
     }
 
+
+    @Test
+    fun rejectsMixedDnsAnswersWhenAnyAddressIsNotPublic() {
+        val mixedDns = object : okhttp3.Dns {
+            override fun lookup(hostname: String): List<InetAddress> = listOf(
+                InetAddress.getByName("2606:4700:4700::1111"),
+                InetAddress.getByName("10.0.0.8")
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            RemoteEndpointPolicy.guardedDns(mixedDns).lookup("mixed.example")
+        }
+    }
+
+    @Test
+    fun rejectsEmptyDnsAnswers() {
+        val emptyDns = object : okhttp3.Dns {
+            override fun lookup(hostname: String): List<InetAddress> = emptyList()
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            RemoteEndpointPolicy.guardedDns(emptyDns).lookup("empty.example")
+        }
+    }
+
+    @Test
+    fun rejectsAdditionalIpv4SpecialPurposeRanges() {
+        listOf(
+            "0.1.2.3",
+            "100.64.0.1",
+            "192.0.2.1",
+            "198.18.0.1",
+            "198.51.100.1",
+            "203.0.113.1",
+            "240.0.0.1"
+        ).forEach { address ->
+            assertThrows("Expected $address to be rejected", IllegalArgumentException::class.java) {
+                RemoteEndpointPolicy.guardedDns(fixedDns(address)).lookup("special.example")
+            }
+        }
+    }
+
+    @Test
+    fun rejectsIpv6UniqueLocalAndTransitionRanges() {
+        listOf("fc00::1", "fd12:3456:789a::1", "2002:c000:0201::1").forEach { address ->
+            assertThrows("Expected $address to be rejected", IllegalArgumentException::class.java) {
+                RemoteEndpointPolicy.guardedDns(fixedDns(address)).lookup("special-v6.example")
+            }
+        }
+    }
+
+    @Test
+    fun rejectsLocalhostSubdomainsAndTrailingDotVariants() {
+        listOf("https://localhost./hook", "https://api.localhost/hook", "https://printer.local/hook").forEach { url ->
+            assertThrows("Expected $url to be rejected", IllegalArgumentException::class.java) {
+                RemoteEndpointPolicy.parseHttpsUrl(url)
+            }
+        }
+    }
+
 }
