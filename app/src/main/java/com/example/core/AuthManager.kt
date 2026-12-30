@@ -137,12 +137,12 @@ fun onGoogleSignInClicked(
                 onAuthError("Unexpected credential type")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
+            Log.w("Auth", "Google Sign-In cancelled or dismissed (${e.javaClass.simpleName}).")
             onAuthCancelled()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e("Auth", "Google Sign-In failed", e)
+            Log.e("Auth", "Google Sign-In failed (${e.javaClass.simpleName}).")
             onAuthError(e.localizedMessage ?: "Sign in failed")
         }
     }
@@ -159,10 +159,10 @@ fun signOutUser(
             try {
                 credentialManager.clearCredentialState(ClearCredentialStateRequest())
             } catch (e: Exception) {
-                Log.w("Auth", "Failed to clear credential state: ${e.message}")
+                Log.w("Auth", "Failed to clear credential state (${e.javaClass.simpleName}).")
             } finally {
                 runCatching { auth?.signOut() }
-                    .onFailure { Log.w("Auth", "Firebase sign-out failed: ${it.message}") }
+                    .onFailure { error -> Log.w("Auth", "Firebase sign-out failed (${error.javaClass.simpleName}).") }
                 onSignOutComplete()
             }
         }
