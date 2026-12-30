@@ -33,6 +33,19 @@ interface ProjectDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: CachedProjectEntity)
 
+    @Query("SELECT * FROM cached_projects WHERE userId = :uid AND id = :id LIMIT 1")
+    suspend fun findById(uid: String, id: String): CachedProjectEntity?
+
+    /** Marks only the uploaded snapshot; a concurrent local edit remains pending. */
+    @Transaction
+    suspend fun markSyncedIfUnchanged(item: CachedProjectEntity): Boolean {
+        if (item.synced) return false
+        val current = findById(item.userId, item.id) ?: return false
+        if (current != item) return false
+        upsert(item.copy(synced = true))
+        return true
+    }
+
     @Query("DELETE FROM cached_projects WHERE userId = :uid AND id = :id")
     suspend fun deleteById(uid: String, id: String)
 
@@ -61,6 +74,19 @@ interface MessageDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: CachedMessageEntity)
+
+    @Query("SELECT * FROM cached_messages WHERE userId = :uid AND id = :id LIMIT 1")
+    suspend fun findById(uid: String, id: String): CachedMessageEntity?
+
+    /** Marks only the uploaded snapshot; a concurrent local edit remains pending. */
+    @Transaction
+    suspend fun markSyncedIfUnchanged(item: CachedMessageEntity): Boolean {
+        if (item.synced) return false
+        val current = findById(item.userId, item.id) ?: return false
+        if (current != item) return false
+        upsert(item.copy(synced = true))
+        return true
+    }
 
     @Query("DELETE FROM cached_messages WHERE userId = :uid AND id = :id")
     suspend fun deleteById(uid: String, id: String)
@@ -94,6 +120,19 @@ interface BrainDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: CachedBrainItemEntity)
 
+    @Query("SELECT * FROM cached_brain_items WHERE userId = :uid AND id = :id LIMIT 1")
+    suspend fun findById(uid: String, id: String): CachedBrainItemEntity?
+
+    /** Marks only the uploaded snapshot; a concurrent local edit remains pending. */
+    @Transaction
+    suspend fun markSyncedIfUnchanged(item: CachedBrainItemEntity): Boolean {
+        if (item.synced) return false
+        val current = findById(item.userId, item.id) ?: return false
+        if (current != item) return false
+        upsert(item.copy(synced = true))
+        return true
+    }
+
     @Query("DELETE FROM cached_brain_items WHERE userId = :uid AND id = :id")
     suspend fun deleteById(uid: String, id: String)
 
@@ -123,6 +162,19 @@ interface ConnectorDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: CachedConnectorEntity)
 
+    @Query("SELECT * FROM cached_connectors WHERE userId = :uid AND id = :id LIMIT 1")
+    suspend fun findById(uid: String, id: String): CachedConnectorEntity?
+
+    /** Marks only the uploaded snapshot; a concurrent local edit remains pending. */
+    @Transaction
+    suspend fun markSyncedIfUnchanged(item: CachedConnectorEntity): Boolean {
+        if (item.synced) return false
+        val current = findById(item.userId, item.id) ?: return false
+        if (current != item) return false
+        upsert(item.copy(synced = true))
+        return true
+    }
+
     @Query("DELETE FROM cached_connectors WHERE userId = :uid AND id = :id")
     suspend fun deleteById(uid: String, id: String)
 
@@ -151,6 +203,19 @@ interface DeployRecordDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: CachedDeployRecordEntity)
+
+    @Query("SELECT * FROM cached_deploy_records WHERE userId = :uid AND id = :id LIMIT 1")
+    suspend fun findById(uid: String, id: String): CachedDeployRecordEntity?
+
+    /** Marks only the uploaded snapshot; a concurrent local edit remains pending. */
+    @Transaction
+    suspend fun markSyncedIfUnchanged(item: CachedDeployRecordEntity): Boolean {
+        if (item.synced) return false
+        val current = findById(item.userId, item.id) ?: return false
+        if (current != item) return false
+        upsert(item.copy(synced = true))
+        return true
+    }
 
     @Query("DELETE FROM cached_deploy_records WHERE userId = :uid AND id = :id")
     suspend fun deleteById(uid: String, id: String)
