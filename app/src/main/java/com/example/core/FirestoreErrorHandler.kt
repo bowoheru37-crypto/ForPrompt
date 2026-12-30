@@ -19,6 +19,14 @@ enum class OperationType(val value: String) {
  * document paths, payloads, or provider metadata. These values may contain personal
  * data and are not required to diagnose operation class or backend error category.
  */
+internal fun safeFirestoreDiagnosticSummary(
+    errorCode: String,
+    operationType: OperationType
+): String = JSONObject().apply {
+    put("errorCode", errorCode)
+    put("operationType", operationType.value)
+}.toString()
+
 fun handleFirestoreError(
     exception: Throwable,
     operationType: OperationType,
@@ -32,10 +40,7 @@ fun handleFirestoreError(
 
     val errorCode = (rootError as? FirebaseFirestoreException)?.code?.name
         ?: rootError.javaClass.simpleName.take(80).ifBlank { "UnknownError" }
-    val safeSummary = JSONObject().apply {
-        put("errorCode", errorCode)
-        put("operationType", operationType.value)
-    }.toString()
+    val safeSummary = safeFirestoreDiagnosticSummary(errorCode, operationType)
 
     Log.w("FirestoreError", "Firestore operation failed: $safeSummary")
     return safeSummary
