@@ -7,7 +7,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.data.ai.GeminiService
 import com.google.firebase.FirebaseApp
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -38,6 +40,22 @@ class ExampleInstrumentedTest {
     )
     assertFalse(composeRule.activity.isFinishing)
     assertFalse(composeRule.activity.isDestroyed)
+  }
+
+  @Test
+  fun firebaseAiFailsWithActionableLocalOnlyMessageWithoutDefaultApp() = runBlocking {
+    val appContext = InstrumentationRegistry.getInstrumentation().targetContext
+    assertTrue(FirebaseApp.getApps(appContext).none { it.name == FirebaseApp.DEFAULT_APP_NAME })
+
+    val service = GeminiService()
+    val error = runCatching {
+      service.streamPrompt("offline probe") { }
+    }.exceptionOrNull()
+
+    assertTrue(error?.message.orEmpty().contains("Firebase AI Logic is unavailable"))
+    assertTrue(
+      service.formatErrorMessage(requireNotNull(error), "fallback").contains("local offline")
+    )
   }
 
   @Test
