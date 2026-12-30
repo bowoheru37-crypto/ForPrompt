@@ -74,3 +74,15 @@ Latest verified exact-head validation: Android CI run [#68](https://github.com/b
 - Issue [#1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1) remains open. Physical itel A70-class, API 24/25, configured Firebase E2E, broader account/offline replay, adversarial network/import, supply-chain and release acceptance remain outstanding.
 - The latest workspace lifecycle change scopes a ViewModelStore to each workspace and clears it on disposal; dedicated unit tests and exact-head CI #95 pass.
 - See the [Stage 3 audit ledger](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md) for the full evidence, historical CI record and remaining acceptance matrix. Emulator results are not physical-device proof.
+
+
+## Current verified status — 2026-12-30 (CI #96)
+
+- Working branch: `integration/forprompt-comprehensive-audit`; at the start of this refresh its HEAD was `c3cbdadbd4be87f73d4efe7f15b41699b661ba94`.
+- `main` remains unchanged at `78fb3b56c879edf456d967cd83cebf7873793282`; integration is 103 commits ahead and 0 behind.
+- Android CI [run #96](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52644484617) succeeded on exact SHA `c3cbdad`. Both Android and Firestore jobs, including unit/Robolectric, lint, APK assembly, release signing guard, API 35 instrumentation, static policy and Firestore rules emulator, passed.
+- PR #2 is merged main→integration only. No open PRs. Issue #1 remains the sole open issue.
+- The old root `WORKLOG.md` was absent on integration despite existing on main; it contained stale status assertions. A concise canonical worklog is being restored, while the detailed evidence and historical ledger remain in the Stage 3 audit document and Git history.
+- Removed `EndpointPolicy.kt` and `SnapshotReconciler.kt` responsibilities are consolidated in `RemoteEndpointPolicy.kt` and `ForgeRepository.kt` respectively. Their full adversarial and end-to-end acceptance remains open.
+- Physical itel A70-class, API 24/25, configured Firebase E2E, broader account/offline replay, adversarial network/import, supply-chain and release acceptance remain outstanding. Emulator success is not physical-device proof.
+- Any commit after #96 requires fresh exact-head CI. See [Stage 3 audit ledger](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md) and [WORKLOG.md](WORKLOG.md).
