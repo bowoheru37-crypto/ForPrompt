@@ -228,3 +228,47 @@ This entry supersedes older branch-count and CI-current-head statements above. E
 - Final duplicate-responsibility/dead-code/dependency/docs-drift audit, production app identity confirmation, signed-release controls and branch-protection/required-check governance.
 
 **Disposition:** keep issue #1 open and keep integration isolated from `main`. Emulator/CI success does not imply physical-device acceptance or zero defects. Promotion requires exact-head tests, all mandatory evidence, and explicit owner authorization.
+
+
+## Superseding execution checkpoint — 2026-12-30 (HEAD 8bd82661897bc642393e6caaba8bac2cf2261e41)
+
+### Repository reconciliation
+
+- Repository: bowoheru37-crypto/ForPrompt
+- Working branch: integration/forprompt-comprehensive-audit
+- main: 78fb3b56c879edf456d967cd83cebf7873793282, unchanged.
+- Compare: 227 ahead / 0 behind, merge base = main.
+- Branch inventory: only main and integration. Issue #1 is the only open issue; no open PRs.
+- No merge, force-push, history rewrite, branch deletion or source-file deletion.
+
+### Exact-head evidence
+
+- Android CI #52771171078: unit/Robolectric 103/103 pass, 0 failures/errors/skipped; lint pass; debug APK assembly/upload pass; release signing fail-closed check pass; Firestore rules emulator pass. API 35 instrumented test was still running at this checkpoint.
+- Security CI #52771171764: all jobs passed. Gitleaks full-history scan, MobSFScan with exact-manifest task-hijacking triage, npm/Gradle committed lock reproducibility, and OSV all passed. OSV result: No issues found, with --fail-on-vuln=true.
+- The previous 94405d7 stream test failure was a test expectation defect: the helper rejects an over-limit chunk before writing any part of it. The assertion was corrected, not the implementation weakened. A previous JVM test failure from Android JSONObject use was corrected by making the oversized bridge response a static JSON literal. Both failures remain in commit/CI history.
+
+### Completed implementation in this pass
+
+- npm root override glob@14.0.9; committed regenerated package-lock.json (649 packages), with old vulnerable glob@10.5.0 / minimatch@9.0.9 copies absent.
+- Committed app/gradle.lockfile; security workflow installs npm dependencies from the committed lock (npm ci) and fails on Gradle lock drift.
+- Shared cancellation-safe Result fallback; nested cancellation propagation for Firestore stream handling and repository file reads.
+- Cause-chain lookup now has identity-cycle protection and a depth limit (32).
+- Shared bounded stream read/copy helper now handles zero-byte reads without spinning, uses an 8 KiB fixed buffer, checks limits before accepting excess chunks and cooperates with coroutine cancellation. Reused for HTTP, workspace imports, attachments/audio/video/WASM, GitHub archive download/extraction and editor file reads.
+- Request-owned bitmap/byte buffers are cleaned up in finally paths; generated output imagery remains owned by UI state.
+- Clone activation rollback checks restoration and preserves backup files when restoration cannot complete.
+- WebView JavaScript-to-native bridge results are capped at 64 KiB before JSON parsing.
+- Tests added/extended for cancellation, cause-chain cycle/depth, bounded stream boundary/zero-read, clone backup restoration, and bridge payload size.
+- Android CI now uploads test reports with if: always() to make future failures inspectable.
+
+### Remaining work — not yet accepted
+
+- Physical itel A70 profiling and manual interaction/recovery verification.
+- API 24/25 runtime matrix and all critical Maestro user journeys.
+- Live non-production Firebase Auth/App Check/Firestore E2E, account switching/listener teardown, offline replay and model conflict resolution.
+- Adversarial DNS, archive, disk-full, interrupted write, rollback and concurrent-operation cases.
+- Vault restore/rotation/key-loss/deletion failure matrix.
+- Manual review of residual MobSFScan findings (Room migration raw SQL, WebView and backup); the source scanner's successful triage does not clear these findings.
+- License/dependency provenance, production app identity/signing and branch-protection/required-check governance. Branch-protection inspection returned 403 and remains unverified.
+- Full-file-wide dead-code/duplicate-responsibility audit; no broad source extraction or deletion was attempted without mapped call sites and regression seams.
+
+Disposition: keep issue #1 open. Do not merge or promote to main until API 35 instrumentation completes on this head, remaining gates are evidenced and the owner authorizes promotion.
