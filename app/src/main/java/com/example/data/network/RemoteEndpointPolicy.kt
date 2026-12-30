@@ -77,9 +77,21 @@ internal object RemoteEndpointPolicy {
     private fun isLocalHostname(host: String): Boolean {
         val normalized = host.trimEnd('.').lowercase()
         if (normalized == "localhost" || normalized.endsWith(".localhost")) return true
-        return listOf(".local", ".internal", ".home.arpa", ".lan", ".localdomain")
-            .any { normalized.endsWith(it) }
+
+        // Block both reserved/local suffixes and their zone apexes. Checking only
+        // ".suffix" would leave single-label names such as "internal" resolvable.
+        return LOCAL_HOST_ZONES.any { zone ->
+            normalized == zone || normalized.endsWith(".$zone")
+        }
     }
+
+    private val LOCAL_HOST_ZONES = setOf(
+        "local",
+        "internal",
+        "home.arpa",
+        "lan",
+        "localdomain"
+    )
 
     private fun requirePublicAddress(address: InetAddress) {
         require(!address.isAnyLocalAddress &&
