@@ -60,8 +60,10 @@ fun handleFirestoreError(
     operationType: OperationType,
     @Suppress("UNUSED_PARAMETER") path: String?
 ): String {
+    findInCauseChain(exception) { it is CancellationException }?.let {
+        throw it as CancellationException
+    }
     val rootError = findInCauseChain(exception) { it is FirebaseFirestoreException }
-        ?: findInCauseChain(exception) { it !is CancellationException }
         ?: exception
 
     val errorCode = (rootError as? FirebaseFirestoreException)?.code?.name
