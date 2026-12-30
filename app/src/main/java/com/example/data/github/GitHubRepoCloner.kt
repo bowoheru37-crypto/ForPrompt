@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.data.ClonedFileEntry
 import com.example.data.ClonedRepoSummary
 import com.example.data.network.RemoteEndpointPolicy
+import com.example.data.network.awaitResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -108,7 +109,7 @@ class GitHubRepoCloner(private val context: Context) {
                         .header("User-Agent", "ForgeStudio-Android")
                         .build()
                     val ok = runCatchingNonCancellation {
-                        client.newCall(req).execute().use { res ->
+                        client.newCall(req).awaitResponse().use { res ->
                             if (!res.isSuccessful) {
                                 lastErr = "GitHub returned HTTP ${res.code}"
                                 return@use false
@@ -365,7 +366,9 @@ internal fun isSafeGitBranchName(branch: String): Boolean {
     }
 }
 
-private inline fun <T> runCatchingNonCancellation(block: () -> T): Result<T> = try {
+private suspend fun <T> runCatchingNonCancellation(
+    block: suspend () -> T
+): Result<T> = try {
     Result.success(block())
 } catch (cancelled: CancellationException) {
     throw cancelled
