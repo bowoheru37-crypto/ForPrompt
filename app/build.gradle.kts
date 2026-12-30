@@ -16,6 +16,30 @@ dependencyLocking {
   lockAllConfigurations()
 }
 
+/*
+ * Pin vulnerable transitive components to patched releases across the app's
+ * runtime, unit-test, instrumentation and AGP-created configurations. Preserve
+ * Guava's Android/JRE artifact flavor to avoid changing its API surface.
+ */
+configurations.configureEach {
+  resolutionStrategy.eachDependency {
+    when {
+      requested.group == "com.google.guava" && requested.name == "guava" -> {
+        val variant = if (requested.version.endsWith("-android")) "android" else "jre"
+        useVersion("33.7.2-$variant")
+      }
+      requested.group == "io.netty" -> useVersion("4.1.142.Final")
+      requested.group == "org.apache.commons" && requested.name == "commons-lang3" ->
+        useVersion("3.18.0")
+      requested.group == "org.apache.httpcomponents" && requested.name == "httpclient" ->
+        useVersion("4.5.13")
+      requested.group == "org.bouncycastle" &&
+        requested.name in setOf("bcprov-jdk18on", "bcpkix-jdk18on", "bcutil-jdk18on") ->
+        useVersion("1.85")
+    }
+  }
+}
+
 // Release signing is supplied only by the build environment. Never fall back to a
 // repository-local keystore or silently produce a release with incomplete credentials.
 val releaseKeystorePath = providers.environmentVariable("KEYSTORE_PATH").orNull
