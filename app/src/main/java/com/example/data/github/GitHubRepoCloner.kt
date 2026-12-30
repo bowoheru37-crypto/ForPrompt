@@ -32,6 +32,11 @@ internal fun isWithinArchiveExtractionBudget(entryCount: Int, totalPathSegments:
     entryCount in 0..MAX_ARCHIVE_ENTRY_COUNT &&
         totalPathSegments in 0L..MAX_ARCHIVE_PATH_SEGMENTS
 
+
+/** Restore a previous clone only when the target path is still vacant. */
+internal fun restoreCloneBackup(backupDir: File, targetDir: File): Boolean =
+    backupDir.exists() && !targetDir.exists() && backupDir.renameTo(targetDir)
+
 /** Keep GitHub archive redirects HTTPS-only and reject private/reserved DNS destinations. */
 internal fun createGitHubCloneClient(systemDns: Dns = Dns.SYSTEM): OkHttpClient =
     OkHttpClient.Builder()
@@ -245,7 +250,12 @@ class GitHubRepoCloner(private val context: Context) {
                     oldCloneMoved = true
                 }
                 if (!stagingDir.renameTo(targetDir)) {
-                    if (oldCloneMoved) backupDir.renameTo(targetDir)
+                    if (oldCloneMoved && !restoreCloneBackup(backupDir, targetDir)) {
+                        throw IllegalStateException(
+                            "Could not activate the new clone or automatically restore the previous clone; " +
+                                "the previous data remains preserved in " + backupDir.name + "."
+                        )
+                    }
                     throw IllegalStateException("Could not activate the new repository clone.")
                 }
                 if (oldCloneMoved) backupDir.deleteRecursively()

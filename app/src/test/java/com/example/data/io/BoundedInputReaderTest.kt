@@ -1,6 +1,7 @@
 package com.example.data.io
 
 import java.io.ByteArrayInputStream
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
@@ -23,7 +24,7 @@ class BoundedInputReaderTest {
 
     @Test
     fun rejectsFirstByteBeyondLimitWithoutReturningOversizedBuffer() {
-        val error = assertThrows(IllegalStateException::class.java) {
+        val error = assertThrows(IOException::class.java) {
             runBlocking {
                 readBoundedBytes(
                     ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)),

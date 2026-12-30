@@ -609,22 +609,22 @@ class ForgeViewModel(
 
         viewModelScope.launch {
             _chatGenState.value = GenState.Loading
-            // Snapshot conversation history BEFORE persisting the new user prompt to prevent duplication
-            val history = messages.value.takeLast(16).map { msg ->
-                content(if (msg.role == "model") "model" else "user") {
-                    text(msg.text.take(2000))
-                }
-            }
-            repository.saveMessage(
-                role = "user",
-                text = promptText,
-                modelName = mode.modelBadge,
-                attachmentLabel = attachmentLabel
-            )
-
             var bitmap: Bitmap? = null
             var bytes: ByteArray? = null
             try {
+                // Snapshot before persisting the new prompt to prevent history duplication.
+                val history = messages.value.takeLast(16).map { msg ->
+                    content(if (msg.role == "model") "model" else "user") {
+                        text(msg.text.take(2000))
+                    }
+                }
+                repository.saveMessage(
+                    role = "user",
+                    text = promptText,
+                    modelName = mode.modelBadge,
+                    attachmentLabel = attachmentLabel
+                )
+
                 val sysRole = _selectedRole.value.systemPrompt + buildAiContextBlock(includeVisualRuntime = false)
 
                 var mime: String? = null

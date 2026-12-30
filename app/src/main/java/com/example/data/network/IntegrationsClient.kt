@@ -2,6 +2,7 @@ package com.example.data.network
 
 import android.util.Base64
 import com.example.data.GitHubRepoInfo
+import com.example.data.io.readBoundedBytesBlocking
 import com.example.core.runCatchingPreservingCancellation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -12,7 +13,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
@@ -228,22 +228,14 @@ class IntegrationsClient {
 /** Reads an HTTP response incrementally and rejects oversized bodies before unbounded allocation. */
 internal fun readUtf8Bounded(input: InputStream, maxBytes: Int): String {
     require(maxBytes > 0) { "Response byte limit must be positive." }
-    val output = ByteArrayOutputStream(minOf(maxBytes, 8 * 1024))
-    val buffer = ByteArray(8 * 1024)
-    var total = 0
-    input.use { stream ->
-        while (true) {
-            val count = stream.read(buffer)
-            if (count < 0) break
-            if (count == 0) continue
-            if (count > maxBytes - total) {
-                throw IOException("HTTP response exceeds the $maxBytes-byte safety limit.")
-            }
-            output.write(buffer, 0, count)
-            total += count
-        }
+    return input.use { stream ->
+        val bytes = readBoundedBytesBlocking(
+            stream,
+            maxBytes,
+            "HTTP response exceeds the $maxBytes-byte safety limit."
+        )
+        String(bytes, Charsets.UTF_8)
     }
-    return String(output.toByteArray(), Charsets.UTF_8)
 }
 
 private fun ResponseBody?.readUtf8Bounded(maxBytes: Int): String {

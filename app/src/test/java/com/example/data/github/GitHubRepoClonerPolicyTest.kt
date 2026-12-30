@@ -1,7 +1,10 @@
 package com.example.data.github
 
+import java.io.File
 import java.net.InetAddress
+import java.nio.file.Files
 import okhttp3.Dns
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -48,6 +51,34 @@ class GitHubRepoClonerPolicyTest {
         assertFalse(isWithinArchiveExtractionBudget(1, -1))
     }
 
+
+
+    @Test
+    fun restoresPreviousCloneOnlyIntoVacantTarget() {
+        val root = Files.createTempDirectory("clone-restore-test").toFile()
+        try {
+            val backup = File(root, "backup").apply {
+                mkdirs()
+                File(this, "sentinel.txt").writeText("previous clone")
+            }
+            val target = File(root, "active")
+
+            assertTrue(restoreCloneBackup(backup, target))
+            assertFalse(backup.exists())
+            assertEquals("previous clone", File(target, "sentinel.txt").readText())
+
+            val blockedBackup = File(root, "blocked-backup").apply {
+                mkdirs()
+                File(this, "sentinel.txt").writeText("must remain")
+            }
+            val existingTarget = File(root, "existing").apply { mkdirs() }
+
+            assertFalse(restoreCloneBackup(blockedBackup, existingTarget))
+            assertEquals("must remain", File(blockedBackup, "sentinel.txt").readText())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 
     @Test
     fun cloneRetryFallbackPreservesCoroutineCancellation() {

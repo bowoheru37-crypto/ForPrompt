@@ -23,6 +23,25 @@ class BoundedHttpResponseTest {
         assertEquals("abcd", readUtf8Bounded(ByteArrayInputStream(bytes), bytes.size))
     }
 
+
+    @Test
+    fun recoversFromTransientZeroLengthBulkRead() {
+        val source = "bounded-http".toByteArray(Charsets.UTF_8)
+        val input = object : ByteArrayInputStream(source) {
+            private var returnZero = true
+
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                if (returnZero) {
+                    returnZero = false
+                    return 0
+                }
+                return super.read(buffer, offset, length)
+            }
+        }
+
+        assertEquals("bounded-http", readUtf8Bounded(input, source.size))
+    }
+
     @Test
     fun rejectsBodyThatExceedsByteLimit() {
         assertThrows(IOException::class.java) {
