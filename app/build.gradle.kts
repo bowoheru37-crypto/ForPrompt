@@ -25,7 +25,7 @@ configurations.configureEach {
   resolutionStrategy.eachDependency {
     when {
       requested.group == "com.google.guava" && requested.name == "guava" -> {
-        val variant = if (requested.version.endsWith("-android")) "android" else "jre"
+        val variant = if (requested.version?.endsWith("-android") == true) "android" else "jre"
         useVersion("33.7.2-$variant")
       }
       requested.group == "io.netty" -> useVersion("4.1.142.Final")
