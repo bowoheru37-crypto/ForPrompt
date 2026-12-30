@@ -50,6 +50,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.AiModelCatalog
 import com.example.data.CachedConnectorEntity
 import com.example.data.ConnectorKind
 import com.example.data.FreeProviderTemplates
@@ -125,7 +126,7 @@ fun ProvidersScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Firebase AI Logic (Built-in)", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = "gemini-4-hydrogen · gemini-3.5-flash-lite · Nano Banana",
+                                text = "${AiModelCatalog.GEMINI_HYDROGEN} · ${AiModelCatalog.GEMINI_FLASH_LITE} · ${AiModelCatalog.GEMINI_IMAGE_FAST}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
