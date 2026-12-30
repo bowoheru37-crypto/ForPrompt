@@ -14,7 +14,7 @@ class FirestoreErrorHandlerTest {
         )
 
         assertTrue(summary.contains("PERMISSION_DENIED"))
-        assertTrue(summary.contains("\"operationType\":\"write\""))
+        assertTrue(summary.contains("operationType=write"))
         assertFalse(summary.contains("user@example.com"))
         assertFalse(summary.contains("users/alice"))
         assertFalse(summary.contains("private-token"))
