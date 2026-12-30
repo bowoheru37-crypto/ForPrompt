@@ -2,6 +2,7 @@ package com.example.data.network
 
 import android.util.Base64
 import com.example.data.GitHubRepoInfo
+import com.example.core.runCatchingPreservingCancellation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -49,7 +50,7 @@ class IntegrationsClient {
         .build()
 
     suspend fun fetchGitHubRepo(input: String): Result<GitHubRepoInfo> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingPreservingCancellation {
             val slug = normalizeGitHubSlug(input)
             require(slug.contains("/")) { "Enter owner/repo (e.g. google/compose-samples)" }
 
@@ -76,7 +77,7 @@ class IntegrationsClient {
                 .header("Accept", "application/vnd.github+json")
                 .header("User-Agent", "ForgeStudio-Android")
                 .build()
-            runCatching {
+            runCatchingPreservingCancellation {
                 client.newCall(treeReq).execute().use { res ->
                     if (res.isSuccessful) {
                         val arr = JSONObject(res.body.readUtf8Bounded(MAX_GITHUB_TREE_BYTES)).optJSONArray("tree") ?: JSONArray()
@@ -95,7 +96,7 @@ class IntegrationsClient {
                     .header("Accept", "application/vnd.github+json")
                     .header("User-Agent", "ForgeStudio-Android")
                     .build()
-                runCatching {
+                runCatchingPreservingCancellation {
                     client.newCall(contentsReq).execute().use { res ->
                         if (res.isSuccessful) {
                             val arr = JSONArray(res.body.readUtf8Bounded(MAX_GITHUB_CONTENTS_BYTES))
@@ -116,7 +117,7 @@ class IntegrationsClient {
                 .header("Accept", "application/vnd.github+json")
                 .header("User-Agent", "ForgeStudio-Android")
                 .build()
-            runCatching {
+            runCatchingPreservingCancellation {
                 client.newCall(readmeReq).execute().use { res ->
                     if (res.isSuccessful) {
                         val obj = JSONObject(res.body.readUtf8Bounded(MAX_GITHUB_CONTENTS_BYTES))
@@ -185,7 +186,7 @@ class IntegrationsClient {
 
     suspend fun sendWebhook(url: String, eventName: String, payloadText: String): Result<String> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingPreservingCancellation {
                 val target = RemoteEndpointPolicy.parseHttpsUrl(url)
                 val bodyJson = JSONObject().apply {
                     put("event", eventName)
