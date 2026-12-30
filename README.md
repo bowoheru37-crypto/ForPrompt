@@ -61,82 +61,32 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 - JKS and generic keystore files are ignored by Git.
 - Do not disable TLS verification or bypass the Firestore ownership checks to work around integration failures.
 
-## Verified repository and CI status — 2026-12-30
+## Verified repository and CI status — current checkpoint (2026-12-30)
 
 ### Branch and issue state
+
 - Production/default branch: `main` at `78fb3b56c879edf456d967cd83cebf7873793282` (unchanged).
-- Active engineering branch: `integration/forprompt-comprehensive-audit`.
-- Source-validation SHA: `0862a357a7873c439a7526b5328fd14c3c114951`.
-- Integration remains ahead of main with **0 commits behind**; the current ahead count is tracked in issue #1 to avoid a stale volatile count in this document. Main remains the merge base and has not been modified.
-- Branch inventory: `main` and `integration/forprompt-comprehensive-audit`.
-- Issue [#1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1) is the only open issue and remains the master acceptance tracker.
-- No open pull requests. PR [#2](https://github.com/bowoheru37-crypto/ForPrompt/pull/2) merged main into integration only; it did not promote integration to main.
-- No merge or production promotion was performed.
+- Active engineering branch: `integration/forprompt-comprehensive-audit` at `ba0a202951c4590695d87c7384d9b3ad5e9aae85`.
+- Integration is **137 commits ahead / 0 behind** main; main is the merge base. There is no remaining main-only commit to reconcile.
+- Only branches are `main` and `integration/forprompt-comprehensive-audit`; both currently report `protected=false`.
+- Issue [#1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1) is the only open issue and remains the master acceptance tracker. Issue #2 is closed. There are no open PRs; [PR #2](https://github.com/bowoheru37-crypto/ForPrompt/pull/2) merged main into integration only.
+- No production promotion, force-push, history rewrite, branch deletion or file deletion occurred.
 
-### Latest full code validation
-- [Android CI #114](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52661383565) passed on exact source SHA `0862a357a7873c439a7526b5328fd14c3c114951`.
-- Android: static secret/permission policy, unit/Robolectric, lint, ephemeral debug keystore, debug APK, release-signing fail-closed guard, artifact upload, and API 35 instrumented tests all passed.
-- Firestore: locked test-tool install and Firestore security rules emulator tests passed.
-- This proves the workflow at the listed SHA; it is not physical itel A70 or configured live-Firebase E2E evidence.
-- Documentation refresh commit `f3e0885c…` passed exact-head CI #115 (both Android and Firestore jobs).
-- Security-test commit `cabc291a3d2d1ec36dad460f8fa5176262dd5a4f` adds five DNS regression tests: mixed public/private DNS answers, empty answers, additional IPv4 special-purpose ranges, IPv6 ULA/6to4 transition ranges, and localhost suffix/trailing-dot variants.
-- CI #116 (`52710413561`) is running on the security-test commit. Current branch HEAD is `2362e4e4…`, a subsequent documentation refresh; a fresh exact-head CI is required for the current HEAD.
+### CI evidence and current run
 
-### Implemented during this audit refresh
-- Room DAO compare-and-mark transactions protect all five cached entity families from stale upload snapshots overwriting concurrent local edits.
-- All eight direct save/toggle completion paths use the same guard.
-- Firestore outbox replay uses transactional create-or-update with update maps that preserve immutable `createdAt` and `userId`.
-- Manual sync flushes deletion tombstones and reports deletions that remain queued.
-- Authorized active workspaces retry pending sync when Android reports a validated default network; automatic and manual requests share one job.
-- One `ForgeViewModel.onCleared()` cancels sync work, unregisters the network callback, and releases the audio engine.
-- Regression coverage includes five-family compare-and-mark, validated-network predicate, Firestore update/immutable timestamp rules, and the five additional DNS edge-case tests (CI #116 pending).
+- [CI #126](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52730742959) passed on exact SHA `cf47854df2d4e419a1ca65542840e5e5f33a6600`: Android build, lint, unit/Robolectric, debug APK, release-signing fail-closed guard, API 35 instrumented tests, and Firestore rules emulator.
+- CI #128 had a successful Firestore job but its Android job was cancelled by subsequent pushes; it is not a full pass. CI #129 and #130 were also superseded before a complete exact-head result.
+- [CI #131](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52735429367) is the current exact-head run for `ba0a202...`; pending at this documentation snapshot. Count it as passed only when both jobs complete successfully.
 
-### Clone download network hardening
-- The GitHub archive downloader now uses the shared guarded DNS policy for both initial and redirected hosts and disables HTTPS-to-HTTP redirect following while retaining HTTPS redirects required by GitHub's archive delivery.
-- A regression test verifies the clone client rejects a private DNS answer and does not follow TLS downgrade redirects. The change is awaiting exact-head CI #122 after correcting the DNS test seam identified by CI #121.
+### Changes in the current audit pass
 
-### CI correction history
-- CI #112 failed at test-source compilation because the Android test SDK did not expose `NetworkCapabilities.Builder`; no production source compile failure was reported.
-- The test was rewritten to exercise the boolean capability predicate without that unsupported Builder, and the complete exact-head CI #114 passed.
-- CI #113 was cancelled by a subsequent commit; it is not counted as a pass.
-
-### Consolidated architecture and tree notes
-- `RemoteEndpointPolicy.kt` is the canonical remote endpoint/DNS policy; the former `EndpointPolicy.kt` responsibility was consolidated. Adversarial DNS, IPv4/IPv6, redirect and metadata-endpoint acceptance is still open.
-- `ForgeRepository.kt` owns snapshot reconciliation previously held in `SnapshotReconciler.kt`. End-to-end conflict, empty snapshot, tombstone and all-five-family coverage remains open.
-- Two identical Visual Lexicon Markdown assets remain retained pending a conclusive reference/provenance review; the stale-header TypeScript-text asset also remains until its use is proven absent. No files were deleted just based on similar names.
-- [WORKLOG.md](WORKLOG.md) is the concise execution index; the [Stage 3 audit ledger](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md) holds the detailed evidence and historical record.
+- `RemoteEndpointPolicy.kt` now rejects reserved local DNS zone apexes as well as subdomains for `local`, `internal`, `home.arpa`, `lan`, and `localdomain`.
+- `RemoteEndpointPolicyTest.kt` adds HTTPS URL and DNS lookup regression cases for those zone apexes and their subdomains.
+- `.github/workflows/android-ci.yml` skips Markdown-only pushes and pull requests; mixed source/documentation changes still run the full Android and Firestore workflow.
+- Canonical tracking remains in [WORKLOG.md](WORKLOG.md), [Issue #1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1), and the [Stage 3 audit ledger](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md).
 
 ### Remaining acceptance gates
-- Physical itel A70-class profiling: cold/warm startup, RAM/GC, jank, thermal/battery, low storage, process death/lifecycle and accessibility.
-- API 24/25 compatibility and complete Maestro critical journeys.
-- Configured non-production Firebase Auth/App Check/Firestore E2E, cross-account listener teardown and offline/replay journeys.
-- Full adversarial endpoint matrix (DNS rebinding/mixed answers, IPv4/IPv6 special ranges, redirects and metadata services); mixed-answer, empty-answer and special-range tests are added, but full IANA registry and live-network acceptance remain open.
-- ZIP bomb, disk-full, rollback, interrupted and concurrent import/export matrix.
-- Vault restore/rotation/deletion failure coverage; OSV/SCA, Kotlin/Android SAST, complete secret scanning, license/provenance review.
-- Final dead-code/duplicate responsibility/dependency/doc drift audit; production identity, signed release and branch protection/required checks.
-- Branch-protection details were not readable through the connected GitHub permission (403); no repository settings were changed. Both branch metadata checks reported `protected=false`.
 
-CI #119 passed on exact HEAD `fb6cb7300722095180c16bd9a8a359dbc69ccf2e`, including the five new DNS tests. CI #121 exposed a regression-test setup error: the fake DNS was injected after, rather than before, the guarded-DNS wrapper. The factory/test seam is corrected so every injected system DNS is wrapped by the production guard; CI #122 will verify the corrected snapshot.
+Physical itel A70-class RAM/GC, frame pacing and thermal/battery profiling; API 24/25 compatibility and complete Maestro flows; configured non-production Firebase Auth/App Check/Firestore end-to-end tests and account-switch teardown; full endpoint/metadata/DNS and archive-import adversarial matrix; keystore restore/rotation/key-loss coverage; OSV/SCA, Kotlin/Android SAST, secret/license/provenance review; final dead-code/dependency/documentation-drift audit; production application identity, signed release and branch protection/required checks.
 
-Emulator success is not physical-device proof. No zero-defect, complete-security or 100% completion claim is made. Keep issue #1 open until mandatory evidence is complete or residual risks are explicitly accepted.
-
-
-Latest correction commit: `13c7b19c857502b251c8fd88c161f24d40ff750c`. CI #122 is the required exact-head validation; CI #121's single test failure remains in the history and is not counted as a pass.
-
-
-## Superseding checkpoint — exact-head CI #123 (2026-12-30)
-
-This checkpoint supersedes all earlier statements in this document that CI #123 was pending or that the corrected GitHub clone DNS test seam was still awaiting validation.
-
-- Exact integration HEAD: `6d146dde8c6bee555b6ae2864cf407db929e3a52`.
-- CI #123: https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52713085963 — **PASS**, both jobs completed successfully on the exact HEAD.
-- Android job passed: static secret/permission policy, unit and Robolectric tests, Android lint, debug APK assembly, release-signing fail-closed guard, artifact upload, and API 35 instrumented tests.
-- Firestore job passed: locked Firebase test tooling setup and Firestore security-rules emulator tests.
-- The corrected clone-client DNS seam is covered by this successful exact-head run. CI #121 remains a historical failed test attempt; CI #122 was superseded/cancelled and is not counted as a pass.
-- Reconciled branch comparison: integration is 129 commits ahead / 0 behind `main`; merge base and main HEAD remain `78fb3b56c879edf456d967cd83cebf7873793282`.
-- Open inventory: issue #1 is the sole open issue; no open PRs. Issue #1 has been updated with this evidence and remains open for outstanding acceptance gates.
-- No merge to main, force-push, history rewrite, branch deletion, or production promotion occurred.
-
-### Remaining acceptance (not proven by CI #123)
-
-Physical itel A70-class profiling; API 24/25 and complete Maestro journeys; configured non-production Firebase Auth/App Check E2E and cross-account teardown; full adversarial endpoint/metadata and archive-import failure matrices; vault restore/rotation/deletion failures; OSV/SCA, Kotlin/Android SAST, complete secret/license/provenance review; final dead-code and dependency audit; production identity, signed release and branch protection/required checks. Emulator CI is not physical-device or production Firebase proof.
+**Promotion rule:** keep Issue #1 open and do not merge integration into `main` until each mandatory gate has reproducible evidence, exact-head CI is green, residual risks are accepted, and production promotion is explicitly authorized. Hosted emulator results do not replace physical-device or live Firebase validation.
