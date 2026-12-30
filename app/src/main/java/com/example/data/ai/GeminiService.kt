@@ -2,6 +2,7 @@ package com.example.data.ai
 
 import android.graphics.Bitmap
 import android.util.Log
+import com.google.firebase.FirebaseApp
 import com.example.data.AiMode
 import com.example.data.CachedBrainItemEntity
 import com.example.data.MusicScoreResult
@@ -54,6 +55,18 @@ class GeminiService {
         "resource_exhausted", "resource exhausted", "rate limit", "deadline"
     )
 
+    private fun requireDefaultFirebaseApp() {
+        try {
+            FirebaseApp.getInstance()
+        } catch (error: IllegalStateException) {
+            throw IllegalStateException(
+                "Firebase AI Logic is unavailable because the default FirebaseApp is not initialized. " +
+                    "Configure Firebase for this build and reconnect to use cloud AI; local offline tools remain available.",
+                error
+            )
+        }
+    }
+
     private fun instantiate(
         modelId: String,
         level: ThinkingLevel,
@@ -62,6 +75,7 @@ class GeminiService {
         tokenCap: Int? = null,
         outputSchema: Schema? = null
     ): GenerativeModel {
+        requireDefaultFirebaseApp()
         val sysContent = instructions?.takeIf { it.isNotBlank() }?.let {
             content { text(it) }
         }
@@ -131,6 +145,8 @@ class GeminiService {
         val raw = error.localizedMessage.orEmpty()
         val low = raw.lowercase()
         return when {
+            "firebase ai logic is unavailable" in low || "default firebaseapp is not initialized" in low ->
+                "Firebase AI Logic is not configured for this installation. Cloud AI needs a default Firebase app and internet access; local offline workspace and runtimes remain available."
             "app check" in low -> "AI verification check pending. Please wait a moment and retry."
             "quota" in low || "429" in low || "rate limit" in low -> "Rate limit reached. Wait a few seconds and try again."
             "timeout" in low || error is TimeoutCancellationException -> "Request timed out. Try Fast mode or a shorter prompt."
@@ -320,6 +336,7 @@ class GeminiService {
                 .build()
         }
         val modelId = if (proQuality) MODEL_IMAGE_PRO else MODEL_IMAGE_FAST
+        requireDefaultFirebaseApp()
         val model = Firebase.ai.generativeModel(modelName = modelId, generationConfig = config)
         return withTimeout(IMAGE_BUDGET_MS) {
             val result = if (sourcePhoto != null) {
