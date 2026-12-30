@@ -1,0 +1,474 @@
+# ForPrompt — Canonical Engineering Worklog
+
+> Operational index and execution ledger. Preserve detailed findings and prior snapshots in [Stage 3 Repository Audit](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md); use Git history for immutable historical context.
+
+## Current repository state — 2026-12-30
+
+- Repository: [bowoheru37-crypto/ForPrompt](https://github.com/bowoheru37-crypto/ForPrompt)
+- Active branch: `integration/forprompt-comprehensive-audit` at `f8b1e84a6922075a86eb2fa6509594caf4371cff`.
+- Production/default `main`: `78fb3b56c879edf456d967cd83cebf7873793282` (unchanged).
+- Current compare: integration **142 ahead / 0 behind** main; main is the merge base.
+- Only two branches exist; both report unprotected. No open PRs. Issue #1 is the only open issue and remains the master acceptance tracker.
+- Latest previously complete full CI: #126 passed on exact SHA `cf47854...`. CI #133 is the current exact-head run for `f8b1e84a6922075a86eb2fa6509594caf4371cff`; both jobs were queued at the latest checkpoint and are not yet accepted.
+- New audit changes: reserved local DNS apex rejection + regression tests; repo-wide tracked-text credential pattern scanning; Markdown-only push CI optimization while PR checks remain full.
+- No main promotion, force-push, history rewrite, branch deletion or source-file deletion.
+
+## Latest full CI evidence
+
+**[CI #114 — PASS](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52661383565)**  
+Exact SHA: `0862a357a7873c439a7526b5328fd14c3c114951`
+
+- Android job: static secret/permission policy, unit/Robolectric, Android lint, ephemeral debug keystore, debug APK assembly, release signing fail-closed check, artifact upload, KVM and API 35 instrumented tests all passed.
+- Firestore job: locked npm tooling install and security-rules emulator tests passed.
+- CI #112 failed only at unit-test source compilation due to unsupported `NetworkCapabilities.Builder` references in the newly added test. Production source compilation had succeeded. The predicate test was corrected, and CI #114 passed the full workflow.
+- CI #113 was cancelled after a follow-on source commit and is not a pass.
+- Documentation commit `f3e0885ce4447b8881a42795551a3b4cade17188` passed exact-head CI #115 (both Android and Firestore jobs).
+- Follow-up commit `cabc291a3d2d1ec36dad460f8fa5176262dd5a4f` adds five security regression tests for mixed DNS answers, empty DNS answers, additional IPv4 special-purpose ranges, IPv6 ULA/transition ranges, and localhost suffix/trailing-dot variants. CI #116 (run `52710413561`) is running on that commit; current branch HEAD is a subsequent documentation refresh `8fe21c3a...`, so #116 is not exact-HEAD evidence for the current branch.
+
+## Implemented and verified in this audit pass
+
+1. **Outbox concurrency safety:** all five Room cache DAOs now compare the exact uploaded row against the current row in a transaction before marking it synced. A concurrent local edit remains pending instead of being overwritten by an older snapshot.
+2. **Direct-write safety:** all eight save/toggle cloud-write completion paths use the compare-and-mark guard.
+3. **Firestore replay:** the five model families have explicit mutable-field update maps. Pending replay uses a Firestore transaction to create a missing document or update an existing document without rewriting immutable `createdAt` or `userId`.
+4. **Deletion tombstones:** manual Sync Now flushes queued cloud deletions and keeps an explicit pending-deletion error when tombstones remain.
+5. **Reconnect retry:** an authorized active workspace schedules a shared outbox sync after Android confirms INTERNET + VALIDATED on the default network. Manual and automatic requests share one active job.
+6. **Lifecycle cleanup:** a single ViewModel `onCleared()` cancels pending sync, unregisters the network callback, releases AudioEngine and calls the superclass cleanup.
+7. **Regression tests:** concurrency guard test across projects/messages/brain/connectors/deploy records; pure validated-network predicate test; Firestore valid-update and immutable-timestamp rules assertions.
+
+## Execution ledger
+
+| Checkpoint | Outcome | Evidence / note |
+|---|---|---|
+| CI #104 | PASS | Exact SHA `abe9aa86...`; prior full Android + Firestore gate |
+| CI #105–#108 | CANCELLED | Successive implementation commits triggered workflow concurrency cancellation |
+| CI #109 | CANCELLED | Firestore job had passed; Android job had not completed |
+| CI #110–#111 | CANCELLED | Follow-on source commits superseded earlier exact heads |
+| CI #112 | FAIL | Test source used unsupported `NetworkCapabilities.Builder`; failure was compile-time |
+| CI #113 | CANCELLED | Superseded by final predicate test commit |
+| CI #114 | PASS | Exact SHA `0862a357...`; both jobs and every step passed |
+| CI #115 | PASS | Exact SHA `f3e0885c...`; documentation snapshot, both jobs passed |
+| CI #116 | RUNNING | Exact SHA `cabc291a...`; five DNS security regression tests added; current HEAD has a later docs-only commit |
+
+## Consolidated architecture and retention findings
+
+- `RemoteEndpointPolicy.kt` is the canonical network endpoint/DNS policy; `EndpointPolicy.kt` responsibility was consolidated there.
+- `ForgeRepository.kt` owns snapshot reconciliation previously split into `SnapshotReconciler.kt`.
+- Two duplicate Visual Lexicon Markdown assets (same blob/content) remain retained pending complete reference/provenance proof.
+- A TypeScript-source-text asset with a stale path header remains retained until its use is conclusively ruled out.
+- No file was removed solely because a similar name or apparent duplicate existed.
+- Cancellation wrappers around synchronous OkHttp execution remain an unverified risk pattern, not a confirmed cancellation-swallowing defect; no speculative change was made without a reproducing regression test.
+
+## Latest follow-up hardening — pending exact-head CI
+
+- Commit under validation adds the shared guarded DNS policy to GitHub archive downloads and disables HTTPS-to-HTTP redirects while preserving HTTPS redirects.
+- Regression test checks the client configuration and rejection of private DNS resolution. Do not mark this change accepted until the exact-head Android + Firestore workflow passes.
+
+## Remaining acceptance gates — OPEN
+
+- Physical itel A70-class acceptance: cold/warm startup, memory/GC, jank, heat/battery, low storage, process death, lifecycle and accessibility.
+- API 24/25 compatibility plus full Maestro end-to-end journeys.
+- Configured non-production Firebase Auth/App Check/Firestore E2E, missing-config/offline handling, cross-account listener teardown, and full all-five-family conflict/replay acceptance.
+- Adversarial DNS: rebinding/mixed responses, IPv4/IPv6 special ranges, redirects and metadata endpoint rejection.
+- Archive/import/export: ZIP bomb, disk-full, rollback, interruption and concurrent operation matrix.
+- Vault restore/rotation/deletion failure tests.
+- OSV/SCA, Kotlin/Android SAST, full secret scanning, licenses and dependency provenance.
+- Final dead-code/duplicate-responsibility/dependency/doc drift review, production identity check, signed release with external secrets, and branch protection/required checks.
+- Both branch metadata checks reported `protected=false`; branch-protection details were not readable through the current GitHub connection (403). No governance settings were changed.
+
+## Promotion rule
+
+Do not merge integration into `main` until all mandatory code/security/device acceptance is evidenced, exact-head CI is green, branch protection/required checks are established, residual risks are explicitly accepted, and the repository owner authorizes promotion. Keep issue #1 open while any gate remains open.
+
+
+## CI #121 failure analysis and correction — 2026-12-30
+
+- CI #121 failed one unit test: `GitHubRepoClonerPolicyTest.cloneClientBlocksTlsDowngradeAndRejectsPrivateDnsAnswers` (75 tests completed, one failed).
+- Root cause was the test seam: the fake DNS was passed directly as the client's DNS implementation, bypassing the wrapper the test intended to verify. Production factory default already used the guarded DNS wrapper.
+- Corrected factory contract: accept a `systemDns` dependency and always wrap it with `RemoteEndpointPolicy.guardedDns(systemDns)`. The test now injects the fake *system* DNS, proving the client still enforces the guard.
+- No production policy weakening was made. CI #122 must pass before this fix is accepted.
+
+
+## Superseding checkpoint — exact-head CI #123 (2026-12-30)
+
+This checkpoint supersedes all earlier statements in this document that CI #123 was pending or that the corrected GitHub clone DNS test seam was still awaiting validation.
+
+- Exact integration HEAD: `6d146dde8c6bee555b6ae2864cf407db929e3a52`.
+- CI #123: https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52713085963 — **PASS**, both jobs completed successfully on the exact HEAD.
+- Android job passed: static secret/permission policy, unit and Robolectric tests, Android lint, debug APK assembly, release-signing fail-closed guard, artifact upload, and API 35 instrumented tests.
+- Firestore job passed: locked Firebase test tooling setup and Firestore security-rules emulator tests.
+- The corrected clone-client DNS seam is covered by this successful exact-head run. CI #121 remains a historical failed test attempt; CI #122 was superseded/cancelled and is not counted as a pass.
+- Reconciled branch comparison: integration is 129 commits ahead / 0 behind `main`; merge base and main HEAD remain `78fb3b56c879edf456d967cd83cebf7873793282`.
+- Open inventory: issue #1 is the sole open issue; no open PRs. Issue #1 has been updated with this evidence and remains open for outstanding acceptance gates.
+- No merge to main, force-push, history rewrite, branch deletion, or production promotion occurred.
+
+### Remaining acceptance (not proven by CI #123)
+
+Physical itel A70-class profiling; API 24/25 and complete Maestro journeys; configured non-production Firebase Auth/App Check E2E and cross-account teardown; full adversarial endpoint/metadata and archive-import failure matrices; vault restore/rotation/deletion failures; OSV/SCA, Kotlin/Android SAST, complete secret/license/provenance review; final dead-code and dependency audit; production identity, signed release and branch protection/required checks. Emulator CI is not physical-device or production Firebase proof.
+
+
+## Superseding repository checkpoint — 2026-12-30 17:51 WIB
+
+This entry supersedes older branch-count and CI-current-head statements above. Earlier entries remain as historical snapshots.
+
+- Current integration HEAD: `cf47854df2d4e419a1ca65542840e5e5f33a6600`.
+- Current `main`: `78fb3b56c879edf456d967cd83cebf7873793282` (unchanged).
+- GitHub compare `main...integration/forprompt-comprehensive-audit`: **132 ahead / 0 behind**; merge base is `main` HEAD. No divergence requiring a new main-to-integration merge was reported.
+- Latest Android CI run #126: [52730742959](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52730742959), **success** on the exact current HEAD `cf47854...`; completed in approximately 9m16s. Android build/lint/unit-Robolectric/API 35 instrumented tests and Firestore security-rules emulator job all passed. This is hosted-emulator/source CI evidence, not physical-device or live Firebase acceptance.
+- Branch inventory: `main` and `integration/forprompt-comprehensive-audit` only. PR #2 is merged into integration (not a production promotion); there are no open PRs. Issue #1 remains the sole open issue and the master acceptance tracker.
+- Repository metadata reports both branches as unprotected. Detailed protection configuration could not be read through the current GitHub connection (403); no settings were changed.
+- No changes were made to `main`; no force-push, history rewrite, branch deletion, or file deletion occurred.
+
+### Acceptance still open
+
+1. Physical itel A70-class profiling and acceptance (startup, RAM/GC, frame pacing, thermal/battery, low-storage and process-death recovery).
+2. API 24/25 compatibility and complete Maestro critical journeys.
+3. Configured non-production Firebase Auth/App Check/Firestore E2E, cross-account listener teardown, offline replay and all-five-entity conflict journeys.
+4. Full adversarial DNS/endpoint/metadata and archive-import failure matrices (ZIP bomb, disk-full, rollback, interruption, concurrency).
+5. Vault restore/rotation/deletion-failure coverage.
+6. OSV/SCA, Kotlin/Android SAST, full secret scanning, license and dependency-provenance review.
+7. Final dead-code/duplicate-responsibility/dependency/documentation-drift audit; confirm production application identity, signed release controls and required branch checks.
+
+**Disposition:** keep issue #1 open and do not promote integration to `main` until the outstanding evidence is recorded, all exact-head gates pass, and promotion is explicitly authorized. CI success does not establish zero defects or 100% acceptance.
+
+
+## Current audit checkpoint — 2026-12-30 18:02 WIB
+
+- Latest integration HEAD: `f8b1e84a6922075a86eb2fa6509594caf4371cff`.
+- Production/default `main`: `78fb3b56c879edf456d967cd83cebf7873793282` (unchanged).
+- Compare: **142 commits ahead / 0 behind**; merge base is main HEAD. Branch inventory is unchanged: main + integration only. Both report unprotected. There are no open PRs; Issue #1 is the sole open issue. PR #2 merged main into integration only.
+- Security fix: `RemoteEndpointPolicy.kt` rejects both apex and descendants for reserved local zones `local`, `internal`, `home.arpa`, `lan`, and `localdomain`. `RemoteEndpointPolicyTest.kt` covers HTTPS parsing and guarded-DNS resolution for apexes and subdomains. Implementation commit `ec61d473...`; regression commit `e2898f41...`.
+- CI hardening: Markdown-only push events are skipped to avoid rebuilding Android for documentation-only branch updates. `pull_request` always runs full CI so a future required PR check is not left pending due to path filters. Source/workflow changes still run both Android and Firestore jobs.
+- Secret scanning: static CI policy now uses `git grep -I` across all tracked text files (excluding Markdown) for Google, AWS, GitHub token/private-key patterns, and separately checks for disallowed anonymous authentication calls. Android storage/cleartext permission guard remains in place. Workflow commits `ba0a202...`, `e4352ce...`, and `f8b1e84...`.
+- Current exact-head workflow: [CI #133](`https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52735692475`) on `f8b1e84a6922075a86eb2fa6509594caf4371cff`; both jobs were queued at this checkpoint. It is **not yet a pass**.
+- CI #126 is the latest fully successful run before the latest DNS/CI hardening. Runs #128–#132 were superseded/cancelled during rapid sequential commits; they are not counted as full passes. Their individual successful Firestore job does not substitute for a complete Android + Firestore success.
+- README, WORKLOG and this Stage 3 ledger are reconciled below. These Markdown-only updates are excluded from push CI but PR checks remain enabled.
+- No changes to `main`; no force-push, history rewrite, branch deletion, or source-file deletion.
+
+### Acceptance gates still OPEN
+
+1. Physical itel A70-class profiling: startup, RAM/GC, frame pacing, thermal/battery, low storage and process-death recovery.
+2. API 24/25 compatibility and complete Maestro critical user journeys.
+3. Configured non-production Firebase Auth/App Check/Firestore E2E, cross-account listener teardown, offline replay and conflict journeys for all five entity types.
+4. Full adversarial DNS/endpoint/metadata matrix and archive import failure cases: ZIP bomb, disk-full, rollback, interruption, concurrency and path/symlink handling.
+5. Keystore restore, rotation, key-loss and deletion-failure coverage.
+6. OSV/SCA, Kotlin/Android SAST, full secret scanning, license and dependency-provenance review. The current regex guard is not a replacement for a dedicated secret scanner or SCA/SAST.
+7. Final dead-code/duplicate-responsibility/dependency/documentation drift audit; confirm production application identity, signed-release controls and required branch checks.
+
+**Disposition:** keep Issue #1 open. Do not promote integration to `main` until outstanding gates have reproducible evidence, current exact-head CI is green, residual risks are accepted, and production promotion is explicitly authorized. Hosted emulator CI does not prove physical-device or live-production Firebase acceptance.
+
+
+## Superseding audit checkpoint — 2026-12-30 18:37 WIB
+
+- Live GitHub comparison: `integration/forprompt-comprehensive-audit` is **175 commits ahead / 0 behind** `main`; merge base is `main` at `78fb3b56c879edf456d967cd83cebf7873793282`.
+- Latest observed integration workflow: [Android CI #163](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52740466857), commit `2fe5d324286221bd800f2dcf0b61ed27f4345060`, completed successfully. Both jobs passed: Android build/lint/unit-Robolectric/debug APK/release-signing guard/API 35 instrumented tests, and Firestore security-rules emulator tests. This is hosted CI evidence for that exact SHA; it is not physical-device, live Firebase, or release acceptance.
+- Branch inventory: `main` and `integration/forprompt-comprehensive-audit`; issue #1 is the only open issue; no open PRs were returned. No production merge or main-branch mutation was performed.
+- Current code-size audit candidates (integration branch): `ForgeViewModel.kt` 2,097 lines / 106 functions; `ForgeRepository.kt` 1,028 lines / 29 functions; `ForgeDatabase.kt` 323 lines / 54 functions; `WorkspaceBundleIo.kt` 323 lines / 8 functions; `GitHubRepoCloner.kt` 378 lines / 10 functions; `AudioEngine.kt` 259 lines / 8 functions. These are complexity indicators, not proof of defects or duplication.
+- Refactoring disposition: no speculative source extraction, behavior change, or file deletion was made during this checkpoint. The next safe simplification pass must map call sites, ownership, state transitions and test seams first, then extract only cohesive responsibilities with regression coverage. Preserve Room migration behavior, owner-scoped sync, cancellation propagation, endpoint/DNS guards, archive staging/rollback, and vault lifecycle.
+- Documentation drift found: earlier README/WORKLOG/Stage 3 entries still describe CI #133 / 142-ahead state. This checkpoint supersedes those snapshots; historical entries remain preserved.
+- Acceptance still open: physical itel A70-class profiling, API 24/25 and complete Maestro journeys, configured non-production Firebase Auth/App Check/Firestore E2E and account-switch isolation, adversarial DNS/redirect/metadata and archive failure matrix, vault restore/rotation/key-loss, OSV/SCA/SAST/secret/license/provenance review, final dead-code/dependency/documentation drift audit, production identity, signed release, and branch protection/required checks.
+- Promotion rule unchanged: keep issue #1 open; do not merge to `main` until outstanding evidence is complete, exact-head CI is green, residual risks are accepted, and the owner explicitly authorizes promotion.
+
+
+## Superseding live CI checkpoint — 2026-12-30 18:40 WIB
+
+- A new implementation/security workflow commit arrived after the prior checkpoint: `7e121c1d2cfbfd7cd49384f9899b6c3cfe575d8e` (`ci(security): add full-history secret and dependency vulnerability scans`). It adds full-history Gitleaks scanning, Gradle dependency lock resolution, and OSV scanning for npm + Android lockfiles; it also makes a parameter-name-only cleanup in `OkHttpCallExtensions.kt`.
+- Latest live comparison at this checkpoint: integration is **179 commits ahead / 0 behind** main; main remains `78fb3b56c879edf456d967cd83cebf7873793282`. The three documentation reconciliation commits are preserved; no source changes were made by those documentation commits.
+- Android CI #164 ([run 52742208647](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52742208647)) is **in progress** on exact SHA `7e121c1d2cfbfd7cd49384f9899b6c3cfe575d8e`; Firestore rules emulator job passed and Android unit/Robolectric tests were running at the check. Security scan run [#1](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52742209003) is also in progress; full-history secret scan passed, Gradle lock resolution is running. Neither workflow is accepted as fully passed until every required job completes successfully.
+- CI #163 remains a complete pass on its own exact SHA `2fe5d324286221bd800f2dcf0b61ed27f4345060`; it does not validate the new security workflow or the newer commit.
+- The new workflow is an important security improvement, but dependency locking/scanning and full-history secret scanning are not yet proven green. Review scanner scope, lockfile artifact flow and actual findings after completion.
+- Issue #1 remains the only open issue; no open PRs. No merge to main, force-push, history rewrite, branch deletion or file deletion.
+- Existing device, API 24/25/Maestro, live Firebase, adversarial archive/network, vault lifecycle, broader SAST/license/provenance, production identity, release and branch-protection gates remain open.
+
+
+## Dependency vulnerability triage — 2026-12-30 20:13 WIB
+
+- Latest Android CI #166 passed on `fcd2fe90b9896e04ea3669c1a9806e4fb6d94cf1`: Android build/lint/unit-Robolectric/instrumented tests and Firestore emulator tests passed.
+- Latest security workflow #3 failed only at OSV dependency scanning. Secret scan (full Git history), Android MobSFScan baseline, and npm/Gradle dependency lock resolution passed.
+- OSV identified three Medium advisories across two npm packages: `glob 10.5.0` (GHSA-3g3m-2fjr-6pw4; fixed 13.0.7) and `minimatch 9.0.9` (GHSA-c859-jr93-m5j4; fixed 11.0.8; GHSA-g3hv-75wg-m249; fixed 11.0.1). The vulnerable entries are nested under `archiver-utils` and `exegesis` in the generated npm dependency graph.
+- Remediation committed on this branch: `35f595a82abff02b41d5d7fc1141b0548955c533` replaces narrow package-scoped glob overrides with a single root npm override forcing patched `glob@14.0.9`. This should remove vulnerable glob 10 and its minimatch 9 dependency chain. This is **pending exact-head OSV confirmation**, not yet marked fixed.
+- The security workflow regenerates package-lock with `npm install --package-lock-only` before `npm ci` and scans the regenerated lockfile artifact. The checked-in lockfile must be reconciled with the effective generated graph before final acceptance; do not treat a green ephemeral scan as proof that the committed lock is current.
+- Do not suppress OSV findings or set `fail-on-vuln=false`. Retain fail-closed scanning and verify the next OSV report contains no affected package.
+- Android CI #165 failed at unit/Robolectric tests; the immediately subsequent #166 passed on a newer exact SHA. Keep the failure in history; do not rewrite or delete it.
+- Current comparison and branch inventory must be refreshed after this checkpoint; no promotion to main is authorized.
+
+
+## Live checkpoint — 2026-12-30 20:20 WIB
+
+- Branch refs: `main` = `78fb3b56c879edf456d967cd83cebf7873793282`; integration HEAD = `28315d91cb56487a4bd5a2ec8e16479136d763bc`. Compare remains **188 ahead / 0 behind**, merge base = main HEAD.
+- Only two branches are present; issue #1 is the only open issue; no open PRs. Main has not been changed.
+- Latest source/config commit under test: `35f595a82abff02b41d5d7fc1141b0548955c533`. The commits after it are Markdown-only audit/worklog updates.
+- Android CI #167 ([run 52757587173](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52757587173)): Firestore security-rules emulator job passed; Android build/unit/Robolectric job was still running.
+- Security workflow #4 ([run 52757587599](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52757587599)): full-history Gitleaks passed; Android MobSFScan SAST baseline passed and SARIF uploaded; npm install/ci, Firestore emulator and initial dependency setup passed; Gradle lock resolution was still running. OSV had not yet run at this checkpoint. No exact-head security PASS is claimed.
+- npm remediation is committed in `package.json` as a root `glob@14.0.9` override. CI successfully regenerated the npm lock and installed the exact graph; OSV must confirm the vulnerable nested glob/minimatch packages are gone. The repository's checked-in `package-lock.json` remains an explicit reconciliation item because CI currently regenerates it before `npm ci` and scanning; do not treat an ephemeral generated lock as a committed lockfile.
+- No broad Kotlin source extraction or deletion was performed in this pass. The 2,097-line ViewModel and 1,028-line Repository remain high-priority refactor candidates; responsibility mapping and targeted regression seams are required before extraction. No file deletion based only on similar names.
+- Issue #1 remains open; no main promotion, force-push, history rewrite or branch deletion. Outstanding device, API 24/25/Maestro, live Firebase, archive/network adversarial, vault lifecycle, release and governance gates remain open.
+
+
+
+## Superseding checkpoint — 2026-12-30 (dependency lock reconciliation and cancellation safety)
+
+- Current integration HEAD: `63e9cfac96cd5c24422db0dbb55befcfce84a94e`; current `main`: `78fb3b56c879edf456d967cd83cebf7873793282`. Compare: **197 ahead / 0 behind**, with `main` as merge base. No source from `main` is pending reconciliation at this checkpoint.
+- Only branches observed: `main` and `integration/forprompt-comprehensive-audit`. Issue #1 remains the sole open issue; no open PRs. No main update, force-push, history rewrite, branch deletion, or file deletion.
+- npm lock reconciliation: committed CI-generated `package-lock.json` in `0e29cab916746d9f557bb7e443e7598b3c89928c`. It contains 649 package entries; the audited graph no longer contains `glob@10.5.0` or `minimatch@9.0.9`. The root override remains `glob@14.0.9`.
+- Android lock reconciliation: committed generated `app/gradle.lockfile` in `490a667123c7819f8c5b47dc7ac6f8d74d810f3e`. Updated the security workflow in `1e94922fa0ceff155c5e9f6d50061acf7c115433` to install the committed npm graph with `npm ci` (no silent npm lock regeneration) and regenerate/check Android dependency locks against the committed file.
+- The first new lock-drift check failed on `1e94922...` for a single generated `empty=` configuration metadata difference and the missing trailing newline; Gradle dependency resolution itself succeeded. The exact generated metadata delta has been committed in `c0c7242537a1adc0698b63e929a955e3134d31d3`. Keep that failed run in the history; do not report the current check green until the new run confirms it.
+- Focused cancellation hardening: `db4f11d68eaef8f1cdedf46a65c8cce713599645` replaces clone retry fallback handling with `getOrElsePreservingCancellation`, ensuring cancellation propagates instead of becoming an ordinary failed download. Regression test committed in `63e9cfac96cd5c24422db0dbb55befcfce84a94e`.
+- Exact-head workflows for `63e9cf...` are running: Android CI [run 52761492857](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52761492857) (Firestore emulator and Android build/test jobs in progress); Security CI [run 52761493166](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52761493166) (full-history secret scan passed; Android SAST and committed npm/Gradle lock validation in progress). Neither is counted as a full pass yet; OSV remains gated on lock validation.
+- Earlier Security CI [run 52757587599](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52757587599) returned **No issues found** with `--fail-on-vuln=true` against its downloaded CI-generated dependency artifacts. This is historical evidence only; the new exact-head run must scan the now-committed locks.
+- Source audit remains in progress. No speculative large-file extraction or deletion has been made. Existing Room migration/owner scoping, sync outbox, bounded archive handling, endpoint/DNS restrictions, key-vault lifecycle, audio/runtime and UI state contracts remain protected pending focused regression coverage.
+
+### Acceptance still open
+
+- Physical itel A70-class profiling and end-to-end acceptance (cold/warm startup, RAM/GC, jank, thermal/battery, low storage, process-death recovery and touch/accessibility).
+- API 24/25 compatibility and complete Maestro critical journeys.
+- Configured non-production Firebase Auth/App Check/Firestore E2E, cross-account listener teardown, offline replay and all model-family conflict/recovery journeys.
+- Adversarial DNS rebinding/mixed-answer/redirect/metadata coverage; archive ZIP bomb, disk-full, interrupted import, rollback and concurrent operations.
+- Vault restore, rotation, key-loss and deletion-failure cases.
+- Full OSV/SCA, Kotlin/Android SAST triage, secret scan, license and dependency provenance review against the current exact head.
+- Final duplicate-responsibility/dead-code/dependency/docs-drift audit, production app identity confirmation, signed-release controls and branch-protection/required-check governance.
+
+**Disposition:** keep issue #1 open and keep integration isolated from `main`. Emulator/CI success does not imply physical-device acceptance or zero defects. Promotion requires exact-head tests, all mandatory evidence, and explicit owner authorization.
+
+
+## Superseding execution checkpoint — 2026-12-30 (HEAD 8bd82661897bc642393e6caaba8bac2cf2261e41)
+
+### Repository reconciliation
+
+- Repository: bowoheru37-crypto/ForPrompt
+- Working branch: integration/forprompt-comprehensive-audit
+- main: 78fb3b56c879edf456d967cd83cebf7873793282, unchanged.
+- Compare: 227 ahead / 0 behind, merge base = main.
+- Branch inventory: only main and integration. Issue #1 is the only open issue; no open PRs.
+- No merge, force-push, history rewrite, branch deletion or source-file deletion.
+
+### Exact-head evidence
+
+- Android CI #52771171078: unit/Robolectric 103/103 pass, 0 failures/errors/skipped; lint pass; debug APK assembly/upload pass; release signing fail-closed check pass; Firestore rules emulator pass. API 35 instrumented test was still running at this checkpoint.
+- Security CI #52771171764: all jobs passed. Gitleaks full-history scan, MobSFScan with exact-manifest task-hijacking triage, npm/Gradle committed lock reproducibility, and OSV all passed. OSV result: No issues found, with --fail-on-vuln=true.
+- The previous 94405d7 stream test failure was a test expectation defect: the helper rejects an over-limit chunk before writing any part of it. The assertion was corrected, not the implementation weakened. A previous JVM test failure from Android JSONObject use was corrected by making the oversized bridge response a static JSON literal. Both failures remain in commit/CI history.
+
+### Completed implementation in this pass
+
+- npm root override glob@14.0.9; committed regenerated package-lock.json (649 packages), with old vulnerable glob@10.5.0 / minimatch@9.0.9 copies absent.
+- Committed app/gradle.lockfile; security workflow installs npm dependencies from the committed lock (npm ci) and fails on Gradle lock drift.
+- Shared cancellation-safe Result fallback; nested cancellation propagation for Firestore stream handling and repository file reads.
+- Cause-chain lookup now has identity-cycle protection and a depth limit (32).
+- Shared bounded stream read/copy helper now handles zero-byte reads without spinning, uses an 8 KiB fixed buffer, checks limits before accepting excess chunks and cooperates with coroutine cancellation. Reused for HTTP, workspace imports, attachments/audio/video/WASM, GitHub archive download/extraction and editor file reads.
+- Request-owned bitmap/byte buffers are cleaned up in finally paths; generated output imagery remains owned by UI state.
+- Clone activation rollback checks restoration and preserves backup files when restoration cannot complete.
+- WebView JavaScript-to-native bridge results are capped at 64 KiB before JSON parsing.
+- Tests added/extended for cancellation, cause-chain cycle/depth, bounded stream boundary/zero-read, clone backup restoration, and bridge payload size.
+- Android CI now uploads test reports with if: always() to make future failures inspectable.
+
+### Remaining work — not yet accepted
+
+- Physical itel A70 profiling and manual interaction/recovery verification.
+- API 24/25 runtime matrix and all critical Maestro user journeys.
+- Live non-production Firebase Auth/App Check/Firestore E2E, account switching/listener teardown, offline replay and model conflict resolution.
+- Adversarial DNS, archive, disk-full, interrupted write, rollback and concurrent-operation cases.
+- Vault restore/rotation/key-loss/deletion failure matrix.
+- Manual review of residual MobSFScan findings (Room migration raw SQL, WebView and backup); the source scanner's successful triage does not clear these findings.
+- License/dependency provenance, production app identity/signing and branch-protection/required-check governance. Branch-protection inspection returned 403 and remains unverified.
+- Full-file-wide dead-code/duplicate-responsibility audit; no broad source extraction or deletion was attempted without mapped call sites and regression seams.
+
+Disposition: keep issue #1 open. Do not merge or promote to main until API 35 instrumentation completes on this head, remaining gates are evidenced and the owner authorizes promotion.
+
+ 
+## Final exact-head closure — 2026-12-30
+
+
+
+## Final exact-head closure — 2026-12-30
+
+- Validated code SHA: 8bd82661897bc642393e6caaba8bac2cf2261e41.
+- Android CI #52771171078 completed with conclusion SUCCESS. All steps passed, including 103 unit/Robolectric tests, Android lint, debug APK assembly/upload, release signing fail-closed, and API 35 instrumented tests.
+- Security CI #52771171764 completed with conclusion SUCCESS. Gitleaks, Android SAST triage, npm/Gradle lock verification and OSV passed; OSV log explicitly says No issues found with fail-on-vuln enabled.
+- Android artifacts: debug APK artifact 18249003272; unit/Robolectric report artifact 18248878426.
+- Documentation-only commit ebcfc48cb62c9b8eb89765c0e313dbbc9588d6dc updates this checkpoint. It does not alter the validated code tree.
+- Current compare after documentation update: 228 ahead / 0 behind main; main SHA remains 78fb3b56c879edf456d967cd83cebf7873793282.
+
+- Exact-head CI closure completed: Android CI 52771171078 and Security CI 52771171764 both SUCCESS on code SHA 8bd82661897bc642393e6caaba8bac2cf2261e41. Android: unit/Robolectric 103/103, lint, debug APK assembly/upload, release signing fail-closed and API 35 instrumented tests passed. Security: Gitleaks, MobSFScan triage, committed lock reproducibility and OSV passed; OSV output explicitly reports No issues found with fail-on-vuln enabled.
+- Artifacts: debug APK 18249003272; Android unit/Robolectric XML/HTML reports 18248878426.
+- Documentation-only follow-up commit ebcfc48cb62c9b8eb89765c0e313dbbc9588d6dc is the current branch HEAD; the tested code tree is unchanged from 8bd82661897bc642393e6caaba8bac2cf2261e41.
+- Final compare: 228 ahead / 0 behind main; main SHA remains 78fb3b56c879edf456d967cd83cebf7873793282. No PR opened and no promotion performed.
+
+
+
+## Superseding live repository checkpoint — 2026-12-30 (documentation reconciliation complete)
+
+This checkpoint supersedes older branch counts and current-head claims above. Historical CI records remain scoped to their exact SHAs.
+
+- Current integration HEAD: `6182fbd494fa8b02e901667ee5c654fd56a30284` (three documentation-only commits).
+- Latest application/source HEAD: `3c549356b2e609704ee7b3830cb2948afdd40226`.
+- Current `main`: `ffe58302e0efd9139029c04d5ac4bb5ade87f076`.
+- Live comparison: integration is **232 ahead / 1 behind** main; merge base remains `78fb3b56c879edf456d967cd83cebf7873793282`.
+- Draft reconciliation PR #3 (head `main`, base integration) is open and GitHub reports `mergeable=false`; it contains 43 changed files. It has not been merged. This is an integration-only reconciliation, not a production promotion.
+- Issue #1 remains open and is the master acceptance tracker. No force-push, history rewrite, branch deletion, or production promotion occurred.
+
+### Confirmed failure on the new main commit
+
+Android CI run [52792769533](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52792769533) failed during Kotlin unit/Robolectric compilation with unresolved reference `default_web_client_id`.
+
+Root cause confirmed:
+- `app/google-services.json` is not committed on main, by design.
+- The Google Services Gradle plugin uses WARN behavior when Firebase configuration is absent.
+- Main's `AuthManager.kt` statically references `R.string.default_web_client_id`, but that generated resource does not exist without the JSON configuration.
+- The integration branch already uses dynamic resource lookup and a clear runtime configuration error, allowing builds without a Firebase config. Preserve this behavior; never add a dummy client ID or commit production Firebase configuration.
+
+The main commit also introduces owner-scoped vault work, Blood and Mungil interpreters, audio/runtime changes, additional tests, and four Maestro flows. These overlap with later integration implementations. Review and reconcile them file-by-file; do not overwrite integration wholesale.
+
+### CI evidence boundary
+
+- Android CI #52771171078 and Security CI #52771171764 passed on exact code SHA `8bd82661897bc642393e6caaba8bac2cf2261e41`.
+- No push-event workflow run was returned for application/source HEAD `3c549356...`. It is not claimed as exact-head validated. The three latest commits only update README, WORKLOG, and the Stage 3 audit; Android CI is configured to skip Markdown-only pushes.
+- Main's newer commit has a failed Android CI run. No exact-head green validation exists for the new main changes.
+
+### Outstanding acceptance gates
+
+Physical itel A70 profiling; API 24/25 and complete Maestro execution; configured non-production Firebase Auth/App Check/Firestore and cross-account E2E; adversarial DNS/archive/disk-full/rollback/concurrency tests; vault restore/rotation/key-loss/deletion-failure tests; manual SAST triage and license/provenance review; full dead-code/duplicate-responsibility audit; production app identity/signing; branch protection and required-check governance.
+
+**Disposition:** keep issue #1 open and PR #3 draft. Resolve conflicts and the missing generated-resource build failure before considering reconciliation complete. Do not promote integration to main without exact-head CI/security passes, all remaining evidence, and explicit owner authorization.
+
+
+## Superseding execution ledger — 2026-12-30 (exact code SHA d1f9556; API 35 instrumentation in progress)
+
+### Repository reconciliation
+- Production/default `main`: `ffe58302e0efd9139029c04d5ac4bb5ade87f076` — unchanged.
+- Active work branch: `integration/forprompt-comprehensive-audit`.
+- Latest application/source SHA under validation: `d1f95562225ebc178e8c103796f6ca49911ae290`.
+- Live comparison at this checkpoint: integration **241 ahead / 0 behind** main; merge base is main HEAD.
+- Main's one previously-unmerged commit was brought into integration using PR #3 (main -> integration). PR #3 is merged with merge commit `448060980774ea3a73f12f4d99e1ad0993d9b3e2`. This was not a production promotion.
+- Branch inventory: `main` and `integration/forprompt-comprehensive-audit`. Issue #1 remains the only open issue and master acceptance tracker.
+- No force-push, history rewrite, branch deletion, or production/main update occurred.
+
+### Integrated implementation and hardening
+- Reconciled the Blood and Mungil offline interpreter feature path into Runtime Models, PolyglotRuntimeEngine dispatch, Runtime Lab, syntax highlighting, Studio, Knowledge/Skills catalog and deployment templates.
+- Added four Maestro critical journey files (navigation/hub, Codex sandbox, offline Brain/sync status, theme/Create tabs). They are committed but still require actual emulator/device execution.
+- Added bounded interpreter parsing and runtime budgets: 64k source, 16k tokens, 16k string, 4,096 collection items, 128 call arguments, nesting/recursion depth 48, output budget 32k, step budget 40k and 2.5s runtime guard. Formatters and concatenation are bounded.
+- Preserved the integration branch's dynamic optional Firebase client-ID lookup. The prior main-only static `R.string.default_web_client_id` compile defect is not reintroduced; no dummy Firebase config or credential was added.
+- Workspace URI display-name helper now supports a bounded caller-provided fallback and safe missing-column behavior.
+- SecureKeyStore adds per-owner active key aliases and AES-GCM key rotation with rollback protection. An instrumented owner-isolation/rotation test is included.
+- Archive clone path adds disk free-space headroom and compression-ratio guard while preserving existing bounded stream, path, DNS, TLS downgrade and staging/rollback protection.
+- Gemini brain context, music input, note arrays and displayed metadata are bounded/validated.
+- AudioEngine uses byte-first PCM synthesis, bounded note/sample budgets, finite positive frequency checks, lifecycle-safe TTS/AudioTrack cleanup, chunked cancellable WAV export and a JVM-testable PCM/WAV helper. Empty melody retains the existing empty-output contract.
+- Gitleaks configuration contains a narrowly scoped historical allowlist for two old non-secret test fixture strings only: exact values, exact test path and exact historical commit. Current fixtures use deterministic values; default Gitleaks rules remain enabled.
+
+### Exact-head CI evidence
+- Android CI [run 52799880972](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52799880972) is for exact source SHA `d1f95562225ebc178e8c103796f6ca49911ae290`.
+  - Static secret/Android permission policy: PASS.
+  - Unit and Robolectric tests: PASS; report artifact ID `18261546432`.
+  - Android lint: PASS.
+  - Ephemeral debug keystore: PASS.
+  - Debug APK assembly: PASS; artifact ID `18261551915` (32,123,966 bytes).
+  - Release signing fail-closed without signing secrets: PASS.
+  - Debug APK upload and KVM setup: PASS.
+  - API 35 instrumented tests: **IN PROGRESS at this checkpoint; not counted as pass**.
+  - Firestore security rules emulator job: PASS.
+- Security CI [run 52799881628](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52799881628) on the same exact source SHA: **all jobs PASS** — full-history Gitleaks, MobSF Kotlin/XML SAST baseline, npm and Gradle lock reproducibility, and OSV. OSV output explicitly reports **No issues found**. Firestore rules emulator validation in the associated workflow also passed.
+- Earlier failures remain in history and are not erased:
+  - Run #52798978436: unit/Robolectric failed due Robolectric SDK-37 initialization in the new Android-dependent helper test and an empty-melody compatibility regression. Corrected by moving helper logic to the JVM-only PCM synthesizer and restoring empty-output behavior.
+  - Main run #52792769533: unresolved generated Firebase resource `default_web_client_id`; root cause and no-config-safe correction recorded above.
+  - Historical Gitleaks finding was due to two high-entropy test-only fixture strings in commit `90c12f2...`; values were replaced and only those exact historical entries narrowly allowlisted. Current exact-head full-history scan passes.
+
+### Acceptance gates still open
+- Physical itel A70-class acceptance and profiling: cold/warm startup, low-RAM pressure/GC, frame jank, ANR/FC, thermals/battery, storage pressure, process-death recovery and accessibility.
+- API 24/25 runtime compatibility tests and execution of all four Maestro journeys on emulator/device.
+- Live non-production Firebase Auth/App Check/Firestore E2E, account switching/listener teardown, offline replay and cross-entity conflict/recovery.
+- Full adversarial DNS rebinding/redirect/metadata tests and archive ZIP-bomb, disk-full, interrupted extraction, rollback, concurrency and path/symlink matrix.
+- Vault key-loss/restore, deletion-failure and full recovery matrix beyond the new rotation/isolation test.
+- Manual review of remaining MobSF findings; license and dependency provenance review; broader dead-code/duplicate-responsibility review.
+- Production application identity, externally signed release build and release channel acceptance.
+- Branch protection / required-check governance. Main currently reports unprotected; detailed protection configuration could not be read with the available GitHub permission. No protection settings were changed.
+
+**Disposition:** keep Issue #1 open. Current source CI is not fully green until API 35 instrumented tests finish successfully. Hosted API 35/emulator validation does not prove physical itel A70 acceptance or live Firebase production readiness. Do not promote integration to main without all remaining evidence and explicit owner authorization.
+
+
+## Superseding verified checkpoint — 2026-12-30 17:48 UTC
+
+- Exact application/source HEAD: `3d0ff5aa08a77d11f23d1f568b81b34b09141655`.
+- `main`: `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; integration: **246 ahead / 0 behind**, merge base = main HEAD. The prior main-only commit was reconciled by PR #3 (main -> integration); PR #3 is merged into integration, not production. No open PRs; Issue #1 is the only open issue.
+- No changes to `main`, no force-push, history rewrite, branch deletion, or file deletion. Both branch refs currently report `protected=false`; detailed protection configuration has not been changed.
+
+### Exact-head CI — fully green
+
+- Android CI [run 52804408005](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52804408005) **SUCCESS** on exact source SHA `3d0ff5a...`.
+  - Static secret/Android permission policy: PASS.
+  - Unit/Robolectric: **121 passed, 0 failed, 0 errors, 0 skipped** across 22 suites; report artifact `18263062589`.
+  - Android lint: PASS.
+  - Ephemeral debug keystore and debug APK assembly: PASS; APK artifact `18263546818` (APK payload 33,348,633 bytes).
+  - Release-signing fail-closed guard with signing secrets absent: PASS.
+  - KVM setup and API 35 instrumented tests: PASS.
+  - Firestore security-rules emulator: PASS.
+- Security [run 52804408650](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52804408650) **SUCCESS** on the same exact SHA.
+  - Full-history Gitleaks: PASS.
+  - MobSF Kotlin/XML SAST baseline and high-severity gate: PASS; SARIF artifact `18262997127`.
+  - npm and Gradle lock reproducibility: PASS; lock artifact `18262754331`.
+  - OSV: PASS; output says **No issues found**; SARIF artifact `18263276786`.
+- The previous d1f9556 exact-head run and d72179a source CI are historical evidence only; this checkpoint supersedes their in-progress status. Earlier failures and corrections remain in history.
+
+### Latest source/test change
+
+Commit `3d0ff5a` bounds Lua and Python string/numeric operations and adds `InterpreterResourceSafetyTest` (5 regression tests): Lua numeric/concat tokenization, non-finite loop bounds, string-growth bounds, Python divide/modulo-by-zero behavior, power overflow and bounded Long-based range. All five passed in the exact-head suite.
+
+### MobSF SARIF triage
+
+The exact-head SARIF contains 38 results: 30 informational logging notes, 7 findings without explicit SARIF level, and one error-level task-hijacking finding with a narrow accepted external suppression.
+- Task-hijacking rule (severity 9.0): source-only false positive; `targetSdk=37` and empty MainActivity task affinity meet the rule's platform mitigation. No global suppression; `singleInstance` was not introduced because it would alter launcher/navigation semantics.
+- Five raw-SQL migration findings (severity 5.5): table names and column schemas are fixed internal literals; no user-controlled SQL identifiers are used.
+- WebView finding (severity 5.5): intentional code sandbox with network loads, file/content access, file-URL cross-origin access, DOM/database storage and multiple windows disabled; navigation is rejected; base URL is `about:blank`; bridge only returns bounded completion data. Dynamic/adversarial validation remains a residual requirement.
+- Backup finding (severity 5.5): `allowBackup=true` is intentional. Legacy and Android 12+ rules exclude device-bound vault and cloned repositories; cloud backup also excludes Room DB files. Device-transfer policy intentionally permits Room cache migration and is covered by Robolectric tests. Retain as an explicit product/security acceptance item, not a hidden suppression.
+- Logging sites inspected: generic diagnostics, sanitized error codes and exception class names only; no raw exception messages, tokens or provider keys. Cleartext is denied globally with localhost-only Ollama exception.
+- Screenshot/tapjacking/root detection/pinning/transparency/attestation notes are defense-in-depth considerations; no blind compatibility or UX changes were made.
+
+### Still not proven / acceptance remains open
+
+1. Physical itel A70-class acceptance: startup, RAM/GC, jank, ANR/FC, thermals/battery, storage pressure, process-death recovery and accessibility.
+2. API 24/25 runtime matrix and execution of all four Maestro journeys on physical device/emulator.
+3. Live non-production Firebase Auth/App Check/Firestore E2E, cross-account listener teardown and complete offline conflict/replay journeys.
+4. Adversarial archive/disk-full/interruption/rollback/concurrency/symlink and DNS-rebinding/metadata matrix beyond current CI coverage.
+5. Vault restore/key-loss/deletion-failure recovery matrix beyond existing rotation/isolation coverage.
+6. Manual owner acceptance of residual SAST items, dependency licenses/provenance and remaining duplicate/dead-code review.
+7. Production application identity, externally signed release and branch protection/required-check governance.
+
+**Disposition:** source and hosted CI are green on the exact source SHA. This does not establish physical-device, live Firebase, full adversarial or production release acceptance. Keep Issue #1 open; do not promote integration to `main` until remaining evidence is recorded and the repository owner explicitly authorizes promotion.
+
+
+## Superseding live checkpoint — 2026-12-31
+
+This checkpoint supersedes older current-head, PR-inventory and CI-status statements above. Historical snapshots remain intact.
+
+### Branch reconciliation
+- Production/default `main`: `ffe58302e0efd9139029c04d5ac4bb5ade87f076` (unchanged).
+- Active work branch: `integration/forprompt-comprehensive-audit`.
+- Latest compare before this documentation-only update: **252 ahead / 0 behind**; merge base = main HEAD.
+- PR #3 (main -> integration) is merged with merge commit `448060980774ea3a73f12f4d99e1ad0993d9b3e2`; PR #2 is also merged into integration. Neither promoted integration to production.
+- Only two branches exist. Issue #1 is the only open issue; no open PRs. No force-push, history rewrite, branch deletion, or main update.
+
+### Runtime defect and correction
+- Android CI #210 failed one of 123 unit tests on source SHA `d1457664c634cd060016830e895f2910d57f8a7f`: Python-Lite f-string overflow regression at `InterpreterResourceSafetyTest.kt:97`.
+- Root cause: Python string multiplication silently capped repetition count at 500, preventing the test from exercising the intended 16,000-character boundary.
+- Corrected with pre-allocation budget validation that avoids integer multiplication overflow, preserves exact-limit behavior, and rejects oversized repetition.
+- Added a regression test accepting exactly 16,000 characters and rejecting 16,001.
+- Fix commits: `83556ae2e2eb13acc3d6fd1b1d757aef9da60b6e`; test commit: `3d98d53c73d1e4c5d637e3a19809c348af80b6fe`.
+
+### Exact-head CI status — pending
+- Android CI #213: [run 52808713326](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52808713326), exact SHA `3d98d53c73d1e4c5d637e3a19809c348af80b6fe`. Firestore rules job passed; Android unit/Robolectric job was still running at this checkpoint.
+- Security CI #50: [run 52808713858](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52808713858), same exact SHA. Gitleaks and MobSF SAST jobs passed; dependency-lock reproducibility was still running.
+- These are not full-workflow passes until all jobs complete successfully.
+- Earlier Android CI #210 failure remains in history. Android CI #208 and Security CI #46 passed on exact SHA `3d0ff5aa...`, but do not validate the newer correction.
+
+### Acceptance gates still open
+Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured non-production Firebase Auth/App Check/Firestore E2E and account switching; adversarial DNS/archive/disk-full/rollback/concurrency matrix; vault restore/key-loss/deletion-failure; residual SAST/manual license and provenance review; final dead-code/duplicate-responsibility audit; production signing identity and branch-protection/required-check governance.
+
+**Disposition:** keep Issue #1 open. Do not promote integration to main. Record final CI outcomes against exact SHA `3d98d53...` when available. Hosted emulator CI does not prove physical-device acceptance or live Firebase readiness.
+
+
+### CI status correction — 2026-12-31
+- Security CI #50 [run 52808713858](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52808713858) has now completed **SUCCESS** on exact SHA `3d98d53c73d1e4c5d637e3a19809c348af80b6fe`. Full-history Gitleaks, MobSF SAST, npm/Gradle lock reproducibility, Firestore emulator validation and OSV all passed.
+- Android CI #213 [run 52808713326](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52808713326) remains **IN PROGRESS** in `:app:testDebugUnitTest`; no Android PASS is claimed yet.
+
+
+### Android CI progress correction — 2026-12-31
+- In Android CI #213 on exact source SHA `3d98d53c73d1e4c5d637e3a19809c348af80b6fe`, `:app:testDebugUnitTest` completed **SUCCESS** and the test report artifact upload succeeded.
+- Android lint was running at this checkpoint. Debug APK assembly, release signing guard, and API 35 instrumented tests remain pending; therefore the Android workflow is not yet a full PASS.
+- Security CI #50 remains fully successful on the same exact source SHA.

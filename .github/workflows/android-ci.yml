@@ -51,9 +51,9 @@ jobs:
           java -version
           ./gradlew --version
           printf 'Installed Android platforms:\n'
-          find "${ANDROID_HOME:?ANDROID_HOME is required}/platforms" -mindepth 1 -maxdepth 1 -type d -printf '  %f\\n' | sort
+          ls -1 "${ANDROID_HOME:?ANDROID_HOME is required}/platforms"
           printf 'Installed Android build-tools:\n'
-          find "${ANDROID_HOME:?ANDROID_HOME is required}/build-tools" -mindepth 1 -maxdepth 1 -type d -printf '  %f\\n' | sort
+          ls -1 "${ANDROID_HOME:?ANDROID_HOME is required}/build-tools"
 
       - name: Static secret and Android permission policy check
         shell: bash

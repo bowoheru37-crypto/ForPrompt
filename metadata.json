@@ -1,0 +1,6 @@
+{
+  "name": "Forge Studio",
+  "description": "All-in-one AI multimedia, web, game, image, audio, and video generator workspace with Knowledge, Memory, Skills, Codex editor, GitHub installer, API key manager, offline cache, and Firebase cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

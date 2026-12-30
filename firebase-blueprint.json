@@ -1,0 +1,115 @@
+{
+  "entities": {
+    "ForgeProject": {
+      "title": "ForgeProject",
+      "description": "Generated multimedia, web app, game, storyboard, music score, or code artifact.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Project title (1-120 chars)." },
+        "kind": {
+          "type": "string",
+          "enum": ["WEB_APP", "GAME", "MULTIMEDIA", "IMAGE", "AUDIO", "VIDEO_STORYBOARD", "MUSIC_SCORE", "CODE"]
+        },
+        "prompt": { "type": "string", "description": "Original prompt used to generate this artifact." },
+        "code": { "type": "string", "description": "Generated HTML/JS/CSS, ABC notation, script, or code content." },
+        "language": { "type": "string", "description": "Format or language (html, markdown, json, abc, kotlin, etc.)." },
+        "aspectRatio": { "type": "string", "description": "Optional aspect ratio metadata (e.g. 16:9, 9:16, 1:1)." },
+        "resolution": { "type": "string", "description": "Optional resolution metadata (e.g. 1K, 2K, 4K)." },
+        "modelName": { "type": "string", "description": "AI model used to generate this artifact." },
+        "tags": { "type": "array", "description": "Up to 10 short string tags." },
+        "starred": { "type": "boolean", "description": "Whether the project is pinned/starred." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "title", "kind", "prompt", "code", "language", "starred", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Multi-turn AI chat message synced per user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "model"] },
+        "text": { "type": "string" },
+        "modelName": { "type": "string" },
+        "attachmentLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "sessionId", "role", "text", "modelName", "createdAt", "updatedAt"]
+    },
+    "BrainItem": {
+      "title": "BrainItem",
+      "description": "Knowledge document, Memory fact, or reusable Skill prompt template.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "category": { "type": "string", "enum": ["KNOWLEDGE", "MEMORY", "SKILL"] },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "tags": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "category", "title", "content", "enabled", "createdAt", "updatedAt"]
+    },
+    "ConnectorItem": {
+      "title": "ConnectorItem",
+      "description": "AI provider endpoint metadata, plugin connector, or installed GitHub repository. Never stores raw API secrets.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "kind": { "type": "string", "enum": ["PROVIDER", "PLUGIN", "GITHUB_REPO"] },
+        "name": { "type": "string" },
+        "endpointOrRepo": { "type": "string" },
+        "modelId": { "type": "string" },
+        "description": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "hasKey": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "kind", "name", "endpointOrRepo", "modelId", "description", "enabled", "hasKey", "createdAt", "updatedAt"]
+    },
+    "DeployRecord": {
+      "title": "DeployRecord",
+      "description": "Saved deployment configuration or export bundle log.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "projectTitle": { "type": "string" },
+        "target": { "type": "string", "enum": ["WEB_ZIP", "HTML_SINGLE", "FIREBASE_HOSTING", "GITHUB_PAGES", "DOCKER"] },
+        "configText": { "type": "string" },
+        "status": { "type": "string", "enum": ["READY", "EXPORTED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "projectTitle", "target", "configText", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "ForgeProject" },
+      "description": "User-owned generated projects and Codex files."
+    },
+    "/users/{userId}/messages/{messageId}": {
+      "schema": { "$ref": "ChatMessage" },
+      "description": "User-owned multi-turn chat conversation messages."
+    },
+    "/users/{userId}/brainItems/{itemId}": {
+      "schema": { "$ref": "BrainItem" },
+      "description": "User-owned Knowledge, Memory, and Skills records."
+    },
+    "/users/{userId}/connectors/{connectorId}": {
+      "schema": { "$ref": "ConnectorItem" },
+      "description": "User-owned provider metadata, plugins, and installed GitHub repos."
+    },
+    "/users/{userId}/deployRecords/{recordId}": {
+      "schema": { "$ref": "DeployRecord" },
+      "description": "User-owned deployment configs and export logs."
+    }
+  }
+}

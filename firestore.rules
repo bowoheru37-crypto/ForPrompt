@@ -1,0 +1,208 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+    function isValidTagAt(data, index) {
+      return data.tags.size() <= index ||
+        (data.tags[index] is string && data.tags[index].size() <= 24);
+    }
+    function isValidTags(data) {
+      return !('tags' in data) || (
+        data.tags is list &&
+        data.tags.size() <= 10 &&
+        isValidTagAt(data, 0) &&
+        isValidTagAt(data, 1) &&
+        isValidTagAt(data, 2) &&
+        isValidTagAt(data, 3) &&
+        isValidTagAt(data, 4) &&
+        isValidTagAt(data, 5) &&
+        isValidTagAt(data, 6) &&
+        isValidTagAt(data, 7) &&
+        isValidTagAt(data, 8) &&
+        isValidTagAt(data, 9)
+      );
+    }
+    function isValidEntityTimestamps(data) {
+      return isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt) &&
+        data.createdAt <= data.updatedAt;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidProject(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.kind in ['WEB_APP', 'GAME', 'MULTIMEDIA', 'IMAGE', 'AUDIO', 'VIDEO_STORYBOARD', 'MUSIC_SCORE', 'CODE'] &&
+        data.prompt is string && data.prompt.size() <= 8000 &&
+        data.code is string && data.code.size() <= 200000 &&
+        data.language is string && data.language.size() >= 1 && data.language.size() <= 32 &&
+        isOptionalString(data, 'aspectRatio', 16) &&
+        isOptionalString(data, 'resolution', 16) &&
+        isOptionalString(data, 'modelName', 80) &&
+        isValidTags(data) &&
+        data.starred is bool &&
+        isValidEntityTimestamps(data);
+    }
+
+    function isValidMessage(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.sessionId is string && data.sessionId.size() >= 1 && data.sessionId.size() <= 64 &&
+        data.role in ['user', 'model'] &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 40000 &&
+        data.modelName is string && data.modelName.size() >= 1 && data.modelName.size() <= 80 &&
+        isOptionalString(data, 'attachmentLabel', 160) &&
+        isValidEntityTimestamps(data);
+    }
+
+    function isValidBrainItem(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.category in ['KNOWLEDGE', 'MEMORY', 'SKILL'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 24000 &&
+        data.enabled is bool &&
+        isValidTags(data) &&
+        isValidEntityTimestamps(data);
+    }
+
+    function isValidConnector(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.kind in ['PROVIDER', 'PLUGIN', 'GITHUB_REPO'] &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.endpointOrRepo is string && data.endpointOrRepo.size() >= 1 && data.endpointOrRepo.size() <= 300 &&
+        data.modelId is string && data.modelId.size() <= 120 &&
+        data.description is string && data.description.size() <= 1000 &&
+        data.enabled is bool &&
+        data.hasKey is bool &&
+        isValidEntityTimestamps(data);
+    }
+
+    function isValidDeployRecord(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.projectTitle is string && data.projectTitle.size() >= 1 && data.projectTitle.size() <= 120 &&
+        data.target in ['WEB_ZIP', 'HTML_SINGLE', 'FIREBASE_HOSTING', 'GITHUB_PAGES', 'DOCKER'] &&
+        data.configText is string && data.configText.size() >= 1 && data.configText.size() <= 60000 &&
+        data.status in ['READY', 'EXPORTED'] &&
+        isValidEntityTimestamps(data);
+    }
+
+    // --- User-Scoped Subcollections ---
+    match /users/{userId} {
+      // 1. Projects (Web, Game, Multimedia, Codex Files)
+      match /projects/{projectId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(projectId);
+        allow create: if isOwner(userId) &&
+          isValidId(projectId) &&
+          incoming().keys().hasAll(['userId', 'title', 'kind', 'prompt', 'code', 'language', 'starred', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'title', 'kind', 'prompt', 'code', 'language', 'aspectRatio', 'resolution', 'modelName', 'tags', 'starred', 'createdAt', 'updatedAt']) &&
+          isValidProject(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(projectId) &&
+          isValidProject(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'kind', 'prompt', 'code', 'language', 'aspectRatio', 'resolution', 'modelName', 'tags', 'starred', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(projectId);
+      }
+
+      // 2. Chat Messages
+      match /messages/{messageId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(messageId);
+        allow create: if isOwner(userId) &&
+          isValidId(messageId) &&
+          incoming().keys().hasAll(['userId', 'sessionId', 'role', 'text', 'modelName', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'sessionId', 'role', 'text', 'modelName', 'attachmentLabel', 'createdAt', 'updatedAt']) &&
+          isValidMessage(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(messageId) &&
+          isValidMessage(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['text', 'attachmentLabel', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(messageId);
+      }
+
+      // 3. Brain Items (Knowledge, Memory, Skills)
+      match /brainItems/{itemId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow create: if isOwner(userId) &&
+          isValidId(itemId) &&
+          incoming().keys().hasAll(['userId', 'category', 'title', 'content', 'enabled', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'category', 'title', 'content', 'enabled', 'tags', 'createdAt', 'updatedAt']) &&
+          isValidBrainItem(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(itemId) &&
+          isValidBrainItem(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['category', 'title', 'content', 'enabled', 'tags', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      // 4. Connectors (Providers, Plugins, GitHub Repos — NO raw API secrets)
+      match /connectors/{connectorId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(connectorId);
+        allow create: if isOwner(userId) &&
+          isValidId(connectorId) &&
+          incoming().keys().hasAll(['userId', 'kind', 'name', 'endpointOrRepo', 'modelId', 'description', 'enabled', 'hasKey', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'kind', 'name', 'endpointOrRepo', 'modelId', 'description', 'enabled', 'hasKey', 'createdAt', 'updatedAt']) &&
+          isValidConnector(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(connectorId) &&
+          isValidConnector(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'endpointOrRepo', 'modelId', 'description', 'enabled', 'hasKey', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(connectorId);
+      }
+
+      // 5. Deploy Records
+      match /deployRecords/{recordId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(recordId);
+        allow create: if isOwner(userId) &&
+          isValidId(recordId) &&
+          incoming().keys().hasAll(['userId', 'projectTitle', 'target', 'configText', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'projectTitle', 'target', 'configText', 'status', 'createdAt', 'updatedAt']) &&
+          isValidDeployRecord(incoming(), userId);
+        allow update: if isOwner(userId) &&
+          isValidId(recordId) &&
+          isValidDeployRecord(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['projectTitle', 'target', 'configText', 'status', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(recordId);
+      }
+    }
+  }
+}

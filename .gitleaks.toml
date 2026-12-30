@@ -1,0 +1,26 @@
+title = "ForPrompt secret scan extensions"
+
+[extend]
+useDefault = true
+
+# These two high-entropy values were test-only fixture strings in the historical
+# vault-isolation test commit. They have been replaced by deterministic fixtures
+# in the current tree. Keep the exception constrained to exact values, exact
+# test file, and exact historical commit; all other default detections stay active.
+[[rules]]
+id = "generic-api-key"
+
+  [[rules.allowlists]]
+  description = "Two historical non-secret vault test fixtures only"
+  condition = "AND"
+  regexTarget = "secret"
+  regexes = [
+    '''^owner-a-rotation-secret-4182$''',
+    '''^owner-b-rotation-secret-7319$'''
+  ]
+  paths = [
+    '''^app/src/androidTest/java/com/example/SecureKeyStoreInstrumentedTest\.kt$'''
+  ]
+  commits = [
+    "90c12f2f39cf0991645b0bc435500306097308eb"
+  ]

@@ -1,0 +1,55 @@
+appId: com.aistudio.forgestudio.kvrpzx
+name: Navigation and Hub Sub-Screens
+---
+- launchApp:
+    clearState: true
+- assertVisible:
+    id: "nav_studio"
+- tapOn:
+    id: "nav_chat"
+- assertVisible:
+    id: "chat_message_input"
+- tapOn:
+    id: "nav_create"
+- assertVisible:
+    id: "create_tab_0"
+- tapOn:
+    id: "nav_codex"
+- assertVisible:
+    id: "codex_editor_input"
+- tapOn:
+    id: "nav_hub"
+- assertVisible:
+    id: "open_skills_screen_card"
+- tapOn:
+    id: "open_skills_screen_card"
+- assertVisible:
+    id: "subscreen_back_button"
+- tapOn:
+    id: "subscreen_back_button"
+- tapOn:
+    id: "open_brain_screen_card"
+- assertVisible:
+    id: "subscreen_back_button"
+- tapOn:
+    id: "subscreen_back_button"
+- tapOn:
+    id: "open_providers_screen_card"
+- assertVisible:
+    id: "subscreen_back_button"
+- tapOn:
+    id: "subscreen_back_button"
+- tapOn:
+    id: "open_runtime_screen_card"
+- assertVisible:
+    id: "subscreen_back_button"
+- tapOn:
+    id: "subscreen_back_button"
+- tapOn:
+    id: "open_plugins_screen_card"
+- assertVisible:
+    id: "subscreen_back_button"
+- tapOn:
+    id: "subscreen_back_button"
+- assertVisible:
+    id: "nav_hub"

@@ -1,0 +1,22 @@
+appId: com.aistudio.forgestudio.kvrpzx
+name: Codex Sandboxed JS Debugger
+---
+- launchApp
+- tapOn:
+    id: "nav_codex"
+- assertVisible:
+    id: "codex_js_sandbox_toggle"
+- tapOn:
+    id: "codex_js_sandbox_toggle"
+- assertVisible:
+    id: "codex_sandbox_expr_input"
+- tapOn:
+    id: "codex_sandbox_expr_input"
+- eraseText
+- inputText: "console.log(2 + 40)"
+- hideKeyboard
+- tapOn:
+    id: "codex_sandbox_run_button"
+- assertVisible: "42"
+- tapOn:
+    id: "codex_sandbox_clear_button"
