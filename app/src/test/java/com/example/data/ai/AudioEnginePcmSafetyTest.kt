@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.junit.runner.RunWith
 
 @RunWith(RobolectricTestRunner::class)
 class AudioEnginePcmSafetyTest {
