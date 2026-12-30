@@ -6,7 +6,7 @@
 
 - Production/default branch: `main` — `78fb3b56c879edf456d967cd83cebf7873793282` (last verified unchanged).
 - Active engineering branch: `integration/forprompt-comprehensive-audit`.
-- Last comparison: integration **103 commits ahead, 0 behind** main; merge base is main HEAD.
+- Last comparison: integration is **ahead, 0 behind** main; merge base is main HEAD (see the live compare link in the audit ledger for the changing commit count).
 - Do not merge/promote integration to main until exact-head CI, security/device acceptance and explicit owner approval are complete.
 - Preserve all branches, commits and historical CI failures. Do not delete files solely because their names resemble other files.
 
