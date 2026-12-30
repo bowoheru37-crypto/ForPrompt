@@ -1872,30 +1872,19 @@ class ForgeViewModel(
         viewModelScope.launch {
             _runtimeLanguage.value = RuntimeLanguage.WASM
             _runtimeState.value = RuntimeRunState.Running(RuntimeLanguage.WASM)
+            var wasmBytes: ByteArray? = null
             try {
-                val bytes = withContext(Dispatchers.IO) {
-                    val maxBytes = 4 * 1024 * 1024
-                    val output = ByteArrayOutputStream()
+                val loadedBytes = withContext(Dispatchers.IO) {
                     appContext.contentResolver.openInputStream(uri)?.use { input ->
-                        val chunk = ByteArray(8192)
-                        while (true) {
-                            val read = input.read(chunk)
-                            if (read < 0) break
-                            if (read == 0) {
-                                val one = input.read()
-                                if (one < 0) break
-                                output.write(one)
-                            } else {
-                                output.write(chunk, 0, read)
-                            }
-                            if (output.size() > maxBytes) {
-                                throw IllegalStateException("Selected .wasm binary exceeds the 4 MB device limit.")
-                            }
-                        }
+                        readBoundedBytes(
+                            input,
+                            maxBytes = 4 * 1024 * 1024,
+                            limitErrorMessage = "Selected .wasm binary exceeds the 4 MB device limit."
+                        )
                     } ?: throw IllegalStateException("Could not read the selected .wasm file.")
-                    output.toByteArray()
                 }
-                _runtimeState.value = RuntimeRunState.Done(runtimeEngine.executeWasmBinary(bytes))
+                wasmBytes = loadedBytes
+                _runtimeState.value = RuntimeRunState.Done(runtimeEngine.executeWasmBinary(loadedBytes))
             } catch (cancelled: CancellationException) {
                 _runtimeState.value = RuntimeRunState.Idle
                 throw cancelled
@@ -1904,6 +1893,8 @@ class ForgeViewModel(
                     ExecutionResult(RuntimeLanguage.WASM, "ON-DEVICE", "Chromium WebAssembly Engine", "",
                         error.localizedMessage ?: "Failed to read the .wasm file.", "", 1, 0L, false)
                 )
+            } finally {
+                wasmBytes?.fill(0)
             }
         }
     }
