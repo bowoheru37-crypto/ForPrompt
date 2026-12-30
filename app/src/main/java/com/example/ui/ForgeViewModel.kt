@@ -40,6 +40,7 @@ import com.example.data.github.GitHubRepoCloner
 import com.example.data.EcosystemCatalog
 import com.example.ui.components.detectCodeLanguage
 import com.example.data.io.WorkspaceBundleIo
+import com.example.data.io.readBoundedBytes
 import com.example.data.network.IntegrationsClient
 import com.example.data.network.NetworkConnectivityPolicy
 import com.example.data.repository.ForgeRepository
@@ -69,7 +70,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 
 sealed interface GenState {
     data object Idle : GenState
@@ -622,11 +622,11 @@ class ForgeViewModel(
                 attachmentLabel = attachmentLabel
             )
 
+            var bitmap: Bitmap? = null
+            var bytes: ByteArray? = null
             try {
                 val sysRole = _selectedRole.value.systemPrompt + buildAiContextBlock(includeVisualRuntime = false)
 
-                var bitmap: Bitmap? = null
-                var bytes: ByteArray? = null
                 var mime: String? = null
                 if (attachmentUri != null) {
                     val resolvedMime = attachmentMime ?: appContext.contentResolver.getType(attachmentUri) ?: "application/octet-stream"
@@ -671,6 +671,9 @@ class ForgeViewModel(
             } catch (e: Exception) {
                 Log.e(TAG, "Chat failed (${e.javaClass.simpleName}).")
                 _chatGenState.value = GenState.Error(gemini.formatErrorMessage(e, "Failed to generate reply."))
+            } finally {
+                bitmap?.let { if (!it.isRecycled) it.recycle() }
+                bytes?.fill(0)
             }
         }
     }
@@ -705,8 +708,9 @@ class ForgeViewModel(
         }
         viewModelScope.launch {
             _imageGenState.value = ImageGenState.Loading
+            var refBitmap: Bitmap? = null
             try {
-                val refBitmap = referenceUri?.let { loadScaledBitmap(it) }
+                refBitmap = referenceUri?.let { loadScaledBitmap(it) }
                 val selection = VisualLexiconEngine.selectVisualTerms(
                     scene = clean,
                     tags = activeTags(),
@@ -745,6 +749,8 @@ class ForgeViewModel(
             } catch (e: Exception) {
                 Log.e(TAG, "Image generation failed (${e.javaClass.simpleName}).")
                 _imageGenState.value = ImageGenState.Error(gemini.formatErrorMessage(e, "Image generation failed."))
+            } finally {
+                refBitmap?.let { if (!it.isRecycled) it.recycle() }
             }
         }
     }
@@ -847,9 +853,10 @@ class ForgeViewModel(
     fun transcribeAudioFile(uri: Uri) {
         viewModelScope.launch {
             _audioGenState.value = GenState.Loading
+            var bytes: ByteArray? = null
             try {
                 val mime = appContext.contentResolver.getType(uri) ?: "audio/mpeg"
-                val bytes = readBytesBounded(uri)
+                bytes = readBytesBounded(uri)
                 val out = gemini.inspectMedia(
                     prompt = "Transcribe this audio accurately with punctuation and brief speaker labels if multiple speakers are heard. Then add a 2-sentence summary.",
                     bytes = bytes,
@@ -862,6 +869,8 @@ class ForgeViewModel(
                 throw e
             } catch (e: Exception) {
                 _audioGenState.value = GenState.Error(gemini.formatErrorMessage(e, "Audio transcription failed."))
+            } finally {
+                bytes?.fill(0)
             }
         }
     }
@@ -921,9 +930,10 @@ class ForgeViewModel(
     fun analyzeVideo(uri: Uri, prompt: String) {
         viewModelScope.launch {
             _videoGenState.value = GenState.Loading
+            var bytes: ByteArray? = null
             try {
                 val mime = appContext.contentResolver.getType(uri) ?: "video/mp4"
-                val bytes = readBytesBounded(uri)
+                bytes = readBytesBounded(uri)
                 val query = prompt.trim().ifBlank {
                     "Analyze this video carefully: summarize key events, visual composition, timestamps of highlights, and actionable improvements."
                 }
@@ -939,6 +949,8 @@ class ForgeViewModel(
                 throw e
             } catch (e: Exception) {
                 _videoGenState.value = GenState.Error(gemini.formatErrorMessage(e, "Video analysis failed (keep clips under 16MB)."))
+            } finally {
+                bytes?.fill(0)
             }
         }
     }
@@ -1726,33 +1738,30 @@ class ForgeViewModel(
 
         val scale = minOf(1f, maxDim.toFloat() / maxOf(raw.width, raw.height))
         if (scale < 1f) {
-            val scaled = Bitmap.createScaledBitmap(
-                raw,
-                (raw.width * scale).toInt().coerceAtLeast(1),
-                (raw.height * scale).toInt().coerceAtLeast(1),
-                true
-            )
+            val scaled = try {
+                Bitmap.createScaledBitmap(
+                    raw,
+                    (raw.width * scale).toInt().coerceAtLeast(1),
+                    (raw.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            } catch (error: Throwable) {
+                raw.recycle()
+                throw error
+            }
             if (scaled !== raw) raw.recycle()
             scaled
         } else raw
     }
 
     private suspend fun readBytesBounded(uri: Uri): ByteArray = withContext(Dispatchers.IO) {
-        val stream = appContext.contentResolver.openInputStream(uri)
-            ?: throw IllegalStateException("Could not open selected file.")
-        val buffer = ByteArrayOutputStream()
-        val chunk = ByteArray(8192)
-        stream.use { input ->
-            var read = input.read(chunk)
-            while (read != -1) {
-                buffer.write(chunk, 0, read)
-                if (buffer.size() > MAX_INLINE_BYTES) {
-                    throw IllegalStateException("File exceeds 16MB inline limit. Pick a shorter clip.")
-                }
-                read = input.read(chunk)
-            }
-        }
-        buffer.toByteArray()
+        appContext.contentResolver.openInputStream(uri)?.use { input ->
+            readBoundedBytes(
+                input,
+                MAX_INLINE_BYTES,
+                "File exceeds 16MB inline limit. Pick a shorter clip."
+            )
+        } ?: throw IllegalStateException("Could not open selected file.")
     }
 
     override fun onCleared() {
