@@ -59,6 +59,11 @@ Exact SHA: `0862a357a7873c439a7526b5328fd14c3c114951`
 - No file was removed solely because a similar name or apparent duplicate existed.
 - Cancellation wrappers around synchronous OkHttp execution remain an unverified risk pattern, not a confirmed cancellation-swallowing defect; no speculative change was made without a reproducing regression test.
 
+## Latest follow-up hardening — pending exact-head CI
+
+- Commit under validation adds the shared guarded DNS policy to GitHub archive downloads and disables HTTPS-to-HTTP redirects while preserving HTTPS redirects.
+- Regression test checks the client configuration and rejection of private DNS resolution. Do not mark this change accepted until the exact-head Android + Firestore workflow passes.
+
 ## Remaining acceptance gates — OPEN
 
 - Physical itel A70-class acceptance: cold/warm startup, memory/GC, jank, heat/battery, low storage, process death, lifecycle and accessibility.

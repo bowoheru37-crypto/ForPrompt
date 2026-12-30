@@ -91,6 +91,10 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 - One `ForgeViewModel.onCleared()` cancels sync work, unregisters the network callback, and releases the audio engine.
 - Regression coverage includes five-family compare-and-mark, validated-network predicate, Firestore update/immutable timestamp rules, and the five additional DNS edge-case tests (CI #116 pending).
 
+### Clone download network hardening
+- The GitHub archive downloader now uses the shared guarded DNS policy for both initial and redirected hosts and disables HTTPS-to-HTTP redirect following while retaining HTTPS redirects required by GitHub's archive delivery.
+- A regression test verifies the clone client rejects a private DNS answer and does not follow TLS downgrade redirects. Exact-head CI is required before this hardening is marked validated.
+
 ### CI correction history
 - CI #112 failed at test-source compilation because the Android test SDK did not expose `NetworkCapabilities.Builder`; no production source compile failure was reported.
 - The test was rewritten to exercise the boolean capability predicate without that unsupported Builder, and the complete exact-head CI #114 passed.

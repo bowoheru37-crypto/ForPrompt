@@ -3,6 +3,7 @@ package com.example.data.github
 import android.content.Context
 import com.example.data.ClonedFileEntry
 import com.example.data.ClonedRepoSummary
+import com.example.data.network.RemoteEndpointPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -10,6 +11,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -28,15 +30,21 @@ internal fun isWithinArchiveExtractionBudget(entryCount: Int, totalPathSegments:
     entryCount in 0..MAX_ARCHIVE_ENTRY_COUNT &&
         totalPathSegments in 0L..MAX_ARCHIVE_PATH_SEGMENTS
 
+/** Keep GitHub archive redirects HTTPS-only and reject private/reserved DNS destinations. */
+internal fun createGitHubCloneClient(dns: Dns = RemoteEndpointPolicy.guardedDns()): OkHttpClient =
+    OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(false)
+        .dns(dns)
+        .build()
+
 class GitHubRepoCloner(private val context: Context) {
 
     private val cloneMutex = Mutex()
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(45, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
+    private val client = createGitHubCloneClient()
 
     private val reposRoot: File
         get() = File(context.filesDir, "cloned_repos").apply { mkdirs() }

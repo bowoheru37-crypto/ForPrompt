@@ -435,3 +435,19 @@ This is test coverage hardening, not a claim that the entire IANA special-purpos
 - Security-test commit `cabc291a3d2d1ec36dad460f8fa5176262dd5a4f` added five DNS regression tests described above. CI #116 (run `52710413561`) is running against that test commit.
 - The branch subsequently advanced to documentation HEAD `8fe21c3ae1fd7d6296acc8c2859987b5ed3db092`. CI #116 therefore cannot be treated as exact-head validation for the current branch. A fresh run against the final documentation HEAD is required.
 - Integration is 123 commits ahead / 0 behind main at this checkpoint. Main remains unchanged at `78fb3b56c879edf456d967cd83cebf7873793282`.
+
+
+## GitHub archive transport hardening — 2026-12-30
+
+### Finding
+The repository cloner used a dedicated OkHttp client with redirects enabled, but did not share the existing guarded DNS policy and left HTTPS-to-HTTP redirect following enabled. The initial destinations are fixed GitHub hosts and repository/branch path inputs are validated, but redirected hosts were not subject to the same explicit private/reserved-address rejection as provider and webhook traffic.
+
+### Repair
+- The clone client is now constructed through one internal factory.
+- All DNS resolutions, including redirected destinations, use `RemoteEndpointPolicy.guardedDns()`.
+- HTTPS redirects remain enabled for GitHub archive delivery, but HTTPS-to-HTTP downgrade redirects are disabled.
+- Added a unit regression test proving a private DNS answer is rejected and TLS downgrade following is disabled.
+
+### Verification status
+- CI #119 passed on exact HEAD `fb6cb7300722095180c16bd9a8a359dbc69ccf2e`. Android unit/Robolectric, lint, debug APK, release-signing guard, API 35 instrumentation, and Firestore rules all passed, including the five DNS regression tests.
+- The GitHub clone transport hardening in this section is a subsequent change and remains pending its own exact-head CI.

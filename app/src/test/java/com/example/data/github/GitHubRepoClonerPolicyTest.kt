@@ -1,6 +1,9 @@
 package com.example.data.github
 
+import java.net.InetAddress
+import okhttp3.Dns
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -41,4 +44,19 @@ class GitHubRepoClonerPolicyTest {
         assertFalse(isWithinArchiveExtractionBudget(-1, 1))
         assertFalse(isWithinArchiveExtractionBudget(1, -1))
     }
+
+    @Test
+    fun cloneClientBlocksTlsDowngradeAndRejectsPrivateDnsAnswers() {
+        val client = createGitHubCloneClient(object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> =
+                listOf(InetAddress.getByName("10.0.0.8"))
+        })
+
+        assertTrue(client.followRedirects)
+        assertFalse(client.followSslRedirects)
+        assertThrows(IllegalArgumentException::class.java) {
+            client.dns.lookup("codeload.github.com")
+        }
+    }
+
 }
