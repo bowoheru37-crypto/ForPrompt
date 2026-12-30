@@ -1,8 +1,7 @@
 package com.example
 
 import android.security.NetworkSecurityPolicy
-import androidx.compose.ui.test.junit4.v2.ComposeUiTestConfig
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,7 +21,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class ExampleInstrumentedTest {
   @get:Rule
-  val composeRule = createAndroidComposeRule<MainActivity>(ComposeUiTestConfig())
+  val composeRule = createAndroidComposeRule<MainActivity>()
 
   @Test
   fun useAppContext() {
