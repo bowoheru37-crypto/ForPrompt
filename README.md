@@ -264,3 +264,12 @@ These are foundations, not a complete physics solver, scheduler, allocator, rend
 - The tested code includes corrected origin rebasing and the glob dependency remediation. This is hosted CI evidence, not physical-device or production acceptance.
 - Integration remains **299 commits ahead / 0 behind** `main`; main is unchanged. Keep Issue #1 open. Physical itel A70 profiling, API 24/25 + Maestro, live Firebase E2E, expanded adversarial/archive/vault tests, manual SAST/license/provenance review and release/governance evidence remain outstanding. Do not promote to main yet.
 - Detailed evidence and the remaining acceptance checklist are in [WORKLOG.md](WORKLOG.md) and [Issue #1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1).
+
+
+## Latest verified repository checkpoint — 2026-12-31
+
+- Active work: [`integration/forprompt-comprehensive-audit`](https://github.com/bowoheru37-crypto/ForPrompt/tree/integration/forprompt-comprehensive-audit), HEAD `9032fc2b3948ba135796fa40223ac070bbe02956`; [`main`](https://github.com/bowoheru37-crypto/ForPrompt/tree/main) remains `ffe58302e0efd9139029c04d5ac4bb5ade87f076`.
+- Integration is **301 commits ahead / 0 behind** main. No open PRs; Issue #1 remains the master acceptance tracker. Both branches currently report unprotected.
+- Android and Security workflows passed on source SHA `93a82a5396ce53d4ae7c60c4a357a633b7fc08df` (146/146 unit/Robolectric tests; lint, API 35 instrumentation, Firestore, Gitleaks, MobSFScan baseline, lock reproducibility and OSV passed). The two commits after that SHA changed only README and WORKLOG; workflows ignore Markdown-only pushes. This is not an exact-documentation-HEAD workflow run.
+- Physical itel A70 performance acceptance, API 24/25 + Maestro, live Firebase E2E, extended adversarial/archive/vault matrices, manual SAST/license/provenance review and release/governance controls remain open. Do not promote to main yet.
+- See [WORKLOG.md](WORKLOG.md), [Stage 3 audit](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md), and [Issue #1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1) for evidence and the remaining acceptance checklist.
