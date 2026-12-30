@@ -513,3 +513,12 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 - Confirm production app identity/signing and required branch checks. Both branches currently report `protected=false`; repository protection/governance remains outstanding.
 
 **Disposition:** keep Issue #1 open and do not promote to `main`. No physical performance/security/zero-crash claim is made without device telemetry and repeatable evidence.
+
+
+### Android CI progress correction — source SHA 93afd2ae (2026-12-31)
+- Android CI [run 52840656229](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52840656229) remains **IN PROGRESS** on source SHA `93afd2ae920c2e01bf12dc5fdd0b5afe9e985c18`.
+- Android static secret/permission policy check: **SUCCESS**.
+- `:app:testDebugUnitTest` unit/Robolectric step: **SUCCESS**; test report artifact upload: **SUCCESS**.
+- Firestore rules emulator job: **SUCCESS**.
+- Android lint is currently **IN PROGRESS**. Ephemeral debug keystore, debug APK, release signing fail-closed guard, artifact upload, KVM setup and API 35 instrumented tests remain pending. The full Android workflow is therefore not yet a pass.
+- Security run 52840656535 is fully **SUCCESS** on the same source SHA, including Gitleaks, MobSFScan, Gradle/npm lock validation, Firestore emulator and OSV.
