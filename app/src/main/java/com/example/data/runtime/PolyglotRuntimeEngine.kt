@@ -3,25 +3,18 @@ package com.example.data.runtime
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import com.example.data.network.RemoteEndpointPolicy
+import com.example.data.network.awaitResponse
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Call
-import okhttp3.Callback
-import okhttp3.Response
 import okhttp3.ResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
-import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -403,22 +396,4 @@ private fun ResponseBody.readUtf8Bounded(maxBytes: Int): String {
         }
     }
     return output.toString(Charsets.UTF_8.name())
-}
-
-/** Tie the underlying HTTP call to coroutine cancellation instead of waiting for a socket timeout. */
-private suspend fun Call.awaitResponse(): Response = suspendCancellableCoroutine { continuation ->
-    continuation.invokeOnCancellation { cancel() }
-    enqueue(object : Callback {
-        override fun onFailure(call: Call, error: IOException) {
-            if (continuation.isActive) continuation.resumeWithException(error)
-        }
-
-        override fun onResponse(call: Call, response: Response) {
-            if (continuation.isActive) {
-                continuation.resume(response)
-            } else {
-                response.close()
-            }
-        }
-    })
 }
