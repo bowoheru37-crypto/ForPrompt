@@ -72,7 +72,7 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 
 ### Latest CI evidence
 - [CI #96](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52644484617) passed on exact SHA `c3cbdadbd4be87f73d4efe7f15b41699b661ba94`. Both Android and Firestore jobs and all steps passed, including unit/Robolectric, lint, debug APK, fail-closed signing guard, API 35 instrumentation, static secret/permission policy and Firestore rules emulator tests.
-- Documentation updates after #96 are being validated by [CI #97](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52646006117). Do not treat #96 as validating later commits. Confirm #97 terminal result against its exact HEAD before accepting this latest documentation tree.
+- CI #97 was cancelled by subsequent pushes while its Android unit/Robolectric step was running; its Firestore job had passed. It does not validate the later documentation commits. The latest branch push triggers a fresh exact-head CI run; accept the updated documentation tree only after that run passes both jobs.
 
 ### Architecture and tree notes
 - `RemoteEndpointPolicy.kt` is the canonical remote endpoint/DNS policy; it replaced the former `EndpointPolicy.kt`. Adversarial DNS, IPv4/IPv6, redirect and metadata-endpoint acceptance remains open.
