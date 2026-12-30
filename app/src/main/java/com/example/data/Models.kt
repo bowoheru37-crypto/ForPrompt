@@ -217,7 +217,6 @@ data class ConnectorItem(
     }
 
     fun toUpdateMap(): Map<String, Any> = mapOf(
-        "kind" to ConnectorKind.safeParse(kind).name,
         "name" to name.trim().take(100).ifBlank { "Connector" },
         "endpointOrRepo" to endpointOrRepo.trim().take(300).ifBlank { "local" },
         "modelId" to modelId.trim().take(120),

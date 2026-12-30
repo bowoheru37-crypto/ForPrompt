@@ -3,6 +3,9 @@ package com.example.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -37,6 +40,7 @@ import com.example.data.EcosystemCatalog
 import com.example.ui.components.detectCodeLanguage
 import com.example.data.io.WorkspaceBundleIo
 import com.example.data.network.IntegrationsClient
+import com.example.data.network.NetworkConnectivityPolicy
 import com.example.data.repository.ForgeRepository
 import com.example.data.network.RemoteEndpointPolicy
 import com.example.data.runtime.ExecutionMode
@@ -51,9 +55,11 @@ import com.example.data.visual.VisualTier
 import com.google.firebase.ai.type.content
 import java.io.OutputStream
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -168,6 +174,28 @@ class ForgeViewModel(
                     )
                 }
             }
+    }
+
+    private val connectivityManager = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    private var networkCallbackRegistered = false
+    private var lastValidatedNetwork: Network? = null
+    private var pendingCloudSync: Deferred<Result<Int>>? = null
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            if (NetworkConnectivityPolicy.isValidatedInternet(capabilities)) {
+                if (lastValidatedNetwork != network) {
+                    lastValidatedNetwork = network
+                    viewModelScope.launch { enqueuePendingCloudSync() }
+                }
+            } else if (lastValidatedNetwork == network) {
+                lastValidatedNetwork = null
+            }
+        }
+
+        override fun onLost(network: Network) {
+            if (lastValidatedNetwork == network) lastValidatedNetwork = null
+        }
     }
 
     // --- Navigation & Shell State ---
@@ -358,10 +386,49 @@ class ForgeViewModel(
         }
         viewModelScope.launch { refreshClonedRepos() }
         startCloudListeners()
+        startNetworkSyncMonitor()
+    }
+
+    private fun startNetworkSyncMonitor() {
+        val manager = connectivityManager ?: return
+        if (!repository.isCloudAuthorized || networkCallbackRegistered) return
+        try {
+            manager.registerDefaultNetworkCallback(networkCallback)
+            networkCallbackRegistered = true
+        } catch (_: Exception) {
+            Log.w(TAG, "Automatic cloud sync monitoring is unavailable; manual sync remains available.")
+        }
+    }
+
+    private fun enqueuePendingCloudSync(): Deferred<Result<Int>>? {
+        if (!repository.isCloudAuthorized) return null
+        val running = pendingCloudSync
+        if (running != null && running.isActive) return running
+
+        val next = viewModelScope.async { repository.pushPendingToCloud() }
+        pendingCloudSync = next
+        next.invokeOnCompletion {
+            if (pendingCloudSync === next) pendingCloudSync = null
+        }
+        return next
+    }
+
+    override fun onCleared() {
+        pendingCloudSync?.cancel()
+        if (networkCallbackRegistered) {
+            try {
+                connectivityManager?.unregisterNetworkCallback(networkCallback)
+            } catch (_: IllegalArgumentException) {
+                // Callback already unregistered by the platform.
+            }
+            networkCallbackRegistered = false
+        }
+        super.onCleared()
     }
 
     private fun startCloudListeners() {
         if (repository.isCloudAuthorized) {
+            enqueuePendingCloudSync()
             viewModelScope.launch { repository.syncProjectsFromCloud().collect {} }
             viewModelScope.launch { repository.syncMessagesFromCloud().collect {} }
             viewModelScope.launch { repository.syncBrainFromCloud().collect {} }
@@ -454,7 +521,9 @@ class ForgeViewModel(
 
     fun forceCloudSync() {
         viewModelScope.launch {
-            val res = repository.pushPendingToCloud()
+            val sync = enqueuePendingCloudSync()
+                ?: viewModelScope.async { repository.pushPendingToCloud() }
+            val res = sync.await()
             res.onSuccess { count ->
                 _toastMessage.value = if (count > 0) "Synced $count pending item(s)" else "Cloud is up to date"
             }.onFailure { err ->

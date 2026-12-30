@@ -897,6 +897,10 @@ class ForgeRepository(
         return try {
             val uid = requireUserId()
             val root = userRoot(uid)
+            val pendingDeletionsBefore = localDb.pendingDeletionDao().countForUser(uid)
+            flushPendingDeletions(uid)
+            val pendingDeletionsAfter = localDb.pendingDeletionDao().countForUser(uid)
+            syncedCount += (pendingDeletionsBefore - pendingDeletionsAfter).coerceAtLeast(0)
 
             localDb.projectDao().getUnsynced(uid).forEach { p ->
                 val model = ForgeProject(
@@ -984,9 +988,17 @@ class ForgeRepository(
                 if (localDb.deployRecordDao().markSyncedIfUnchanged(d)) syncedCount++
             }
 
+            val remainingDeletions = localDb.pendingDeletionDao().countForUser(uid)
             refreshPendingCount()
             markCloudConnected()
-            _syncStatus.value = _syncStatus.value.copy(isSyncing = false)
+            _syncStatus.value = _syncStatus.value.copy(
+                isSyncing = false,
+                lastError = if (remainingDeletions > 0) {
+                    "Some cloud deletions remain queued and will retry when online."
+                } else {
+                    null
+                }
+            )
             Result.success(syncedCount)
         } catch (e: CancellationException) {
             _syncStatus.value = _syncStatus.value.copy(isSyncing = false)
