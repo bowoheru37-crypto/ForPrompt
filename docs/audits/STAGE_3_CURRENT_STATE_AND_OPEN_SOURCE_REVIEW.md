@@ -870,3 +870,15 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 - In Android CI #213 on exact source SHA `3d98d53c73d1e4c5d637e3a19809c348af80b6fe`, `:app:testDebugUnitTest` completed **SUCCESS** and the test report artifact upload succeeded.
 - Android lint was running at this checkpoint. Debug APK assembly, release signing guard, and API 35 instrumented tests remain pending; therefore the Android workflow is not yet a full PASS.
 - Security CI #50 remains fully successful on the same exact source SHA.
+
+
+## Superseding failure-analysis checkpoint — 2026-12-31 03:40 WIB
+
+**Observed repository state:** integration HEAD `7d724c2809c905a12f14122992224d24f6396241`; main HEAD `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; 263 ahead / 0 behind; only issue #1 open; no open PRs. PR #3 merged main into integration only. Main remains untouched.
+
+**Latest exact-head CI failures and root causes:**
+
+1. Android CI run [52832129672](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52832129672): all unit/Robolectric tests, lint, debug APK, fail-closed signing guard, and Firestore rules emulator passed. Instrumentation compilation failed because `ExampleInstrumentedTest.kt` used unresolved `androidx.compose.ui.test.junit4.v2.ComposeUiTestConfig` and v2 rule factory symbols. Corrected by using the stable `androidx.compose.ui.test.junit4.createAndroidComposeRule` API with no unsupported config argument. No production source behavior changed for this repair.
+2. Security scan run [52832130084](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52832130084): full-history Gitleaks and MobSFScan baseline passed; Firestore emulator passed. Gradle dependency lock validation failed because Gradle 9.9.4 emitted one canonical generated comment absent from `app/gradle.lockfile`; the captured diff contained only that header line and no dependency-coordinate/version changes. The lockfile header is synchronized with the generator. OSV was skipped as a consequence and is not marked passed.
+
+**Verification rule:** the two repairs require fresh Android and security workflow runs on the same resulting integration HEAD. Prior green runs on older SHAs are not evidence for the repaired HEAD. Keep issue #1 open and do not promote integration to main. Physical device, API 24/25, full Maestro, configured live Firebase, expanded adversarial/archive/vault, supply-chain/license/provenance, signed release and branch-governance gates remain outstanding.
