@@ -76,6 +76,42 @@ class InterpreterResourceSafetyTest {
     }
 
     @Test
+    fun pythonCollectionRenderingAndFStringsStayWithinStringBudget() {
+        val rendered = LocalPythonInterpreter.execute(
+            """
+            values = ["a" * 16000, "b" * 16000]
+            print(values)
+            """.trimIndent()
+        )
+        assertTrue(rendered.stderr, rendered.ok)
+        assertTrue(rendered.stdout.isNotEmpty())
+        assertTrue(rendered.stdout.length <= 32_000)
+
+        val fString = LocalPythonInterpreter.execute(
+            """
+            value = "x" * 16000
+            message = f"prefix {value} suffix {value}"
+            print(message)
+            """.trimIndent()
+        )
+        assertFalse(fString.ok)
+        assertTrue(fString.stderr.contains("f-string exceeds"))
+    }
+
+    @Test
+    fun pythonRejectsOversizedListAndDictionaryLiterals() {
+        val values = (1..5_001).joinToString(",")
+        val list = LocalPythonInterpreter.execute("items = [$values]")
+        assertFalse(list.ok)
+        assertTrue(list.stderr.contains("list literal exceeds"))
+
+        val pairs = (1..5_001).joinToString(",") { "'k$it': $it" }
+        val map = LocalPythonInterpreter.execute("items = {$pairs}")
+        assertFalse(map.ok)
+        assertTrue(map.stderr.contains("dict literal exceeds"))
+    }
+
+    @Test
     fun pythonLongRangeRemainsCorrectAndBounded() {
         val result = LocalPythonInterpreter.execute("print(range(1, 6))")
         assertTrue(result.stderr, result.ok)

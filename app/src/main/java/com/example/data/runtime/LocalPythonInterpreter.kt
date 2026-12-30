@@ -97,7 +97,7 @@ object LocalPythonInterpreter {
 
     private fun seedBuiltins(env: Env, emit: (String) -> Unit) {
         env.set("print", { a: List<Any?> ->
-            emit(a.joinToString(" ") { pyStr(it) })
+            emit(formatArguments(a))
             null
         })
         env.set("len", { a: List<Any?> ->
@@ -151,14 +151,21 @@ object LocalPythonInterpreter {
         env.set("str", { a: List<Any?> -> pyStr(a.firstOrNull()) })
         env.set("list", { a: List<Any?> ->
             when (val v = a.firstOrNull()) {
-                is List<*> -> v.toMutableList()
-                is String -> v.map { it.toString() }.toMutableList()
+                is List<*> -> {
+                    if (v.size > MAX_COLLECTION_ITEMS) throw IllegalStateException("MemoryError: list exceeds $MAX_COLLECTION_ITEMS items")
+                    v.toMutableList()
+                }
+                is String -> {
+                    if (v.length > MAX_COLLECTION_ITEMS) throw IllegalStateException("MemoryError: list conversion exceeds $MAX_COLLECTION_ITEMS items")
+                    v.map { it.toString() }.toMutableList()
+                }
                 else -> mutableListOf<Any?>()
             }
         })
         env.set("sorted", { a: List<Any?> ->
-            val list = (a.firstOrNull() as? List<*>)?.toMutableList() ?: mutableListOf()
-            list.sortedBy { pyStr(it) }.toMutableList()
+            val source = a.firstOrNull() as? List<*> ?: emptyList<Any?>()
+            if (source.size > MAX_COLLECTION_ITEMS) throw IllegalStateException("MemoryError: sorted input exceeds $MAX_COLLECTION_ITEMS items")
+            source.sortedBy { pyStr(it, 256) }.toMutableList()
         })
         env.set("sqrt", { a: List<Any?> -> sqrt(asNum(a.firstOrNull())) })
         env.set("math", mapOf(
@@ -453,12 +460,31 @@ object LocalPythonInterpreter {
             s.toLongOrNull()?.let { return it }
             s.toDoubleOrNull()?.let { return it }
 
-            // f-string
+            // f-string; build substitutions incrementally under a strict character budget.
             if ((s.startsWith("f\"") && s.endsWith("\"")) || (s.startsWith("f'") && s.endsWith("'"))) {
                 val inner = s.substring(2, s.length - 1)
-                return FSTRING_REGEX.replace(inner) { m ->
-                    pyStr(evalExpr(m.groupValues[1], env))
+                val matches = FSTRING_REGEX.findAll(inner)
+                val result = StringBuilder(minOf(inner.length, MAX_STRING_CHARS))
+                var cursor = 0
+                for (match in matches) {
+                    val literal = inner.substring(cursor, match.range.first)
+                    if (result.length.toLong() + literal.length > MAX_STRING_CHARS) {
+                        throw IllegalStateException("MemoryError: f-string exceeds $MAX_STRING_CHARS chars")
+                    }
+                    result.append(literal)
+                    val rendered = pyStr(evalExpr(match.groupValues[1], env), MAX_STRING_CHARS - result.length)
+                    if (result.length.toLong() + rendered.length > MAX_STRING_CHARS) {
+                        throw IllegalStateException("MemoryError: f-string exceeds $MAX_STRING_CHARS chars")
+                    }
+                    result.append(rendered)
+                    cursor = match.range.last + 1
                 }
+                val suffix = inner.substring(cursor)
+                if (result.length.toLong() + suffix.length > MAX_STRING_CHARS) {
+                    throw IllegalStateException("MemoryError: f-string exceeds $MAX_STRING_CHARS chars")
+                }
+                result.append(suffix)
+                return result.toString()
             }
             // String literal
             if ((s.startsWith("\"") && s.endsWith("\"") && matchesQuote(s, '"')) ||
@@ -471,7 +497,11 @@ object LocalPythonInterpreter {
             if (s.startsWith("[") && s.endsWith("]") && matchesOuter(s, '[', ']')) {
                 val inner = s.substring(1, s.length - 1).trim()
                 if (inner.isEmpty()) return mutableListOf<Any?>()
-                return splitTopLevel(inner, ',').map { evalExpr(it, env) }.toMutableList()
+                val items = splitTopLevel(inner, ',')
+                if (items.size > MAX_COLLECTION_ITEMS) {
+                    throw IllegalStateException("MemoryError: list literal exceeds $MAX_COLLECTION_ITEMS items")
+                }
+                return items.map { evalExpr(it, env) }.toMutableList()
             }
 
             // Dict literal
@@ -479,7 +509,11 @@ object LocalPythonInterpreter {
                 val inner = s.substring(1, s.length - 1).trim()
                 val map = linkedMapOf<Any?, Any?>()
                 if (inner.isNotEmpty()) {
-                    splitTopLevel(inner, ',').forEach { pair ->
+                    val pairs = splitTopLevel(inner, ',')
+                    if (pairs.size > MAX_COLLECTION_ITEMS) {
+                        throw IllegalStateException("MemoryError: dict literal exceeds $MAX_COLLECTION_ITEMS items")
+                    }
+                    pairs.forEach { pair ->
                         val cIdx = findTopLevelOp(pair, ":")
                         if (cIdx > 0) {
                             map[evalExpr(pair.substring(0, cIdx), env)] = evalExpr(pair.substring(cIdx + 1), env)
@@ -603,14 +637,60 @@ object LocalPythonInterpreter {
     private fun pyEq(a: Any?, b: Any?): Boolean =
         if (a is Number && b is Number) a.toDouble() == b.toDouble() else a == b
 
-    private fun pyStr(v: Any?): String = when (v) {
-        null -> "None"
-        true -> "True"
-        false -> "False"
-        is Double -> if (v % 1.0 == 0.0 && abs(v) < 1e15) v.toLong().toString() else v.toString()
-        is List<*> -> "[${v.joinToString(", ") { pyStr(it) }}]"
-        is Map<*, *> -> "{${v.entries.joinToString(", ") { "${pyStr(it.key)}: ${pyStr(it.value)}" }}}"
-        else -> v.toString()
+    private fun formatArguments(args: List<Any?>): String = buildString(minOf(MAX_OUTPUT_CHARS - 1, 512)) {
+        args.take(128).forEach { value ->
+            if (length >= MAX_OUTPUT_CHARS - 1) return@forEach
+            if (isNotEmpty()) append(' ')
+            append(pyStr(value, MAX_OUTPUT_CHARS - 1 - length))
+        }
+    }
+
+    private fun pyStr(v: Any?, budget: Int = MAX_STRING_CHARS, depth: Int = 0): String {
+        if (budget <= 0) return ""
+        if (depth >= 8 && (v is List<*> || v is Map<*, *>)) return "[…]".take(budget)
+        return when (v) {
+            null -> "None"
+            true -> "True"
+            false -> "False"
+            is Double -> (if (v % 1.0 == 0.0 && abs(v) < 1e15) v.toLong().toString() else v.toString()).take(budget)
+            is List<*> -> buildString(minOf(budget, 256)) {
+                append('[')
+                var first = true
+                var seen = 0
+                for (item in v) {
+                    if (seen >= MAX_COLLECTION_ITEMS || length >= budget - 1) break
+                    val separator = if (first) "" else ", "
+                    if (length.toLong() + separator.length >= budget) break
+                    append(separator)
+                    first = false
+                    val rendered = pyStr(item, (budget - length - 1).coerceAtLeast(0), depth + 1)
+                    append(rendered)
+                    seen++
+                }
+                if (v.size > seen && length < budget - 1) append(", …")
+                if (length < budget) append(']')
+            }.take(budget)
+            is Map<*, *> -> buildString(minOf(budget, 256)) {
+                append('{')
+                var first = true
+                var seen = 0
+                for ((key, value) in v) {
+                    if (seen >= MAX_COLLECTION_ITEMS || length >= budget - 1) break
+                    val separator = if (first) "" else ", "
+                    if (length.toLong() + separator.length >= budget) break
+                    append(separator)
+                    first = false
+                    append(pyStr(key, (budget - length - 2).coerceAtLeast(0), depth + 1))
+                    if (length < budget - 2) append(": ")
+                    append(pyStr(value, (budget - length - 1).coerceAtLeast(0), depth + 1))
+                    seen++
+                }
+                if (v.size > seen && length < budget - 1) append(", …")
+                if (length < budget) append('}')
+            }.take(budget)
+            is String -> v.take(budget)
+            else -> v.toString().take(budget)
+        }
     }
 
     private fun splitTopLevel(s: String, sep: Char): List<String> {
