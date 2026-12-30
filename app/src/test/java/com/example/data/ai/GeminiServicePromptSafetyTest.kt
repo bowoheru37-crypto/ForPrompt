@@ -3,6 +3,8 @@ package com.example.data.ai
 import com.example.data.AiMode
 import com.example.data.AiModelCatalog
 import com.example.data.CachedBrainItemEntity
+import com.example.data.ChatMessage
+import com.example.data.ForgeProject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -99,6 +101,12 @@ class GeminiServicePromptSafetyTest {
         assertEquals(AiModelCatalog.GEMINI_HYDROGEN, AiMode.BALANCED.modelBadge)
         assertTrue(AiMode.DEEP_THINK.modelBadge.startsWith(AiModelCatalog.GEMINI_HYDROGEN))
         assertTrue(AiMode.SEARCH.modelBadge.startsWith(AiModelCatalog.GEMINI_HYDROGEN))
+        assertEquals(AiModelCatalog.GEMINI_HYDROGEN, GeminiService.MODEL_HYDROGEN)
+        assertEquals(AiModelCatalog.GEMINI_FLASH_LITE, GeminiService.MODEL_FLASH_LITE)
+        assertEquals(AiModelCatalog.GEMINI_IMAGE_FAST, GeminiService.MODEL_IMAGE_FAST)
+        assertEquals(AiModelCatalog.GEMINI_IMAGE_PRO, GeminiService.MODEL_IMAGE_PRO)
+        assertEquals(AiModelCatalog.GEMINI_HYDROGEN, ForgeProject().modelName)
+        assertEquals(AiModelCatalog.GEMINI_HYDROGEN, ChatMessage().modelName)
     }
 
     private fun item(
