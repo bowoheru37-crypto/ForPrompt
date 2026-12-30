@@ -38,6 +38,30 @@ internal fun isWithinArchiveExtractionBudget(entryCount: Int, totalPathSegments:
     entryCount in 0..MAX_ARCHIVE_ENTRY_COUNT &&
         totalPathSegments in 0L..MAX_ARCHIVE_PATH_SEGMENTS
 
+/**
+ * Validates the full ZIP member path before removing GitHub's wrapper directory.
+ * This prevents absolute, drive-prefixed and traversal paths from being normalized
+ * into apparently safe relative paths.
+ */
+internal fun normalizeGitHubArchiveEntryPath(entryName: String): String? {
+    val normalized = entryName.replace('\\', '/')
+    if (normalized.isBlank() || '\u0000' in normalized ||
+        normalized.startsWith('/') ||
+        Regex("^[A-Za-z]:").containsMatchIn(normalized)
+    ) {
+        throw SecurityException("Blocked absolute, drive-prefixed or null-byte archive path.")
+    }
+
+    val trimmed = normalized.trimEnd('/')
+    if (trimmed.isBlank()) return null
+    val segments = trimmed.split('/')
+    if (segments.any { it.isEmpty() || it == "." || it == ".." }) {
+        throw SecurityException("Blocked traversal or malformed path in archive.")
+    }
+    if (segments.size < 2) return null
+    return segments.drop(1).joinToString("/").takeIf { it.isNotBlank() }
+}
+
 
 /** Restore a previous clone only when the target path is still vacant. */
 internal fun restoreCloneBackup(backupDir: File, targetDir: File): Boolean =
@@ -186,25 +210,14 @@ class GitHubRepoCloner(private val context: Context) {
                             throw IllegalStateException("Repository archive exceeds the 1,500-entry safety limit.")
                         }
 
-                        // Strip top-level GitHub wrapper folder (repo-branch/...). Count the wrapper
-                        // entry as well so directory-only archives cannot evade the entry budget.
-                        val normalized = entry.name.replace('\\', '/')
-                        val slashIdx = normalized.indexOf('/')
-                        val relative = if (slashIdx >= 0 && slashIdx + 1 < normalized.length) {
-                            normalized.substring(slashIdx + 1)
-                        } else {
+                        // Validate the complete member before stripping the single GitHub wrapper folder.
+                        // A malicious root component must never be discarded as part of normalization.
+                        val normalizedRelative = normalizeGitHubArchiveEntryPath(entry.name)
+                        if (normalizedRelative == null) {
                             entry = zis.nextEntry
                             continue
                         }
-
-                        val normalizedRelative = relative.trimEnd('/')
-                        if (normalizedRelative.isBlank() || relative.startsWith('/')) {
-                            throw SecurityException("Blocked unsafe path in archive.")
-                        }
                         val segments = normalizedRelative.split('/')
-                        if (segments.any { it.isEmpty() || it == "." || it == ".." }) {
-                            throw SecurityException("Blocked unsafe path in archive.")
-                        }
                         archivePathSegments += segments.size
                         if (!isWithinArchiveExtractionBudget(archiveEntryCount, archivePathSegments)) {
                             throw IllegalStateException("Repository archive exceeds the path complexity safety limit.")

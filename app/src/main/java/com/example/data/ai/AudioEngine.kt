@@ -171,7 +171,6 @@ class AudioEngine(context: Context) {
 
     companion object {
         private const val DEFAULT_SAMPLE_RATE = 22_050
-        private const val MAX_AUDIO_INPUT_SCAN = 256
 
         internal fun filterFiniteNotes(notesHz: List<Double>): List<Double> =
             PcmMelodySynthesizer.filterFiniteNotes(notesHz)

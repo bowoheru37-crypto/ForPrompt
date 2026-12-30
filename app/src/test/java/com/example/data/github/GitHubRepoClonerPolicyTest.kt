@@ -34,6 +34,28 @@ class GitHubRepoClonerPolicyTest {
     }
 
     @Test
+    fun validatesFullArchivePathBeforeRemovingGitHubWrapper() {
+        assertEquals("README.md", normalizeGitHubArchiveEntryPath("repo-main/README.md"))
+        assertEquals("src/main.kt", normalizeGitHubArchiveEntryPath("repo-main\\src\\main.kt"))
+        assertEquals(null, normalizeGitHubArchiveEntryPath("repo-main/"))
+
+        listOf(
+            "/etc/passwd",
+            "//server/share/file",
+            "C:/Windows/system.ini",
+            "../escape.txt",
+            "repo-main/../escape.txt",
+            "repo-main/./hidden.txt",
+            "repo-main//empty-segment.txt",
+            "repo-main/bad\u0000name.txt"
+        ).forEach { unsafe ->
+            assertThrows("Expected unsafe path to be blocked: $unsafe", SecurityException::class.java) {
+                normalizeGitHubArchiveEntryPath(unsafe)
+            }
+        }
+    }
+
+    @Test
     fun acceptsArchiveWithinEntryAndPathComplexityBudgets() {
         assertTrue(isWithinArchiveExtractionBudget(1, 1))
         assertTrue(

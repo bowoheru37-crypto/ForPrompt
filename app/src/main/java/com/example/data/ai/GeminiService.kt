@@ -160,7 +160,7 @@ class GeminiService {
     }
 
     fun buildBrainInjection(items: List<CachedBrainItemEntity>): String {
-        val selected = items.asSequence().filter { it.enabled }.take(MAX_BRAIN_CONTEXT_ITEMS)
+        val selected = items.asSequence().filter { it.enabled && it.content.isNotBlank() }.take(MAX_BRAIN_CONTEXT_ITEMS)
         return buildString(minOf(MAX_BRAIN_CONTEXT_CHARS, 512)) {
             append("\n\nActive Knowledge, Memory & Skills:\n")
             for (entry in selected) {
