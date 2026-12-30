@@ -413,19 +413,6 @@ class ForgeViewModel(
         return next
     }
 
-    override fun onCleared() {
-        pendingCloudSync?.cancel()
-        if (networkCallbackRegistered) {
-            try {
-                connectivityManager?.unregisterNetworkCallback(networkCallback)
-            } catch (_: IllegalArgumentException) {
-                // Callback already unregistered by the platform.
-            }
-            networkCallbackRegistered = false
-        }
-        super.onCleared()
-    }
-
     private fun startCloudListeners() {
         if (repository.isCloudAuthorized) {
             viewModelScope.launch { repository.syncProjectsFromCloud().collect {} }
@@ -1767,6 +1754,15 @@ class ForgeViewModel(
     }
 
     override fun onCleared() {
+        pendingCloudSync?.cancel()
+        if (networkCallbackRegistered) {
+            try {
+                connectivityManager?.unregisterNetworkCallback(networkCallback)
+            } catch (_: IllegalArgumentException) {
+                // Callback already unregistered by the platform.
+            }
+            networkCallbackRegistered = false
+        }
         audioEngine.release()
         super.onCleared()
     }
