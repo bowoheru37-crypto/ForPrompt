@@ -5,14 +5,13 @@
 ## Current repository state — 2026-12-30
 
 - Repository: [bowoheru37-crypto/ForPrompt](https://github.com/bowoheru37-crypto/ForPrompt)
-- Active branch: `integration/forprompt-comprehensive-audit`
-- Last fully validated source SHA: `0862a357a7873c439a7526b5328fd14c3c114951`
-- Production/default branch `main`: `78fb3b56c879edf456d967cd83cebf7873793282` (unchanged)
-- At source validation, integration was 120 commits ahead / 0 behind main. This documentation refresh is a separate integration-only commit.
-- Only branches: `main`, `integration/forprompt-comprehensive-audit`.
-- Open issues: only [#1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1), retained as the master acceptance tracker.
-- Open PRs: none. [PR #2](https://github.com/bowoheru37-crypto/ForPrompt/pull/2) reconciled main into integration only; it is not a production promotion.
-- No merge, branch deletion, file deletion or production promotion occurred in this refresh.
+- Active branch: `integration/forprompt-comprehensive-audit` at `ba0a202951c4590695d87c7384d9b3ad5e9aae85`.
+- Production/default `main`: `78fb3b56c879edf456d967cd83cebf7873793282` (unchanged).
+- Current compare: integration **137 ahead / 0 behind** main; main is the merge base.
+- Only branches are `main` and `integration/forprompt-comprehensive-audit`; both report unprotected. No open PRs; Issue #1 is the only open issue and remains the master acceptance tracker.
+- Latest previously complete full CI: #126 passed on exact SHA `cf47854...`. CI #131 is the current exact-head workflow for `ba0a202...` and is pending; do not label the current HEAD validated until both Android and Firestore jobs succeed.
+- Current audit changes: reserved local DNS apex rejection + regression tests; Markdown-only CI trigger optimization. Detailed checkpoint is recorded at the end of this file and in the Stage 3 ledger.
+- No main promotion, force-push, history rewrite, branch deletion or file deletion.
 
 ## Latest full CI evidence
 
