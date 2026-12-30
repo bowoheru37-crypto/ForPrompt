@@ -15,6 +15,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.core.SecureKeyStore
 import com.example.core.StudioPreferences
+import com.example.core.runCatchingPreservingCancellation
 import com.example.data.AiMode
 import com.example.data.BrainCategory
 import com.example.data.CachedBrainItemEntity
@@ -1230,10 +1231,11 @@ class ForgeViewModel(
     }
 
     // --- Universal Import / Export Helpers (Zero-permission SAF) ---
-    suspend fun exportMusicWav(outputStream: OutputStream): Result<Unit> = runCatching {
-        val score = _musicScore.value ?: throw IllegalStateException("Compose a melody first.")
-        audioEngine.renderMelodyToWav(score.notesHz, score.bpm, outputStream)
-    }
+    suspend fun exportMusicWav(outputStream: OutputStream): Result<Unit> =
+        runCatchingPreservingCancellation {
+            val score = _musicScore.value ?: throw IllegalStateException("Compose a melody first.")
+            audioEngine.renderMelodyToWav(score.notesHz, score.bpm, outputStream)
+        }
 
     fun buildWorkspaceBackupJson(): String = WorkspaceBundleIo.exportWorkspaceJson(
         projects = projects.value,
