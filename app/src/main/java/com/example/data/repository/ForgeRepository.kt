@@ -497,7 +497,7 @@ class ForgeRepository(
                     )
                 ).await()
             }
-            localDb.projectDao().upsert(entity.copy(synced = true))
+            localDb.projectDao().markSyncedIfUnchanged(entity)
             refreshPendingCount()
             markCloudConnected()
             Result.success(id)
@@ -522,7 +522,7 @@ class ForgeRepository(
             userRoot(uid).collection("projects").document(project.id)
                 .update(mapOf("starred" to updated.starred, "updatedAt" to FieldValue.serverTimestamp()))
                 .await()
-            localDb.projectDao().upsert(updated.copy(synced = true))
+            localDb.projectDao().markSyncedIfUnchanged(updated)
             refreshPendingCount()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -583,7 +583,7 @@ class ForgeRepository(
                 attachmentLabel = entity.attachmentLabel
             )
             userRoot(uid).collection("messages").document(id).set(model.toCreateMap(uid)).await()
-            localDb.messageDao().upsert(entity.copy(synced = true))
+            localDb.messageDao().markSyncedIfUnchanged(entity)
             refreshPendingCount()
             markCloudConnected()
             Result.success(id)
@@ -660,7 +660,7 @@ class ForgeRepository(
                     )
                 ).await()
             }
-            localDb.brainDao().upsert(entity.copy(synced = true))
+            localDb.brainDao().markSyncedIfUnchanged(entity)
             refreshPendingCount()
             markCloudConnected()
             Result.success(id)
@@ -682,7 +682,7 @@ class ForgeRepository(
             userRoot(uid).collection("brainItems").document(item.id)
                 .update(mapOf("enabled" to updated.enabled, "updatedAt" to FieldValue.serverTimestamp()))
                 .await()
-            localDb.brainDao().upsert(updated.copy(synced = true))
+            localDb.brainDao().markSyncedIfUnchanged(updated)
             refreshPendingCount()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -764,7 +764,7 @@ class ForgeRepository(
                     )
                 ).await()
             }
-            localDb.connectorDao().upsert(entity.copy(synced = true))
+            localDb.connectorDao().markSyncedIfUnchanged(entity)
             refreshPendingCount()
             markCloudConnected()
             Result.success(id)
@@ -786,7 +786,7 @@ class ForgeRepository(
             userRoot(uid).collection("connectors").document(item.id)
                 .update(mapOf("enabled" to updated.enabled, "updatedAt" to FieldValue.serverTimestamp()))
                 .await()
-            localDb.connectorDao().upsert(updated.copy(synced = true))
+            localDb.connectorDao().markSyncedIfUnchanged(updated)
             refreshPendingCount()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -843,7 +843,7 @@ class ForgeRepository(
                 status = entity.status
             )
             userRoot(uid).collection("deployRecords").document(id).set(model.toCreateMap(uid)).await()
-            localDb.deployRecordDao().upsert(entity.copy(synced = true))
+            localDb.deployRecordDao().markSyncedIfUnchanged(entity)
             refreshPendingCount()
             markCloudConnected()
             Result.success(id)
