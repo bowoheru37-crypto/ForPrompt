@@ -5,6 +5,8 @@ import okhttp3.Dns
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertSame
+import kotlinx.coroutines.CancellationException
 import org.junit.Test
 
 class GitHubRepoClonerPolicyTest {
@@ -43,6 +45,19 @@ class GitHubRepoClonerPolicyTest {
         assertFalse(isWithinArchiveExtractionBudget(1, MAX_ARCHIVE_PATH_SEGMENTS + 1))
         assertFalse(isWithinArchiveExtractionBudget(-1, 1))
         assertFalse(isWithinArchiveExtractionBudget(1, -1))
+    }
+
+
+    @Test
+    fun cloneRetryFallbackPreservesCoroutineCancellation() {
+        val cancellation = CancellationException("clone cancelled")
+
+        val thrown = assertThrows(CancellationException::class.java) {
+            Result.failure<Boolean>(cancellation)
+                .getOrElsePreservingCancellation { false }
+        }
+
+        assertSame(cancellation, thrown)
     }
 
     @Test
