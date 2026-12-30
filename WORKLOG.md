@@ -628,3 +628,25 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 7. Confirm production app identity, signed-release process and branch protection/required-check governance. Detailed branch-protection inspection remains unavailable (403); configuration is not claimed.
 
 **Disposition:** exact-head implementation CI and automated security gates are green, but overall product/release acceptance is not complete. Keep Issue #1 open; do not promote integration to `main` until remaining evidence is recorded and repository-owner authorization is explicit.
+
+
+## 2026-12-31 — Live branch and acceptance reconciliation
+
+- Re-read GitHub branch refs and repository inventories. Integration HEAD: `9032fc2b3948ba135796fa40223ac070bbe02956`; `main`: `ffe58302e0efd9139029c04d5ac4bb5ade87f076`.
+- GitHub compare: integration is **301 commits ahead / 0 behind**; merge base is `main` HEAD. No main-only commits remain to reconcile. Main was not modified.
+- The two commits after the last validated source SHA `93a82a5396ce53d4ae7c60c4a357a633b7fc08df` change only `README.md` and `WORKLOG.md`. No application source, test, dependency or workflow file changed. Android and Security workflows deliberately ignore Markdown-only push changes; no workflow run exists for documentation HEAD `9032fc2...`. Existing PASS evidence remains valid for source SHA `93a82...`, not a claim of a workflow executed on `9032fc2...`.
+- Android CI [52851430267](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52851430267): **SUCCESS** on `93a82...`, 146 unit/Robolectric tests, 0 failures/errors/skips; lint, debug APK, fail-closed signing guard, API 35 instrumentation and Firestore emulator passed.
+- Security CI [52851430929](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52851430929): **SUCCESS** on `93a82...`; Gitleaks, MobSFScan baseline, committed npm/Gradle lock reproducibility, Firestore emulator and OSV passed; OSV reported no issues with fail-on-vulnerability enabled.
+- Branch inventory: only `main` and `integration/forprompt-comprehensive-audit`; both refs report `protected=false`. Issue #1 is the only open issue. PR #2 and #3 are closed/merged; no open PRs.
+- No force-push, history rewrite, branch deletion, source-file deletion or production promotion. Keep Issue #1 open and retain all work on the integration branch.
+
+### Outstanding acceptance — not yet proven
+1. Physical itel A70-class profiling and acceptance: startup, RAM/GC, jank/frame pacing, thermal/battery, low storage, ANR/OOM/crash and process-death recovery. Hosted emulator CI and screenshot evidence do not replace performance telemetry.
+2. API 24/25 compatibility and complete Maestro critical journeys.
+3. Configured non-production Firebase Auth/App Check/Firestore E2E, account-switch listener teardown, offline replay and conflict recovery.
+4. Expanded adversarial DNS/SSRF/redirect/metadata and archive ZIP-bomb/disk-full/interruption/rollback/concurrency matrix.
+5. Vault restore/rotation/key-loss/deletion-failure matrix.
+6. Manual residual SAST review, license/dependency provenance, and final dead-code/duplicate-responsibility/documentation-drift audit.
+7. Production application identity, signed-release process and required branch checks/branch protection.
+
+**Disposition:** automated source and security validation are green for `93a82...`; overall product/release acceptance remains **IN PROGRESS**. Do not close Issue #1 or promote to `main` until outstanding evidence is recorded, final acceptance gates pass, and the repository owner explicitly authorizes promotion.
