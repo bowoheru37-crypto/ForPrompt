@@ -56,6 +56,12 @@ object EcosystemCatalog {
             title = "Clean Code & Security Standard",
             content = "Never hardcode API keys or export raw secrets in backups/Firestore. Validate inputs, bound file/memory sizes, prevent Zip-Slip, tear down WebViews cleanly, avoid dead code, and use zero-permission Android SAF / Photo Picker.",
             tags = listOf("security", "clean-code", "play-policy")
+        ),
+        EcosystemBrainSeed(
+            category = BrainCategory.KNOWLEDGE,
+            title = "Mobile Game Runtime Foundation",
+            content = "Forge Studio game-generation targets must use measured device tiers. The current shared foundation provides 1 km world cells, origin-relative coordinates, Q16.16 arithmetic, a bounded fixed-step clock, deterministic seeded random streams, a 1-4 worker policy (1-2 on low-RAM profiles), and managed-heap budget accounting. These are primitives only: there is no complete renderer, physics solver, task scheduler, asset streamer, NPC system, multiplayer server, native compiler or automatic GPU-memory eviction. Prefer mesh LOD, baked/probe lighting, bounded chunk streaming and 30 fps low-tier defaults. Never claim 128 threads, 16 GB app memory, Nanite/Lumen parity, 10,000 full-fidelity NPCs or 4K/60 ray tracing on entry-level phones.",
+            tags = listOf("game", "mobile-game", "world-simulation", "deterministic", "low-ram", "qengine")
         )
     )
 

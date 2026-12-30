@@ -572,3 +572,20 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 - Complete physical itel A70 profiling, API 24/25 + Maestro, residual manual SAST/license/provenance review, and required branch-check governance.
 
 **Disposition:** keep issue #1 open. Keep work on the integration branch and do not promote to `main` until the mandatory gates are evidenced and repository-owner authorization is explicit.
+
+
+## 2026-12-31 — Game-engine scope audit and Layer 0 foundation
+
+- Repository: bowoheru37-crypto/ForPrompt.
+- Work branch: integration/forprompt-comprehensive-audit.
+- Starting HEAD: 406125f66b1e6e4683f9e33d3bfed5e60e5f8dfd. Layer 0 source/test commit: 50c3a9dd86739ef6ee9aa08dd1bfde684c0ee8e8.
+- main remains ffe58302e0efd9139029c04d5ac4bb5ade87f076; no main mutation, merge, force-push, history rewrite, branch deletion or file deletion.
+- Before this work the integration branch was 295 commits ahead / 0 behind main with main as merge-base. Issue #1 is the only open issue; there are no open PRs. Keep issue #1 as the single master acceptance tracker.
+- The supplied list is layers 0–10 (11 layers) and contains 51 numbered systems, not 12 layers / 54 systems. No unspecified system IDs were invented.
+- Static review confirmed the project is an Android generator/workspace app, not a full native 3D engine. Its WAT assembler is a bounded WASM subset; C/Go/Rust compilation is cloud-only; AudioTrack synthesis is not HRTF; Firestore workspace sync is not multiplayer game persistence.
+- Added data/game/WorldRuntimeFoundation.kt: 1 km X/Z world cells, double local offsets, guarded origin rebasing, safe nearby Float conversion, Q16.16 arithmetic, bounded fixed-step clock, deterministic SplitMix64 RNG with snapshot/restore, device-aware workload limits and per-pool managed-heap budget ledger.
+- Added WorldRuntimeFoundationTest.kt for normalization, positive/negative boundaries, rebasing, float-conversion guard, overflow, fixed-point math, deterministic ticks, catch-up/drop, seed restoration, low-RAM policy and memory accounting.
+- Added docs/game-engine/ENGINE_ARCHITECTURE_ROADMAP.md with all 51 IDs, truthful implementation status, mobile constraints, binary/native boundary, upstream license review and release acceptance.
+- Updated README and added one canonical knowledge seed to EcosystemCatalog so generated prompts do not misrepresent low-end engine capabilities.
+- Validation at this documentation checkpoint: pending exact-source Android CI, unit/Robolectric, lint, debug APK and security/dependency scans. Do not count source tests as passing until CI reports the exact implementation SHA.
+- Physical itel A70 RAM/GC/jank/thermal/battery and process-death acceptance, API 24/25, live Firebase, extended archive/vault failure matrix, manual SAST/license/provenance, branch governance and production signing remain separate release gates.

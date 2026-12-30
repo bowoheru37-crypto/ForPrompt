@@ -248,3 +248,10 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 - In Android CI #213 on exact source SHA `3d98d53c73d1e4c5d637e3a19809c348af80b6fe`, `:app:testDebugUnitTest` completed **SUCCESS** and the test report artifact upload succeeded.
 - Android lint was running at this checkpoint. Debug APK assembly, release signing guard, and API 35 instrumented tests remain pending; therefore the Android workflow is not yet a full PASS.
 - Security CI #50 remains fully successful on the same exact source SHA.
+
+
+## Mobile game-engine foundation
+
+Forge Studio is an Android-first project generator and workspace app, not yet a complete AAA 3D game engine. A mobile-first foundation package is being introduced at app/src/main/java/com/example/data/game/WorldRuntimeFoundation.kt: 1 km world cells, guarded origin-relative coordinates, Q16.16 arithmetic, bounded fixed-step simulation time, seeded procedural randomness, device-aware worker/queue policy and managed-heap budget accounting.
+
+These are foundations, not a complete physics solver, scheduler, allocator, renderer, asset streamer, NPC system, multiplayer server or telemetry pipeline. System-by-system status, architectural boundaries, upstream adoption review and acceptance gates are tracked in [the game-engine roadmap](docs/game-engine/ENGINE_ARCHITECTURE_ROADMAP.md).
