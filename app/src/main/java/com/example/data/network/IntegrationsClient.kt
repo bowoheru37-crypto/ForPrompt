@@ -59,7 +59,7 @@ class IntegrationsClient {
                 .header("Accept", "application/vnd.github+json")
                 .header("User-Agent", "ForgeStudio-Android")
                 .build()
-            val metaBody = client.newCall(metaReq).execute().use { res ->
+            val metaBody = client.newCall(metaReq).awaitResponse().use { res ->
                 val body = res.body.readUtf8Bounded(MAX_GITHUB_METADATA_BYTES)
                 if (!res.isSuccessful) {
                     val hint = if (res.code == 403) " (rate limit reached, retry shortly)" else if (res.code == 404) " (repository not found or private)" else ""
@@ -78,7 +78,7 @@ class IntegrationsClient {
                 .header("User-Agent", "ForgeStudio-Android")
                 .build()
             runCatchingPreservingCancellation {
-                client.newCall(treeReq).execute().use { res ->
+                client.newCall(treeReq).awaitResponse().use { res ->
                     if (res.isSuccessful) {
                         val arr = JSONObject(res.body.readUtf8Bounded(MAX_GITHUB_TREE_BYTES)).optJSONArray("tree") ?: JSONArray()
                         for (i in 0 until minOf(arr.length(), 80)) {
@@ -97,7 +97,7 @@ class IntegrationsClient {
                     .header("User-Agent", "ForgeStudio-Android")
                     .build()
                 runCatchingPreservingCancellation {
-                    client.newCall(contentsReq).execute().use { res ->
+                    client.newCall(contentsReq).awaitResponse().use { res ->
                         if (res.isSuccessful) {
                             val arr = JSONArray(res.body.readUtf8Bounded(MAX_GITHUB_CONTENTS_BYTES))
                             for (i in 0 until minOf(arr.length(), 40)) {
@@ -118,7 +118,7 @@ class IntegrationsClient {
                 .header("User-Agent", "ForgeStudio-Android")
                 .build()
             runCatchingPreservingCancellation {
-                client.newCall(readmeReq).execute().use { res ->
+                client.newCall(readmeReq).awaitResponse().use { res ->
                     if (res.isSuccessful) {
                         val obj = JSONObject(res.body.readUtf8Bounded(MAX_GITHUB_CONTENTS_BYTES))
                         val encoded = obj.optString("content").replace("\n", "")
@@ -161,7 +161,7 @@ class IntegrationsClient {
             if (!apiKey.isNullOrBlank()) {
                 reqBuilder.header("Authorization", "Bearer ${apiKey.trim()}")
             }
-            val message = requestClient.newCall(reqBuilder.build()).execute().use { res ->
+            val message = requestClient.newCall(reqBuilder.build()).awaitResponse().use { res ->
                 val elapsedMs = System.currentTimeMillis() - startMs
                 val bodyText = res.body.readUtf8Bounded(MAX_PROVIDER_MODELS_BYTES)
                 if (!res.isSuccessful) {
@@ -197,7 +197,7 @@ class IntegrationsClient {
                     .url(target)
                     .post(bodyJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
                     .build()
-                client.newCall(req).execute().use { res ->
+                client.newCall(req).awaitResponse().use { res ->
                     if (!res.isSuccessful) throw IllegalStateException("Webhook returned HTTP ${res.code}")
                     "Webhook delivered · HTTP ${res.code}"
                 }
