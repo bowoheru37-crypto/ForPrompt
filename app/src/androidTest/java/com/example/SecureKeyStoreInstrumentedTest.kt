@@ -71,8 +71,8 @@ class SecureKeyStoreInstrumentedTest {
         val ownerA = SecureKeyStore(context, "vault-rotation-owner-a")
         val ownerB = SecureKeyStore(context, "vault-rotation-owner-b")
         val providerId = "rotation_probe"
-        val secretA = "owner-a-rotation-secret-4182"
-        val secretB = "owner-b-rotation-secret-7319"
+        val secretA = "owner-a-fixture"
+        val secretB = "owner-b-fixture"
 
         ownerA.removeKey(providerId)
         ownerB.removeKey(providerId)
