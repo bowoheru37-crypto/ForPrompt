@@ -25,10 +25,18 @@ object WatAssembler {
         val body: List<SExpr>
     )
 
+    private const val MAX_SOURCE_CHARS = 128 * 1024
+    private const val MAX_TOKENS = 16_384
+    private const val MAX_NESTING_DEPTH = 128
+    private const val MAX_FUNCTIONS = 256
+
     private const val I32: Byte = 0x7F
     private const val VOID: Byte = 0x40
 
     fun assemble(watSource: String): Result<ByteArray> = runCatching {
+        require(watSource.length <= MAX_SOURCE_CHARS) {
+            "WAT source exceeds the 128 KiB on-device assembly limit."
+        }
         val tokens = tokenize(watSource)
         val root = parseList(tokens, intArrayOf(0))
         require(root is SExpr.ListNode && root.items.firstOrNull() == SExpr.Atom("module")) {
@@ -43,6 +51,9 @@ object WatAssembler {
             if (item !is SExpr.ListNode) continue
             val head = (item.items.firstOrNull() as? SExpr.Atom)?.text ?: continue
             if (head == "func") {
+                require(funcs.size < MAX_FUNCTIONS) {
+                    "WAT module exceeds the $MAX_FUNCTIONS function safety limit."
+                }
                 val sig = parseFunc(item, funcs.size)
                 if (sig.name != null) nameToIdx[sig.name] = sig.index
                 funcs.add(sig)
@@ -313,6 +324,10 @@ object WatAssembler {
         val out = mutableListOf<String>()
         var i = 0
         val n = src.length
+        fun addToken(token: String) {
+            require(out.size < MAX_TOKENS) { "WAT source exceeds the $MAX_TOKENS token safety limit." }
+            out.add(token)
+        }
         while (i < n) {
             val c = src[i]
             if (c.isWhitespace()) { i++; continue }
@@ -325,7 +340,7 @@ object WatAssembler {
                 i = if (end < 0) n else end + 2
                 continue
             }
-            if (c == '(' || c == ')') { out.add(c.toString()); i++; continue }
+            if (c == '(' || c == ')') { addToken(c.toString()); i++; continue }
             if (c == '"') {
                 val start = i++
                 while (i < n && src[i] != '"') {
@@ -333,7 +348,7 @@ object WatAssembler {
                     i++
                 }
                 if (i < n) i++
-                out.add(src.substring(start, i))
+                addToken(src.substring(start, i))
                 continue
             }
             val start = i
@@ -343,12 +358,19 @@ object WatAssembler {
         return out
     }
 
-    private fun parseList(tokens: List<String>, cursor: IntArray): SExpr {
+    private fun parseList(
+        tokens: List<String>,
+        cursor: IntArray,
+        depth: Int = 0
+    ): SExpr {
+        require(depth <= MAX_NESTING_DEPTH) {
+            "WAT module exceeds the $MAX_NESTING_DEPTH nesting safety limit."
+        }
         val tok = tokens.getOrElse(cursor[0]++) { throw IllegalArgumentException("Unexpected end of WAT") }
         if (tok != "(") return SExpr.Atom(tok)
         val items = mutableListOf<SExpr>()
         while (cursor[0] < tokens.size && tokens[cursor[0]] != ")") {
-            items.add(parseList(tokens, cursor))
+            items.add(parseList(tokens, cursor, depth + 1))
         }
         require(cursor[0] < tokens.size && tokens[cursor[0]] == ")") { "Unclosed '(' in WAT" }
         cursor[0]++
