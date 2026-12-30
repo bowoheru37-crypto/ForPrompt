@@ -427,3 +427,11 @@ This is test coverage hardening, not a claim that the entire IANA special-purpos
 ### CI history update
 - CI #115 passed on documentation HEAD `f3e0885ce4447b8881a42795551a3b4cade17188`, with Android and Firestore jobs both successful.
 - The follow-up test commit is `cabc291a3d2d1ec36dad460f8fa5176262dd5a4f`; do not count it as validated until its own exact-head Actions run passes.
+
+
+## Follow-up exact-head tracking — 2026-12-30
+
+- CI #115 passed on exact documentation SHA `f3e0885ce4447b8881a42795551a3b4cade17188`; Android and Firestore jobs both succeeded.
+- Security-test commit `cabc291a3d2d1ec36dad460f8fa5176262dd5a4f` added five DNS regression tests described above. CI #116 (run `52710413561`) is running against that test commit.
+- The branch subsequently advanced to documentation HEAD `8fe21c3ae1fd7d6296acc8c2859987b5ed3db092`. CI #116 therefore cannot be treated as exact-head validation for the current branch. A fresh run against the final documentation HEAD is required.
+- Integration is 123 commits ahead / 0 behind main at this checkpoint. Main remains unchanged at `78fb3b56c879edf456d967cd83cebf7873793282`.

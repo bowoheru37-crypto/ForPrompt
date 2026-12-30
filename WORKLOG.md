@@ -24,7 +24,7 @@ Exact SHA: `0862a357a7873c439a7526b5328fd14c3c114951`
 - CI #112 failed only at unit-test source compilation due to unsupported `NetworkCapabilities.Builder` references in the newly added test. Production source compilation had succeeded. The predicate test was corrected, and CI #114 passed the full workflow.
 - CI #113 was cancelled after a follow-on source commit and is not a pass.
 - Documentation commit `f3e0885ce4447b8881a42795551a3b4cade17188` passed exact-head CI #115 (both Android and Firestore jobs).
-- Follow-up commit `cabc291a3d2d1ec36dad460f8fa5176262dd5a4f` adds five security regression tests for mixed DNS answers, empty DNS answers, additional IPv4 special-purpose ranges, IPv6 ULA/transition ranges, and localhost suffix/trailing-dot variants. Its exact-head CI is pending.
+- Follow-up commit `cabc291a3d2d1ec36dad460f8fa5176262dd5a4f` adds five security regression tests for mixed DNS answers, empty DNS answers, additional IPv4 special-purpose ranges, IPv6 ULA/transition ranges, and localhost suffix/trailing-dot variants. CI #116 (run `52710413561`) is running on that commit; current branch HEAD is a subsequent documentation refresh `8fe21c3a...`, so #116 is not exact-HEAD evidence for the current branch.
 
 ## Implemented and verified in this audit pass
 
@@ -48,6 +48,7 @@ Exact SHA: `0862a357a7873c439a7526b5328fd14c3c114951`
 | CI #113 | CANCELLED | Superseded by final predicate test commit |
 | CI #114 | PASS | Exact SHA `0862a357...`; both jobs and every step passed |
 | CI #115 | PASS | Exact SHA `f3e0885c...`; documentation snapshot, both jobs passed |
+| CI #116 | RUNNING | Exact SHA `cabc291a...`; five DNS security regression tests added; current HEAD has a later docs-only commit |
 
 ## Consolidated architecture and retention findings
 
