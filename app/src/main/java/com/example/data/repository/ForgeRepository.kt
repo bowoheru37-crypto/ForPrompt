@@ -888,8 +888,7 @@ class ForgeRepository(
                     starred = p.starred
                 )
                 root.collection("projects").document(p.id).set(model.toCreateMap(uid)).await()
-                localDb.projectDao().upsert(p.copy(synced = true))
-                syncedCount++
+                if (localDb.projectDao().markSyncedIfUnchanged(p)) syncedCount++
             }
 
             localDb.messageDao().getUnsynced(uid).forEach { m ->
@@ -901,8 +900,7 @@ class ForgeRepository(
                     attachmentLabel = m.attachmentLabel
                 )
                 root.collection("messages").document(m.id).set(model.toCreateMap(uid)).await()
-                localDb.messageDao().upsert(m.copy(synced = true))
-                syncedCount++
+                if (localDb.messageDao().markSyncedIfUnchanged(m)) syncedCount++
             }
 
             localDb.brainDao().getUnsynced(uid).forEach { b ->
@@ -914,8 +912,7 @@ class ForgeRepository(
                     tags = b.tagsCsv.split(",").filter { it.isNotBlank() }.take(10)
                 )
                 root.collection("brainItems").document(b.id).set(model.toCreateMap(uid)).await()
-                localDb.brainDao().upsert(b.copy(synced = true))
-                syncedCount++
+                if (localDb.brainDao().markSyncedIfUnchanged(b)) syncedCount++
             }
 
             localDb.connectorDao().getUnsynced(uid).forEach { c ->
@@ -929,8 +926,7 @@ class ForgeRepository(
                     hasKey = c.hasKey
                 )
                 root.collection("connectors").document(c.id).set(model.toCreateMap(uid)).await()
-                localDb.connectorDao().upsert(c.copy(synced = true))
-                syncedCount++
+                if (localDb.connectorDao().markSyncedIfUnchanged(c)) syncedCount++
             }
 
             localDb.deployRecordDao().getUnsynced(uid).forEach { d ->
@@ -941,8 +937,7 @@ class ForgeRepository(
                     status = d.status
                 )
                 root.collection("deployRecords").document(d.id).set(model.toCreateMap(uid)).await()
-                localDb.deployRecordDao().upsert(d.copy(synced = true))
-                syncedCount++
+                if (localDb.deployRecordDao().markSyncedIfUnchanged(d)) syncedCount++
             }
 
             refreshPendingCount()
