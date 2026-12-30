@@ -67,7 +67,7 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 - Production/default branch: `main` at `78fb3b56c879edf456d967cd83cebf7873793282` (unchanged).
 - Active engineering branch: `integration/forprompt-comprehensive-audit`.
 - Source-validation SHA: `0862a357a7873c439a7526b5328fd14c3c114951`.
-- At that source-validation point, integration was **120 commits ahead / 0 behind** main. The subsequent documentation refresh is an additional integration-only commit.
+- Current integration branch is **124 commits ahead / 0 behind** main; main remains the merge base and has not been modified.
 - Branch inventory: `main` and `integration/forprompt-comprehensive-audit`.
 - Issue [#1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1) is the only open issue and remains the master acceptance tracker.
 - No open pull requests. PR [#2](https://github.com/bowoheru37-crypto/ForPrompt/pull/2) merged main into integration only; it did not promote integration to main.
@@ -78,7 +78,9 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 - Android: static secret/permission policy, unit/Robolectric, lint, ephemeral debug keystore, debug APK, release-signing fail-closed guard, artifact upload, and API 35 instrumented tests all passed.
 - Firestore: locked test-tool install and Firestore security rules emulator tests passed.
 - This proves the workflow at the listed SHA; it is not physical itel A70 or configured live-Firebase E2E evidence.
-- Documentation refresh commit `f3e0885c…` passed exact-head CI #115 (both Android and Firestore jobs). Follow-up security-test commit `cabc291a…` adds five DNS edge-case regression tests; its combined exact-head CI is tracked in Actions and issue #1.
+- Documentation refresh commit `f3e0885c…` passed exact-head CI #115 (both Android and Firestore jobs).
+- Security-test commit `cabc291a3d2d1ec36dad460f8fa5176262dd5a4f` adds five DNS regression tests: mixed public/private DNS answers, empty answers, additional IPv4 special-purpose ranges, IPv6 ULA/6to4 transition ranges, and localhost suffix/trailing-dot variants.
+- CI #116 (`52710413561`) is running on the security-test commit. Current branch HEAD is `2362e4e4…`, a subsequent documentation refresh; a fresh exact-head CI is required for the current HEAD.
 
 ### Implemented during this audit refresh
 - Room DAO compare-and-mark transactions protect all five cached entity families from stale upload snapshots overwriting concurrent local edits.
@@ -87,7 +89,7 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 - Manual sync flushes deletion tombstones and reports deletions that remain queued.
 - Authorized active workspaces retry pending sync when Android reports a validated default network; automatic and manual requests share one job.
 - One `ForgeViewModel.onCleared()` cancels sync work, unregisters the network callback, and releases the audio engine.
-- Regression coverage was added for five-family compare-and-mark, validated-network predicate, and Firestore update/immutable timestamp rules.
+- Regression coverage includes five-family compare-and-mark, validated-network predicate, Firestore update/immutable timestamp rules, and the five additional DNS edge-case tests (CI #116 pending).
 
 ### CI correction history
 - CI #112 failed at test-source compilation because the Android test SDK did not expose `NetworkCapabilities.Builder`; no production source compile failure was reported.
@@ -104,7 +106,7 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 - Physical itel A70-class profiling: cold/warm startup, RAM/GC, jank, thermal/battery, low storage, process death/lifecycle and accessibility.
 - API 24/25 compatibility and complete Maestro critical journeys.
 - Configured non-production Firebase Auth/App Check/Firestore E2E, cross-account listener teardown and offline/replay journeys.
-- Full adversarial endpoint matrix (DNS rebinding/mixed answers, IPv4/IPv6 special ranges, redirects and metadata services).
+- Full adversarial endpoint matrix (DNS rebinding/mixed answers, IPv4/IPv6 special ranges, redirects and metadata services); mixed-answer, empty-answer and special-range tests are added, but full IANA registry and live-network acceptance remain open.
 - ZIP bomb, disk-full, rollback, interrupted and concurrent import/export matrix.
 - Vault restore/rotation/deletion failure coverage; OSV/SCA, Kotlin/Android SAST, complete secret scanning, license/provenance review.
 - Final dead-code/duplicate responsibility/dependency/doc drift audit; production identity, signed release and branch protection/required checks.
