@@ -10,8 +10,6 @@ import com.example.data.CachedBrainItemEntity
 import com.example.data.CachedProjectEntity
 import com.example.data.ProjectKind
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -276,24 +274,11 @@ object WorkspaceBundleIo {
             runCatchingPreservingCancellation {
                 val displayName = resolveDisplayName(context, uri)
                 val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
-                    val buf = ByteArray(MAX_TEXT_IMPORT_BYTES + 1)
-                    var total = 0
-                    while (total < buf.size) {
-                        currentCoroutineContext().ensureActive()
-                        val read = input.read(buf, total, buf.size - total)
-                        if (read < 0) break
-                        if (read == 0) {
-                            val single = input.read()
-                            if (single < 0) break
-                            buf[total++] = single.toByte()
-                        } else {
-                            total += read
-                        }
-                    }
-                    if (total > MAX_TEXT_IMPORT_BYTES) {
-                        throw IllegalStateException("File exceeds 200 KB text limit.")
-                    }
-                    buf.copyOf(total)
+                    readBoundedBytes(
+                        input,
+                        MAX_TEXT_IMPORT_BYTES,
+                        "File exceeds 200 KB text limit."
+                    )
                 } ?: throw IllegalStateException("Could not open selected file.")
                 displayName to String(bytes, Charsets.UTF_8)
             }
