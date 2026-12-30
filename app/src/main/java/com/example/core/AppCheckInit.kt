@@ -63,6 +63,6 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             }
         }
     } catch (e: Exception) {
-        Log.e(TAG, "Failed to initialize Firebase App Check", e)
+        Log.e(TAG, "Failed to initialize Firebase App Check (${e.javaClass.simpleName}).")
     }
 }
