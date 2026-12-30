@@ -64,30 +64,50 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 ## Verified repository and CI status — 2026-12-30
 
 ### Branch and issue state
-- Default branch: `main` at `78fb3b56c879edf456d967cd83cebf7873793282` (unchanged).
-- Active work branch: `integration/forprompt-comprehensive-audit`, ahead / 0 behind main at the latest comparison.
-- Branches: `main` and `integration/forprompt-comprehensive-audit` only.
-- Issue [#1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1) remains the only open issue and is the master acceptance tracker.
-- No open PRs. PR [#2](https://github.com/bowoheru37-crypto/ForPrompt/pull/2) merged main into integration only; it did not promote integration to main.
+- Production/default branch: `main` at `78fb3b56c879edf456d967cd83cebf7873793282` (unchanged).
+- Active engineering branch: `integration/forprompt-comprehensive-audit`.
+- Source-validation SHA: `0862a357a7873c439a7526b5328fd14c3c114951`.
+- At that source-validation point, integration was **120 commits ahead / 0 behind** main. The subsequent documentation refresh is an additional integration-only commit.
+- Branch inventory: `main` and `integration/forprompt-comprehensive-audit`.
+- Issue [#1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1) is the only open issue and remains the master acceptance tracker.
+- No open pull requests. PR [#2](https://github.com/bowoheru37-crypto/ForPrompt/pull/2) merged main into integration only; it did not promote integration to main.
+- No merge or production promotion was performed.
 
-### Latest CI evidence
-- [CI #96](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52644484617) passed on exact SHA `c3cbdadbd4be87f73d4efe7f15b41699b661ba94`. Both Android and Firestore jobs and all steps passed, including unit/Robolectric, lint, debug APK, fail-closed signing guard, API 35 instrumentation, static secret/permission policy and Firestore rules emulator tests.
-- CI #97 was cancelled by subsequent pushes while its Android unit/Robolectric step was running; its Firestore job had passed. It does not validate the later documentation commits. The latest branch push triggers a fresh exact-head CI run; accept the updated documentation tree only after that run passes both jobs.
+### Latest full code validation
+- [Android CI #114](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52661383565) passed on exact source SHA `0862a357a7873c439a7526b5328fd14c3c114951`.
+- Android: static secret/permission policy, unit/Robolectric, lint, ephemeral debug keystore, debug APK, release-signing fail-closed guard, artifact upload, and API 35 instrumented tests all passed.
+- Firestore: locked test-tool install and Firestore security rules emulator tests passed.
+- This proves the workflow at the listed SHA; it is not physical itel A70 or configured live-Firebase E2E evidence.
+- The documentation refresh is a separate integration commit; its exact-head Actions run is tracked on the branch and in issue #1.
 
-### Architecture and tree notes
-- `RemoteEndpointPolicy.kt` is the canonical remote endpoint/DNS policy; it replaced the former `EndpointPolicy.kt`. Adversarial DNS, IPv4/IPv6, redirect and metadata-endpoint acceptance remains open.
-- `ForgeRepository.kt` now owns snapshot reconciliation previously in `SnapshotReconciler.kt`. End-to-end conflict, empty snapshot, tombstone and all-five-entity coverage remains open.
-- Focused tests replaced older broad sync test files. Test acceptance is based on behavior, not matching filenames.
-- Root [WORKLOG.md](WORKLOG.md) is the concise operational index; [Stage 3 audit ledger](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md) is the detailed evidence/history and acceptance matrix.
+### Implemented during this audit refresh
+- Room DAO compare-and-mark transactions protect all five cached entity families from stale upload snapshots overwriting concurrent local edits.
+- All eight direct save/toggle completion paths use the same guard.
+- Firestore outbox replay uses transactional create-or-update with update maps that preserve immutable `createdAt` and `userId`.
+- Manual sync flushes deletion tombstones and reports deletions that remain queued.
+- Authorized active workspaces retry pending sync when Android reports a validated default network; automatic and manual requests share one job.
+- One `ForgeViewModel.onCleared()` cancels sync work, unregisters the network callback, and releases the audio engine.
+- Regression coverage was added for five-family compare-and-mark, validated-network predicate, and Firestore update/immutable timestamp rules.
 
-### Remaining acceptance
-- Physical itel A70-class profiling: startup, memory/GC, jank, thermal/battery, low storage, lifecycle/process death and accessibility.
+### CI correction history
+- CI #112 failed at test-source compilation because the Android test SDK did not expose `NetworkCapabilities.Builder`; no production source compile failure was reported.
+- The test was rewritten to exercise the boolean capability predicate without that unsupported Builder, and the complete exact-head CI #114 passed.
+- CI #113 was cancelled by a subsequent commit; it is not counted as a pass.
+
+### Consolidated architecture and tree notes
+- `RemoteEndpointPolicy.kt` is the canonical remote endpoint/DNS policy; the former `EndpointPolicy.kt` responsibility was consolidated. Adversarial DNS, IPv4/IPv6, redirect and metadata-endpoint acceptance is still open.
+- `ForgeRepository.kt` owns snapshot reconciliation previously held in `SnapshotReconciler.kt`. End-to-end conflict, empty snapshot, tombstone and all-five-family coverage remains open.
+- Two identical Visual Lexicon Markdown assets remain retained pending a conclusive reference/provenance review; the stale-header TypeScript-text asset also remains until its use is proven absent. No files were deleted just based on similar names.
+- [WORKLOG.md](WORKLOG.md) is the concise execution index; the [Stage 3 audit ledger](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md) holds the detailed evidence and historical record.
+
+### Remaining acceptance gates
+- Physical itel A70-class profiling: cold/warm startup, RAM/GC, jank, thermal/battery, low storage, process death/lifecycle and accessibility.
 - API 24/25 compatibility and complete Maestro critical journeys.
-- Configured non-production Firebase Auth/App Check/Firestore end-to-end and offline/missing-config behavior.
-- Cross-account listener teardown and offline conflict/replay across all five synced entity families.
-- Adversarial endpoint/DNS and archive/import matrices, including IPv4/IPv6 special ranges, redirects, metadata endpoints, ZIP bombs, disk-full, rollback and concurrency.
-- Vault restore/rotation/deletion failure coverage; OSV/SCA, Kotlin/Android SAST, full secret scanning, license and provenance review.
-- Final dead-code/duplicate-responsibility/dependency/doc-drift audit, production identity confirmation and signed release with protected external secrets.
-- Confirm main branch protection and required-check policy before production promotion.
+- Configured non-production Firebase Auth/App Check/Firestore E2E, cross-account listener teardown and offline/replay journeys.
+- Full adversarial endpoint matrix (DNS rebinding/mixed answers, IPv4/IPv6 special ranges, redirects and metadata services).
+- ZIP bomb, disk-full, rollback, interrupted and concurrent import/export matrix.
+- Vault restore/rotation/deletion failure coverage; OSV/SCA, Kotlin/Android SAST, complete secret scanning, license/provenance review.
+- Final dead-code/duplicate responsibility/dependency/doc drift audit; production identity, signed release and branch protection/required checks.
+- Branch-protection details were not readable through the connected GitHub permission (403); no repository settings were changed. Both branch metadata checks reported `protected=false`.
 
-Emulator success is not physical-device proof. No zero-defect, complete-security or 100% completion claim is made. Keep issue #1 open until all mandatory criteria are evidenced or residual risks are explicitly accepted.
+Emulator success is not physical-device proof. No zero-defect, complete-security or 100% completion claim is made. Keep issue #1 open until mandatory evidence is complete or residual risks are explicitly accepted.

@@ -1,58 +1,73 @@
 # ForPrompt — Canonical Engineering Worklog
 
-> This file is the concise operational index. The detailed evidence ledger, exact commit/run mapping, historical failures, audit findings and acceptance matrix live in [Stage 3 Repository Audit](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md). Preserve prior work through Git history; do not copy old snapshots here.
+> Operational index and execution ledger. Preserve detailed findings and prior snapshots in [Stage 3 Repository Audit](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md); use Git history for immutable historical context.
 
-## Repository governance
+## Current repository state — 2026-12-30
 
-- Production/default branch: `main` — `78fb3b56c879edf456d967cd83cebf7873793282` (last verified unchanged).
-- Active engineering branch: `integration/forprompt-comprehensive-audit`.
-- Last comparison: integration is **ahead, 0 behind** main; merge base is main HEAD (see the live compare link in the audit ledger for the changing commit count).
-- Do not merge/promote integration to main until exact-head CI, security/device acceptance and explicit owner approval are complete.
-- Preserve all branches, commits and historical CI failures. Do not delete files solely because their names resemble other files.
+- Repository: [bowoheru37-crypto/ForPrompt](https://github.com/bowoheru37-crypto/ForPrompt)
+- Active branch: `integration/forprompt-comprehensive-audit`
+- Last fully validated source SHA: `0862a357a7873c439a7526b5328fd14c3c114951`
+- Production/default branch `main`: `78fb3b56c879edf456d967cd83cebf7873793282` (unchanged)
+- At source validation, integration was 120 commits ahead / 0 behind main. This documentation refresh is a separate integration-only commit.
+- Only branches: `main`, `integration/forprompt-comprehensive-audit`.
+- Open issues: only [#1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1), retained as the master acceptance tracker.
+- Open PRs: none. [PR #2](https://github.com/bowoheru37-crypto/ForPrompt/pull/2) reconciled main into integration only; it is not a production promotion.
+- No merge, branch deletion, file deletion or production promotion occurred in this refresh.
 
-## Latest verified CI
+## Latest full CI evidence
 
-- [Android CI #96](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52644484617)
-- Exact SHA: `c3cbdadbd4be87f73d4efe7f15b41699b661ba94`.
-- Result: **PASS** — Android and Firestore jobs completed successfully.
-- Android: static secret/permission policy, unit/Robolectric, lint, debug APK, fail-closed release signing, API 35 instrumented tests.
-- Firestore: locked npm install and emulator security-rules tests.
-- This result applies to the exact SHA above only. Later documentation or source commits require a new exact-head run.
+**[CI #114 — PASS](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52661383565)**  
+Exact SHA: `0862a357a7873c439a7526b5328fd14c3c114951`
 
-## Verified inventory
+- Android job: static secret/permission policy, unit/Robolectric, Android lint, ephemeral debug keystore, debug APK assembly, release signing fail-closed check, artifact upload, KVM and API 35 instrumented tests all passed.
+- Firestore job: locked npm tooling install and security-rules emulator tests passed.
+- CI #112 failed only at unit-test source compilation due to unsupported `NetworkCapabilities.Builder` references in the newly added test. Production source compilation had succeeded. The predicate test was corrected, and CI #114 passed the full workflow.
+- CI #113 was cancelled after a follow-on source commit and is not a pass.
+- Exact-head validation of this documentation-only refresh is tracked by the new Actions run and issue #1.
 
-- Open issues: #1 only. Keep it open until mandatory acceptance is proven or residual risk is explicitly accepted.
-- Open PRs: none.
-- PR #2: merged main→integration; it is not a production promotion.
-- Active branches: `main` and `integration/forprompt-comprehensive-audit`.
-- Latest detailed branch/CI status and tree reconciliation: [Stage 3 audit](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md).
+## Implemented and verified in this audit pass
 
-## Consolidation notes
+1. **Outbox concurrency safety:** all five Room cache DAOs now compare the exact uploaded row against the current row in a transaction before marking it synced. A concurrent local edit remains pending instead of being overwritten by an older snapshot.
+2. **Direct-write safety:** all eight save/toggle cloud-write completion paths use the compare-and-mark guard.
+3. **Firestore replay:** the five model families have explicit mutable-field update maps. Pending replay uses a Firestore transaction to create a missing document or update an existing document without rewriting immutable `createdAt` or `userId`.
+4. **Deletion tombstones:** manual Sync Now flushes queued cloud deletions and keeps an explicit pending-deletion error when tombstones remain.
+5. **Reconnect retry:** an authorized active workspace schedules a shared outbox sync after Android confirms INTERNET + VALIDATED on the default network. Manual and automatic requests share one active job.
+6. **Lifecycle cleanup:** a single ViewModel `onCleared()` cancels pending sync, unregisters the network callback, releases AudioEngine and calls the superclass cleanup.
+7. **Regression tests:** concurrency guard test across projects/messages/brain/connectors/deploy records; pure validated-network predicate test; Firestore valid-update and immutable-timestamp rules assertions.
 
-- `EndpointPolicy.kt` responsibility was consolidated into `RemoteEndpointPolicy.kt`; continue adversarial DNS/IPv4/IPv6/redirect/metadata validation.
-- `SnapshotReconciler.kt` responsibility was consolidated into `ForgeRepository.kt`; continue end-to-end conflict, empty snapshot, tombstone and all-five-entity validation.
-- Earlier broad sync test files were replaced by focused tests including `ForgeDatabaseSyncTest.kt`; verify behavior and coverage, not filename similarity.
-- The previous `WORKLOG.md` from main was not restored verbatim because it contains stale status and external-access assertions. Its historical content remains in Git history; this canonical worklog points to the detailed audit ledger.
+## Execution ledger
 
-## Outstanding acceptance
+| Checkpoint | Outcome | Evidence / note |
+|---|---|---|
+| CI #104 | PASS | Exact SHA `abe9aa86...`; prior full Android + Firestore gate |
+| CI #105–#108 | CANCELLED | Successive implementation commits triggered workflow concurrency cancellation |
+| CI #109 | CANCELLED | Firestore job had passed; Android job had not completed |
+| CI #110–#111 | CANCELLED | Follow-on source commits superseded earlier exact heads |
+| CI #112 | FAIL | Test source used unsupported `NetworkCapabilities.Builder`; failure was compile-time |
+| CI #113 | CANCELLED | Superseded by final predicate test commit |
+| CI #114 | PASS | Exact SHA `0862a357...`; both jobs and every step passed |
 
-- [ ] Physical itel A70-class performance, thermal, battery, memory/GC, low-storage, lifecycle and accessibility evidence.
-- [ ] API 24/25 compatibility and full Maestro critical journeys.
-- [ ] Configured non-production Firebase Auth/App Check/Firestore end-to-end and missing-config/offline behavior.
-- [ ] Full cross-account listener teardown and offline conflict/replay for all five synced entity families.
-- [ ] Adversarial endpoint/DNS/IPv4/IPv6/redirect/metadata and ZIP/archive/disk-full/rollback/concurrency matrices.
-- [ ] Vault restore/rotation/deletion failure coverage and secret redaction.
-- [ ] OSV/SCA, Kotlin/Android SAST, full secret scan, dependency/license/provenance review.
-- [ ] Final dead-code/duplicate responsibility/dependency/doc-drift audit and signed release using protected external secrets.
-- [ ] Confirm branch protection and required-check policy before promotion.
+## Consolidated architecture and retention findings
 
-## Execution entries
+- `RemoteEndpointPolicy.kt` is the canonical network endpoint/DNS policy; `EndpointPolicy.kt` responsibility was consolidated there.
+- `ForgeRepository.kt` owns snapshot reconciliation previously split into `SnapshotReconciler.kt`.
+- Two duplicate Visual Lexicon Markdown assets (same blob/content) remain retained pending complete reference/provenance proof.
+- A TypeScript-source-text asset with a stale path header remains retained until its use is conclusively ruled out.
+- No file was removed solely because a similar name or apparent duplicate existed.
+- Cancellation wrappers around synchronous OkHttp execution remain an unverified risk pattern, not a confirmed cancellation-swallowing defect; no speculative change was made without a reproducing regression test.
 
-### 2026-12-30 — CI #96 and tree reconciliation
+## Remaining acceptance gates — OPEN
 
-- Rechecked repo metadata, branches, open/closed issue and PR inventory, and main-vs-integration compare.
-- Verified CI #96 success on exact SHA `c3cbdad`, including every step in both jobs.
-- Reviewed deleted/replaced source paths and documented canonical replacements and unproven coverage.
-- Reintroduced this concise worklog rather than copying stale historical status.
-- Main unchanged; no history rewrite, force-push, source deletion or production promotion.
-- Next exact-head validation must cover this documentation commit and the README/audit updates.
+- Physical itel A70-class acceptance: cold/warm startup, memory/GC, jank, heat/battery, low storage, process death, lifecycle and accessibility.
+- API 24/25 compatibility plus full Maestro end-to-end journeys.
+- Configured non-production Firebase Auth/App Check/Firestore E2E, missing-config/offline handling, cross-account listener teardown, and full all-five-family conflict/replay acceptance.
+- Adversarial DNS: rebinding/mixed responses, IPv4/IPv6 special ranges, redirects and metadata endpoint rejection.
+- Archive/import/export: ZIP bomb, disk-full, rollback, interruption and concurrent operation matrix.
+- Vault restore/rotation/deletion failure tests.
+- OSV/SCA, Kotlin/Android SAST, full secret scanning, licenses and dependency provenance.
+- Final dead-code/duplicate-responsibility/dependency/doc drift review, production identity check, signed release with external secrets, and branch protection/required checks.
+- Both branch metadata checks reported `protected=false`; branch-protection details were not readable through the current GitHub connection (403). No governance settings were changed.
+
+## Promotion rule
+
+Do not merge integration into `main` until all mandatory code/security/device acceptance is evidenced, exact-head CI is green, branch protection/required checks are established, residual risks are explicitly accepted, and the repository owner authorizes promotion. Keep issue #1 open while any gate remains open.

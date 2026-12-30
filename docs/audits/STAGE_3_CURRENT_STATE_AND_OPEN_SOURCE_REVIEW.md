@@ -353,3 +353,60 @@ Target device acceptance includes itel A70 class hardware (Android 13 / low-memo
 - 2026-12-30: Rechecked branch/issue/PR inventory and comparison: 103 ahead / 0 behind; main unchanged.
 - 2026-12-30: Reviewed changed-file removals for endpoint policy, snapshot reconciliation, old tests and worklog; documented replacements and residual acceptance without deleting additional source files.
 - Documentation updates made after CI #96 require a fresh exact-head CI run before the refreshed documentation tree is considered validated.
+
+
+## Verified audit refresh — 2026-12-30 (CI #114 exact-head PASS)
+
+### Repository reconciliation
+- Active branch: `integration/forprompt-comprehensive-audit`.
+- Source-validation commit: `0862a357a7873c439a7526b5328fd14c3c114951`.
+- `main` remained at `78fb3b56c879edf456d967cd83cebf7873793282`; integration was 120 ahead / 0 behind at validation time, with main as merge base.
+- Branch inventory remains `main` and the active integration branch. Issue #1 is the only open issue; no open PRs. PR #2 is historical main→integration reconciliation only.
+- No production branch changes, merges, force pushes, file deletions or branch deletions were made.
+
+### Exact-head CI result
+[CI #114](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52661383565) completed **success** against `0862a357a7873c439a7526b5328fd14c3c114951`.
+
+Verified steps:
+- Static secret and Android permission policy.
+- Kotlin unit + Robolectric tests, including the new Room concurrent-edit guard regression and validated-network predicate test.
+- Android lint.
+- Ephemeral debug keystore generation and debug APK assembly.
+- Release signing fails closed with missing signing secrets.
+- Debug APK artifact upload.
+- API 35 emulator instrumented tests.
+- Firebase security-rules emulator suite.
+
+This is CI evidence only. It is not proof of physical itel A70 performance or live non-production Firebase Auth/App Check/Firestore E2E.
+
+### P0 implementation fixes
+1. **Prevent stale upload snapshots from overwriting local edits.** Added transaction-scoped `markSyncedIfUnchanged` operations across projects, messages, brain items, connectors and deploy records. Pending upload completion and all eight direct save/toggle completion paths use these guards. The regression test edits each local entity after capturing an upload snapshot and proves the old snapshot cannot replace or mark the newer edit as synced.
+2. **Make offline replay obey Firestore immutability.** Added explicit `toUpdateMap()` field allowlists for the five synced model types. Pending replay now reads the target in a Firestore transaction and creates it if absent or applies only mutable update fields if it exists. Existing `createdAt` and `userId` values are preserved. Connector `kind` is excluded from update maps to obey the existing immutable/update allowlist.
+3. **Replay deletion tombstones through manual sync.** `pushPendingToCloud()` flushes pending deletion records before entity uploads, updates the synced count only for tombstones removed, and leaves a visible error while tombstones remain queued.
+4. **Retry the outbox on validated network recovery.** Added a policy requiring both Android INTERNET and VALIDATED capabilities. The ViewModel registers a default-network callback only for an authorized cloud workspace; automatic and manual requests share one active deferred task. The callback is unregistered and pending job cancelled on ViewModel cleanup.
+5. **Preserve lifecycle resource cleanup.** The network callback cleanup was consolidated into the pre-existing `onCleared()`, retaining AudioEngine release and avoiding duplicate override declarations.
+
+### CI failure correction history
+- CI #112 failed at test-source compilation because `NetworkCapabilities.Builder` was not exposed by the Android SDK in the test compile environment. The full log showed unresolved reference errors in three test lines; Firestore had passed.
+- CI #113 was cancelled by the follow-up test commit.
+- The test now directly checks the boolean conjunction of INTERNET and VALIDATED flags, while the production wrapper still queries the real `NetworkCapabilities`. CI #114 then passed all Android and Firestore jobs.
+
+### Existing architecture/tree findings retained
+- Endpoint validation remains consolidated in `RemoteEndpointPolicy.kt`; the adversarial endpoint/DNS matrix remains open.
+- Snapshot reconciliation remains consolidated in `ForgeRepository.kt`; complete conflict, empty snapshot, tombstone and all-five-family end-to-end acceptance remains open.
+- Confirmed identical Visual Lexicon Markdown assets and the possible orphan TypeScript-source-text asset remain retained pending reference/provenance proof. No risky deletion was performed.
+- The synchronous OkHttp `runCatching` cancellation pattern remains unconfirmed as a defect; no unproven behavioral change was introduced.
+
+### Remaining mandatory acceptance
+- Physical itel A70-class cold/warm performance, memory/GC, jank, thermals/battery, low-storage, process-death and accessibility validation.
+- API 24/25 plus full Maestro critical journeys.
+- Configured non-production Firebase Auth/App Check/Firestore E2E, offline/missing-config behavior and cross-account listener teardown.
+- Full adversarial endpoint policy matrix: DNS rebinding/mixed answers, IPv4/IPv6 special ranges, redirects and metadata services.
+- ZIP bomb, disk-full, rollback, interruption and concurrent import/export matrix.
+- Vault restore/rotation/deletion failure coverage.
+- OSV/SCA, Android/Kotlin SAST, complete secret scan, licensing and dependency provenance.
+- Final dead-code/duplication/dependency/documentation drift review, production app identity, signed release and branch protection/required checks.
+- Branch metadata reported both branches unprotected; the connected GitHub permission returned 403 for detailed branch-protection access, and no governance setting was changed.
+
+### Promotion disposition
+Issue #1 remains open. Integration is not merged into main. Do not promote until external device/Firebase/security/release gates are evidenced or explicitly risk-accepted and repository owner authorization is provided.
