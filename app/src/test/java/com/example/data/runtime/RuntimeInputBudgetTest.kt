@@ -1,10 +1,33 @@
 package com.example.data.runtime
 
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RuntimeInputBudgetTest {
+
+
+    @Test
+    fun sandboxBridgeAcceptsPayloadAtLimit() {
+        val raw = "x".repeat(MAX_SANDBOX_BRIDGE_RESULT_CHARS)
+
+        assertEquals(raw, boundSandboxBridgeResult(raw))
+    }
+
+    @Test
+    fun sandboxBridgeRejectsOversizedPayloadBeforeJsonParsing() {
+        val raw = "x".repeat(MAX_SANDBOX_BRIDGE_RESULT_CHARS + 1)
+
+        val bounded = boundSandboxBridgeResult(raw)
+        val result = JSONObject(bounded)
+
+        assertTrue(bounded.length < MAX_SANDBOX_BRIDGE_RESULT_CHARS)
+        assertFalse(result.getBoolean("ok"))
+        assertEquals("", result.getString("stdout"))
+        assertTrue(result.getString("stderr").contains("64 KiB"))
+    }
 
     @Test
     fun luaRejectsOversizedSourceWithoutTokenizingIt() {
