@@ -101,19 +101,25 @@ class SecureKeyStore(context: Context, ownerId: String) {
             .copyOf(12),
         Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
     )
-    private val keyAlias = if (this.ownerId == LOCAL_GUEST_OWNER_ID) {
+    private val defaultKeyAlias = if (this.ownerId == LOCAL_GUEST_OWNER_ID) {
         LEGACY_GUEST_KEY_ALIAS
     } else {
         "forge_studio_vault_" + ownerNamespace
     }
+    private val activeAliasPreference = "__vault_active_alias_" + ownerNamespace
+
+    private fun activeKeyAlias(): String =
+        prefs.getString(activeAliasPreference, null)
+            ?.takeIf { KEY_ALIAS_PATTERN.matches(it) }
+            ?: defaultKeyAlias
 
     private fun scopedStorageKey(providerId: String): String? {
         if (!PROVIDER_ID_PATTERN.matches(providerId)) return null
         return "k_" + ownerNamespace + "_" + providerId
     }
 
-    private fun cacheSecretKey(key: SecretKey): SecretKey {
-        cachedSecretKeys[keyAlias] = key
+    private fun cacheSecretKey(alias: String, key: SecretKey): SecretKey {
+        cachedSecretKeys[alias] = key
         while (cachedSecretKeys.size > MAX_CACHED_SECRET_KEYS) {
             val oldest = cachedSecretKeys.entries.iterator()
             if (oldest.hasNext()) {
@@ -124,17 +130,17 @@ class SecureKeyStore(context: Context, ownerId: String) {
         return key
     }
 
-    private fun getOrCreateSecretKey(): SecretKey = synchronized(vaultLock) {
-        cachedSecretKeys[keyAlias]?.let { return@synchronized it }
+    private fun getOrCreateSecretKey(alias: String = activeKeyAlias()): SecretKey = synchronized(vaultLock) {
+        cachedSecretKeys[alias]?.let { return@synchronized it }
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val existing = keyStore.getKey(keyAlias, null) as? SecretKey
+        val existing = keyStore.getKey(alias, null) as? SecretKey
         if (existing != null) {
-            cacheSecretKey(existing)
+            cacheSecretKey(alias, existing)
             return@synchronized existing
         }
         val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         val spec = KeyGenParameterSpec.Builder(
-            keyAlias,
+            alias,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
         )
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -142,7 +148,112 @@ class SecureKeyStore(context: Context, ownerId: String) {
             .setKeySize(256)
             .build()
         keyGen.init(spec)
-        cacheSecretKey(keyGen.generateKey())
+        cacheSecretKey(alias, keyGen.generateKey())
+    }
+
+    private fun encryptWithKey(key: SecretKey, plainText: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        val iv = cipher.iv
+        val encrypted = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
+        val combined = ByteArray(iv.size + encrypted.size)
+        System.arraycopy(iv, 0, combined, 0, iv.size)
+        System.arraycopy(encrypted, 0, combined, iv.size, encrypted.size)
+        return Base64.encodeToString(combined, Base64.NO_WRAP)
+    }
+
+    private fun decryptWithKey(key: SecretKey, encoded: String): String {
+        require(encoded.length <= MAX_ENCODED_VALUE_CHARS) { "Encrypted credential exceeds the vault size limit." }
+        val combined = Base64.decode(encoded, Base64.NO_WRAP)
+        require(combined.size > GCM_IV_BYTES + GCM_TAG_BYTES &&
+            combined.size <= MAX_ENCRYPTED_VALUE_BYTES) { "Encrypted credential has an invalid size." }
+        val iv = combined.copyOfRange(0, GCM_IV_BYTES)
+        val cipherText = combined.copyOfRange(GCM_IV_BYTES, combined.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(cipherText), Charsets.UTF_8)
+    }
+
+    private fun createKeystoreKey(alias: String): SecretKey {
+        val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        val spec = KeyGenParameterSpec.Builder(
+            alias,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        keyGen.init(spec)
+        return keyGen.generateKey()
+    }
+
+    private fun deleteKeystoreKey(alias: String) {
+        runCatching {
+            val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            if (store.containsAlias(alias)) store.deleteEntry(alias)
+        }
+    }
+
+    fun activeVaultKeyAlias(): String = activeKeyAlias()
+
+    /**
+     * Re-encrypts this workspace's scoped credentials with a new AES-256-GCM key.
+     * Ciphertexts and the active alias are committed atomically. On write failure, original
+     * ciphertexts and the old alias are restored; the candidate key is retained if rollback
+     * itself fails so an in-memory preference state can never point at a deleted key.
+     * Legacy local-guest entries remain on the legacy alias until migrated by saveKey().
+     */
+    fun rotateKey(): Boolean = synchronized(vaultLock) {
+        val oldAlias = activeKeyAlias()
+        val priorAliasValue = prefs.getString(activeAliasPreference, null)
+        val newAlias = defaultKeyAlias + "_r_" + System.currentTimeMillis()
+        if (!KEY_ALIAS_PATTERN.matches(newAlias) || newAlias == oldAlias) return@synchronized false
+
+        var candidateCreated = false
+        var committed = false
+        val originalCiphertexts = LinkedHashMap<String, String>()
+        var candidateKey: SecretKey? = null
+        try {
+            val oldKey = getOrCreateSecretKey(oldAlias)
+            candidateKey = createKeystoreKey(newAlias)
+            candidateCreated = true
+            val prefix = "k_" + ownerNamespace + "_"
+            val editor = prefs.edit()
+            prefs.all.forEach { (storedName, storedValue) ->
+                if (storedName.startsWith(prefix)) {
+                    val encoded = storedValue as? String
+                        ?: throw IllegalStateException("Vault entry has an invalid stored type.")
+                    originalCiphertexts[storedName] = encoded
+                    val plainText = decryptWithKey(oldKey, encoded)
+                    editor.putString(storedName, encryptWithKey(candidateKey, plainText))
+                }
+            }
+            editor.putString(activeAliasPreference, newAlias)
+            if (!editor.commit()) {
+                val rollback = prefs.edit()
+                originalCiphertexts.forEach { (key, value) -> rollback.putString(key, value) }
+                if (priorAliasValue == null) rollback.remove(activeAliasPreference)
+                else rollback.putString(activeAliasPreference, priorAliasValue)
+                val rollbackSucceeded = rollback.commit()
+                if (rollbackSucceeded) {
+                    deleteKeystoreKey(newAlias)
+                } else {
+                    cacheSecretKey(newAlias, candidateKey)
+                }
+                return@synchronized false
+            }
+            committed = true
+            cachedSecretKeys.remove(oldAlias)
+            cacheSecretKey(newAlias, candidateKey)
+            // The guest's old alias can still decrypt legacy unscoped entries.
+            if (ownerId != LOCAL_GUEST_OWNER_ID) deleteKeystoreKey(oldAlias)
+            true
+        } catch (error: Exception) {
+            if (candidateCreated && !committed) deleteKeystoreKey(newAlias)
+            Log.e("SecureKeyStore", "Provider key rotation failed (" + error.javaClass.simpleName + ").")
+            false
+        }
     }
 
     fun saveKey(providerId: String, rawKey: String): Boolean = synchronized(vaultLock) {
@@ -158,14 +269,7 @@ class SecureKeyStore(context: Context, ownerId: String) {
             val keyBytes = cleanKey.toByteArray(Charsets.UTF_8)
             if (keyBytes.size > MAX_PROVIDER_KEY_BYTES) return@synchronized false
 
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
-            val iv = cipher.iv
-            val encrypted = cipher.doFinal(keyBytes)
-            val combined = ByteArray(iv.size + encrypted.size)
-            System.arraycopy(iv, 0, combined, 0, iv.size)
-            System.arraycopy(encrypted, 0, combined, iv.size, encrypted.size)
-            val encoded = Base64.encodeToString(combined, Base64.NO_WRAP)
+            val encoded = encryptWithKey(getOrCreateSecretKey(), cleanKey)
             val editor = prefs.edit().putString(storageKey, encoded)
             // Migrate the legacy unscoped entry only inside the local guest workspace.
             if (ownerId == LOCAL_GUEST_OWNER_ID) editor.remove("k_" + providerId)
@@ -181,18 +285,13 @@ class SecureKeyStore(context: Context, ownerId: String) {
         val storageKey = scopedStorageKey(providerId) ?: return@synchronized null
         try {
             // Existing unscoped credentials are visible only to their original local guest context.
-            val encoded = prefs.getString(storageKey, null)
-                ?: (if (ownerId == LOCAL_GUEST_OWNER_ID) prefs.getString("k_" + providerId, null) else null)
+            val scopedValue = prefs.getString(storageKey, null)
+            val isLegacyGuestValue = scopedValue == null && ownerId == LOCAL_GUEST_OWNER_ID
+            val encoded = scopedValue
+                ?: (if (isLegacyGuestValue) prefs.getString("k_" + providerId, null) else null)
                 ?: return@synchronized null
-            if (encoded.length > MAX_ENCODED_VALUE_CHARS) return@synchronized null
-            val combined = Base64.decode(encoded, Base64.NO_WRAP)
-            if (combined.size <= GCM_IV_BYTES + GCM_TAG_BYTES ||
-                combined.size > MAX_ENCRYPTED_VALUE_BYTES) return@synchronized null
-            val iv = combined.copyOfRange(0, GCM_IV_BYTES)
-            val cipherText = combined.copyOfRange(GCM_IV_BYTES, combined.size)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(128, iv))
-            String(cipher.doFinal(cipherText), Charsets.UTF_8)
+            val alias = if (isLegacyGuestValue) defaultKeyAlias else activeKeyAlias()
+            decryptWithKey(getOrCreateSecretKey(alias), encoded)
         } catch (error: Exception) {
             // Never log exception messages or stack traces from cryptographic operations.
             Log.e("SecureKeyStore", "Provider key decryption failed (" + error.javaClass.simpleName + ").")
@@ -215,6 +314,7 @@ class SecureKeyStore(context: Context, ownerId: String) {
     private companion object {
         const val MAX_PROVIDER_KEY_CHARS = 8_192
         private const val LOCAL_GUEST_OWNER_ID = "local_guest"
+        private val KEY_ALIAS_PATTERN = Regex("[A-Za-z0-9_-]{1,120}")
         private const val LEGACY_GUEST_KEY_ALIAS = "forge_studio_vault_key"
         private const val GCM_IV_BYTES = 12
         private const val GCM_TAG_BYTES = 16

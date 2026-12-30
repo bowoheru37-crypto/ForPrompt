@@ -42,6 +42,9 @@ class GeminiService {
         const val MODEL_FLASH_LITE = "gemini-3.5-flash-lite"
         const val MODEL_IMAGE_FAST = "gemini-nano-banana-2.1"
         const val MODEL_IMAGE_PRO = "gemini-3-pro-image"
+        private const val MAX_BRAIN_CONTEXT_CHARS = 4_800
+        private const val MAX_BRAIN_CONTEXT_ITEMS = 12
+        private const val MAX_MUSIC_NOTES = 64
     }
 
     private val retryableCodes = Regex("\\b(429|503|504)\\b")
@@ -157,14 +160,19 @@ class GeminiService {
     }
 
     fun buildBrainInjection(items: List<CachedBrainItemEntity>): String {
-        val enabled = items.filter { it.enabled }.take(12)
-        if (enabled.isEmpty()) return ""
-        return buildString {
+        val selected = items.asSequence().filter { it.enabled }.take(MAX_BRAIN_CONTEXT_ITEMS)
+        return buildString(minOf(MAX_BRAIN_CONTEXT_CHARS, 512)) {
             append("\n\nActive Knowledge, Memory & Skills:\n")
-            enabled.forEach { entry ->
-                append("- [${entry.category}] ${entry.title}: ${entry.content.take(500)}\n")
+            for (entry in selected) {
+                if (length >= MAX_BRAIN_CONTEXT_CHARS) break
+                val prefix = "- [${entry.category}] ${entry.title.take(120)}: "
+                val contentBudget = (MAX_BRAIN_CONTEXT_CHARS - length - prefix.length - 1).coerceAtLeast(0)
+                if (contentBudget == 0) break
+                append(prefix)
+                append(entry.content.take(minOf(500, contentBudget)))
+                append('\n')
             }
-        }
+        }.take(MAX_BRAIN_CONTEXT_CHARS)
     }
 
     suspend fun streamConversation(
@@ -258,7 +266,7 @@ class GeminiService {
         val rawJson = executeWithFailover(musicPrimary, musicBackup) { model ->
             val accumulator = BoundedTextAccumulator()
             model.generateContentStream(
-                "Create a musical sketch JSON for: $description. Return 8 to 16 notesHz frequencies between 196 and 880."
+                "Create a musical sketch JSON for: ${description.take(4_000)}. Return 8 to 16 notesHz frequencies between 196 and 880."
             ).collect { chunk -> accumulator.append(chunk.text.orEmpty()) }
             accumulator.finish()
         }
@@ -277,19 +285,22 @@ class GeminiService {
         val arr = obj.optJSONArray("notesHz")
         val freqs = buildList {
             if (arr != null) {
-                for (i in 0 until arr.length()) {
-                    add(arr.optDouble(i, 440.0).coerceIn(130.0, 1047.0))
+                for (i in 0 until minOf(arr.length(), MAX_MUSIC_NOTES)) {
+                    val frequency = arr.optDouble(i, Double.NaN)
+                    if (frequency.isFinite() && frequency > 0.0) {
+                        add(frequency.coerceIn(130.0, 1_047.0))
+                    }
                 }
             }
             if (isEmpty()) addAll(listOf(261.63, 329.63, 392.0, 523.25, 392.0, 329.63, 293.66, 261.63))
         }
         return MusicScoreResult(
-            title = obj.optString("title", "Studio Sketch"),
-            key = obj.optString("key", "A minor"),
+            title = obj.optString("title", "Studio Sketch").take(120),
+            key = obj.optString("key", "A minor").take(40),
             bpm = obj.optInt("bpm", 110).coerceIn(60, 180),
-            mood = obj.optString("mood", "Cinematic"),
-            chords = obj.optString("chords", "Am - F - C - G"),
-            abcNotation = obj.optString("abcNotation", "X:1\nM:4/4\nK:Am\nA c e a | g e c B |"),
+            mood = obj.optString("mood", "Cinematic").take(80),
+            chords = obj.optString("chords", "Am - F - C - G").take(160),
+            abcNotation = obj.optString("abcNotation", "X:1\nM:4/4\nK:Am\nA c e a | g e c B |").take(4_000),
             notesHz = freqs
         )
     }

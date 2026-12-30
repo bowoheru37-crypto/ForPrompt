@@ -298,12 +298,26 @@ object WorkspaceBundleIo {
             }
         }
 
-    private fun resolveDisplayName(context: Context, uri: Uri): String {
-        return runCatching {
-            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0) else null
+    internal fun resolveDisplayName(
+        context: Context,
+        uri: Uri,
+        fallback: String = "imported.txt"
+    ): String {
+        val displayName = runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (!cursor.moveToFirst()) null
+                else {
+                    val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (column >= 0) cursor.getString(column) else null
                 }
-        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "imported.txt"
+            }
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+        return displayName?.take(256) ?: fallback.trim().take(128).ifBlank { "imported.txt" }
     }
 }

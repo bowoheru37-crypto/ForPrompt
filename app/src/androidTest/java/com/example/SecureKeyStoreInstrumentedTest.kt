@@ -65,4 +65,31 @@ class SecureKeyStoreInstrumentedTest {
             assertTrue(store.removeKey(providerId))
         }
     }
+    @Test
+    fun rotatingAnOwnersVaultKeyPreservesWorkspaceIsolation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val ownerA = SecureKeyStore(context, "vault-rotation-owner-a")
+        val ownerB = SecureKeyStore(context, "vault-rotation-owner-b")
+        val providerId = "rotation_probe"
+        val secretA = "owner-a-rotation-secret-4182"
+        val secretB = "owner-b-rotation-secret-7319"
+
+        ownerA.removeKey(providerId)
+        ownerB.removeKey(providerId)
+        try {
+            assertTrue(ownerA.saveKey(providerId, secretA))
+            assertTrue(ownerB.saveKey(providerId, secretB))
+            val originalAlias = ownerA.activeVaultKeyAlias()
+
+            assertTrue(ownerA.rotateKey())
+            assertTrue(originalAlias != ownerA.activeVaultKeyAlias())
+            assertEquals(secretA, ownerA.getKey(providerId))
+            assertEquals(secretB, ownerB.getKey(providerId))
+            assertEquals(secretA, SecureKeyStore(context, "vault-rotation-owner-a").getKey(providerId))
+        } finally {
+            assertTrue(ownerA.removeKey(providerId))
+            assertTrue(ownerB.removeKey(providerId))
+        }
+    }
+
 }

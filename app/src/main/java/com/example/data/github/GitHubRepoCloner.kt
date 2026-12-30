@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
+
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Dns
@@ -27,6 +28,9 @@ import java.util.zip.ZipInputStream
  * Downloads and safely extracts public GitHub repositories into app-private storage.
  * Enforces Zip-Slip protection, archive-entry/path-complexity caps, file count caps, and disk size caps.
  */
+private const val MIN_ARCHIVE_FREE_SPACE_BYTES = 8L * 1024L * 1024L
+private const val MAX_ARCHIVE_COMPRESSION_RATIO = 1_000L
+
 internal const val MAX_ARCHIVE_ENTRY_COUNT = 1_500
 internal const val MAX_ARCHIVE_PATH_SEGMENTS = 6_000L
 
@@ -134,7 +138,12 @@ class GitHubRepoCloner(private val context: Context) {
                                         output = output,
                                         maxBytes = MAX_ARCHIVE_BYTES,
                                         limitErrorMessage = "Repository archive exceeds 25 MB mobile limit.",
-                                        checkActive = { coroutineContext.ensureActive() }
+                                        checkActive = {
+                                            coroutineContext.ensureActive()
+                                            if (context.cacheDir.usableSpace < MIN_ARCHIVE_FREE_SPACE_BYTES) {
+                                                throw IllegalStateException("Insufficient free storage to download repository archive safely.")
+                                            }
+                                        }
                                     )
                                 }
                             }
@@ -168,6 +177,11 @@ class GitHubRepoCloner(private val context: Context) {
                     while (entry != null) {
                         coroutineContext.ensureActive()
                         archiveEntryCount++
+                        if (entry.size > 0L && entry.compressedSize > 0L &&
+                            entry.size / entry.compressedSize > MAX_ARCHIVE_COMPRESSION_RATIO
+                        ) {
+                            throw IllegalStateException("Archive entry compression ratio exceeds the safety limit.")
+                        }
                         if (!isWithinArchiveExtractionBudget(archiveEntryCount, archivePathSegments)) {
                             throw IllegalStateException("Repository archive exceeds the 1,500-entry safety limit.")
                         }
@@ -223,7 +237,12 @@ class GitHubRepoCloner(private val context: Context) {
                                     output = fos,
                                     maxBytes = MAX_EXTRACTED_BYTES - extractedBytes,
                                     limitErrorMessage = "Extracted size exceeds 35 MB limit.",
-                                    checkActive = { coroutineContext.ensureActive() }
+                                    checkActive = {
+                                        coroutineContext.ensureActive()
+                                        if (stagingDir.usableSpace < MIN_ARCHIVE_FREE_SPACE_BYTES) {
+                                            throw IllegalStateException("Insufficient free storage to extract repository safely.")
+                                        }
+                                    }
                                 )
                             }
                             extractedBytes += extractedFromEntry
