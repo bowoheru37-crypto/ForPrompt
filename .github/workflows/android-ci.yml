@@ -12,8 +12,8 @@ on:
     branches:
       - main
       - integration/forprompt-comprehensive-audit
-    paths-ignore:
-      - '**/*.md'
+    # Always run PR checks so a future required check is never left pending
+    # because the workflow was skipped by path filtering.
   workflow_dispatch:
 
 permissions:
