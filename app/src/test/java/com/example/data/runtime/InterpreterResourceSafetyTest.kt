@@ -105,7 +105,7 @@ class InterpreterResourceSafetyTest {
         assertFalse(list.ok)
         assertTrue(list.stderr.contains("list literal exceeds"))
 
-        val pairs = (1..5_001).joinToString(",") { "'k$it': $it" }
+        val pairs = (1..5_001).joinToString(",") { "'k':$it" }
         val map = LocalPythonInterpreter.execute("items = {$pairs}")
         assertFalse(map.ok)
         assertTrue(map.stderr.contains("dict literal exceeds"))

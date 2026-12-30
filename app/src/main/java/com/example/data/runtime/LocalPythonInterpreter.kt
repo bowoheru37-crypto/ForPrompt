@@ -472,8 +472,14 @@ object LocalPythonInterpreter {
                         throw IllegalStateException("MemoryError: f-string exceeds $MAX_STRING_CHARS chars")
                     }
                     result.append(literal)
-                    val rendered = pyStr(evalExpr(match.groupValues[1], env), MAX_STRING_CHARS - result.length)
-                    if (result.length.toLong() + rendered.length > MAX_STRING_CHARS) {
+                    val availableBudget = MAX_STRING_CHARS - result.length
+                    if (availableBudget <= 0) {
+                        throw IllegalStateException("MemoryError: f-string exceeds $MAX_STRING_CHARS chars")
+                    }
+                    val rendered = pyStr(evalExpr(match.groupValues[1], env), availableBudget)
+                    if (rendered.length >= availableBudget ||
+                        result.length.toLong() + rendered.length > MAX_STRING_CHARS
+                    ) {
                         throw IllegalStateException("MemoryError: f-string exceeds $MAX_STRING_CHARS chars")
                     }
                     result.append(rendered)
