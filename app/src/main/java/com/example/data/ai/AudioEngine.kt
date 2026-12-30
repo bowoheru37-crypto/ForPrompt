@@ -174,25 +174,13 @@ class AudioEngine(context: Context) {
         private const val MAX_AUDIO_INPUT_SCAN = 256
 
         internal fun filterFiniteNotes(notesHz: List<Double>): List<Double> =
-            notesHz.asSequence().take(MAX_AUDIO_INPUT_SCAN)
-                .filter { it.isFinite() && it > 0.0 }
-                .take(PcmMelodySynthesizer.MAX_NOTES).toList()
+            PcmMelodySynthesizer.filterFiniteNotes(notesHz)
 
         internal fun synthesizePcmBytes(notesHz: List<Double>, bpm: Int, sampleRate: Int = DEFAULT_SAMPLE_RATE): ByteArray =
             PcmMelodySynthesizer.synthesizeBytes(notesHz, bpm, sampleRate)
 
-        internal fun buildWavHeader(dataSizeBytes: Int, sampleRate: Int = DEFAULT_SAMPLE_RATE): ByteArray {
-            require(dataSizeBytes >= 0 && dataSizeBytes <= Int.MAX_VALUE - 36) { "WAV data size exceeds RIFF format limit." }
-            require(sampleRate in 8_000..48_000) { "Unsupported WAV sample rate." }
-            return ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
-                put("RIFF".toByteArray(Charsets.US_ASCII))
-                putInt(36 + dataSizeBytes)
-                put("WAVE".toByteArray(Charsets.US_ASCII))
-                put("fmt ".toByteArray(Charsets.US_ASCII))
-                putInt(16); putShort(1); putShort(1); putInt(sampleRate); putInt(sampleRate * 2)
-                putShort(2); putShort(16); put("data".toByteArray(Charsets.US_ASCII)); putInt(dataSizeBytes)
-            }.array()
-        }
+        internal fun buildWavHeader(dataSizeBytes: Int, sampleRate: Int = DEFAULT_SAMPLE_RATE): ByteArray =
+            PcmMelodySynthesizer.buildWavHeader(dataSizeBytes, sampleRate)
     }
     @Synchronized
     fun release() {
@@ -208,12 +196,43 @@ class AudioEngine(context: Context) {
 internal object PcmMelodySynthesizer {
     const val MAX_NOTES = 64
     const val MAX_TOTAL_SAMPLES = 2_000_000
+    private const val MAX_INPUT_SCAN = 256
     private const val DEFAULT_SAMPLE_RATE = 22050
 
+    fun filterFiniteNotes(notesHz: List<Double>): List<Double> =
+        notesHz.asSequence()
+            .take(MAX_INPUT_SCAN)
+            .filter { it.isFinite() && it > 0.0 }
+            .take(MAX_NOTES)
+            .toList()
+
+    fun buildWavHeader(dataSizeBytes: Int, sampleRate: Int = DEFAULT_SAMPLE_RATE): ByteArray {
+        require(dataSizeBytes >= 0 && dataSizeBytes <= Int.MAX_VALUE - 36) {
+            "WAV data size exceeds the RIFF format limit."
+        }
+        require(sampleRate in 8_000..48_000) { "Unsupported WAV sample rate." }
+        return ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
+            put("RIFF".toByteArray(Charsets.US_ASCII))
+            putInt(36 + dataSizeBytes)
+            put("WAVE".toByteArray(Charsets.US_ASCII))
+            put("fmt ".toByteArray(Charsets.US_ASCII))
+            putInt(16)
+            putShort(1)
+            putShort(1)
+            putInt(sampleRate)
+            putInt(sampleRate * 2)
+            putShort(2)
+            putShort(16)
+            put("data".toByteArray(Charsets.US_ASCII))
+            putInt(dataSizeBytes)
+        }.array()
+    }
+
     fun synthesizeBytes(notesHz: List<Double>, bpm: Int, sampleRate: Int = DEFAULT_SAMPLE_RATE): ByteArray {
-        require(notesHz.size in 1..MAX_NOTES) { "Melody must contain 1 to $MAX_NOTES notes." }
-        require(notesHz.all { it.isFinite() && it > 0.0 }) { "Melody frequencies must be finite positive values." }
         require(sampleRate in 8_000..48_000) { "Unsupported audio sample rate." }
+        if (notesHz.isEmpty()) return ByteArray(0)
+        require(notesHz.size <= MAX_NOTES) { "Melody must contain at most $MAX_NOTES notes." }
+        require(notesHz.all { it.isFinite() && it > 0.0 }) { "Melody frequencies must be finite positive values." }
         val beatSec = (60.0 / bpm.coerceIn(60, 180)) * 0.5
         val noteSamples = (sampleRate * beatSec).toInt().coerceAtLeast(1_000)
         val totalSamples = Math.multiplyExact(noteSamples, notesHz.size)
