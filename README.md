@@ -108,3 +108,38 @@ Security CI #52771171764 on the same code head: all jobs passed.
 - Full source-wide dead-code/duplicate-responsibility verification and branch-protection/required-check governance. GitHub branch-protection API inspection was unavailable (403), so its state is unverified.
 
 Disposition: keep issue #1 open and retain the integration branch. Hosted CI success is not physical-device acceptance and does not prove the absence of all defects. Promote to main only after remaining acceptance evidence is complete and the repository owner explicitly authorizes promotion.
+
+
+## Superseding live repository checkpoint — 2026-12-30 23:44 WIB
+
+This checkpoint supersedes older branch counts and current-head claims above. Historical CI records remain scoped to their exact SHAs.
+
+- Current integration HEAD before this documentation update: `3c549356b2e609704ee7b3830cb2948afdd40226`.
+- Current `main`: `ffe58302e0efd9139029c04d5ac4bb5ade87f076`.
+- Live comparison: integration is **229 ahead / 1 behind** main; merge base remains `78fb3b56c879edf456d967cd83cebf7873793282`.
+- Draft reconciliation PR #3 (head `main`, base integration) is open and GitHub reports `mergeable=false`; it contains 43 changed files. It has not been merged. This is an integration-only reconciliation, not a production promotion.
+- Issue #1 remains open and is the master acceptance tracker. No force-push, history rewrite, branch deletion, or production promotion occurred.
+
+### Confirmed failure on the new main commit
+
+Android CI run [52792769533](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52792769533) failed during Kotlin unit/Robolectric compilation with unresolved reference `default_web_client_id`.
+
+Root cause confirmed from the repository:
+- `app/google-services.json` is not committed on main, by design.
+- The Google Services Gradle plugin uses WARN behavior when Firebase configuration is absent.
+- Main's `AuthManager.kt` statically references `R.string.default_web_client_id`, but that generated resource does not exist without the JSON configuration.
+- The integration branch already uses dynamic resource lookup and a clear runtime configuration error, allowing builds without a Firebase config. Preserve this behavior; never add a dummy client ID or commit production Firebase configuration.
+
+The main commit also introduces owner-scoped vault work, Blood and Mungil interpreters, audio/runtime changes, additional tests, and four Maestro flows. These overlap with later integration implementations. Review and reconcile them file-by-file; do not overwrite integration wholesale.
+
+### CI evidence boundary
+
+- Android CI #52771171078 and Security CI #52771171764 passed on exact code SHA `8bd82661897bc642393e6caaba8bac2cf2261e41`.
+- Current integration HEAD `3c549356...` has no push-event workflow run returned by the available lookup. It is not claimed as exact-head validated.
+- Main's newer commit has a failed Android CI run. No exact-head green validation exists for the reconciliation PR yet.
+
+### Outstanding acceptance gates
+
+Physical itel A70 profiling; API 24/25 and complete Maestro execution; configured non-production Firebase Auth/App Check/Firestore and cross-account E2E; adversarial DNS/archive/disk-full/rollback/concurrency tests; vault restore/rotation/key-loss/deletion-failure tests; manual SAST triage and license/provenance review; full dead-code/duplicate-responsibility audit; production app identity/signing; branch protection and required-check governance.
+
+**Disposition:** keep issue #1 open and PR #3 draft. Resolve conflicts and the missing generated-resource build failure before considering reconciliation complete. Do not promote integration to main without exact-head CI/security passes, all remaining evidence, and explicit owner authorization.
