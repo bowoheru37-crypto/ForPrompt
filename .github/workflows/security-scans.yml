@@ -1,0 +1,92 @@
+name: Security and dependency scans
+
+on:
+  push:
+    branches:
+      - integration/forprompt-comprehensive-audit
+    paths-ignore:
+      - '**/*.md'
+  pull_request:
+    branches:
+      - main
+      - integration/forprompt-comprehensive-audit
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-scans-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secret-scan:
+    name: Secret scan (full Git history)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out complete Git history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan Git history with Gitleaks
+        uses: gacts/gitleaks@1a456184353648d3c8ccab6453fee4355b53759b # v1.5.0
+        with:
+          version: 8.30.1
+          fail-on-error: true
+          generate-summary: false
+
+  resolve-gradle-lock:
+    name: Resolve Android dependency lockfile
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platforms;android-37.0 build-tools;37.0.0'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: Resolve and lock all app configurations
+        run: ./gradlew --no-daemon :app:dependencies --write-locks
+      - name: Verify Gradle lockfile was generated
+        run: |
+          test -s app/gradle.lockfile
+          echo "Generated $(wc -l < app/gradle.lockfile) dependency lock entries."
+      - name: Upload Gradle dependency lockfile
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: forprompt-gradle-lockfile
+          path: app/gradle.lockfile
+          if-no-files-found: error
+          retention-days: 1
+
+  dependency-scan:
+    name: Scan npm and Android dependencies (OSV)
+    needs: resolve-gradle-lock
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+    with:
+      download-artifact: forprompt-gradle-lockfile
+      scan-args: |-
+        --lockfile=./package-lock.json
+        --lockfile=./gradle.lockfile
+      fail-on-vuln: true
+      upload-sarif: false

@@ -8,6 +8,14 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+/*
+ * Lock all resolvable app configurations. CI resolves the dependency graph with
+ * --write-locks and scans the generated lockfile with OSV-Scanner.
+ */
+dependencyLocking {
+  lockAllConfigurations()
+}
+
 // Release signing is supplied only by the build environment. Never fall back to a
 // repository-local keystore or silently produce a release with incomplete credentials.
 val releaseKeystorePath = providers.environmentVariable("KEYSTORE_PATH").orNull
