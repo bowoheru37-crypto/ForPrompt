@@ -135,6 +135,29 @@ object DeployTemplates {
                         CMD ["./app"]
                         """.trimIndent()
                     }
+                    lower.endsWith(".blood") -> {
+                        val file = sanitizeFileToken(projectTitle, "blood")
+                        """
+                        # Blood has no official prebuilt Docker Hub runtime image.
+                        # Forge Studio runs a bounded algebraic-effects subset on-device.
+                        # For native builds, install the Blood toolchain from https://blood-lang.org
+                        FROM debian:bookworm-slim
+                        WORKDIR /app
+                        COPY $file ./main.blood
+                        CMD ["sh", "-c", "echo 'Run with native Blood compiler or Forge Studio on-device runner: ./main.blood'"]
+                        """.trimIndent()
+                    }
+                    lower.endsWith(".mgl") || lower.endsWith(".mungil") -> {
+                        val file = sanitizeFileToken(projectTitle, "mgl")
+                        """
+                        # Mungil is Forge Studio's built-in bilingual (ID/EN) micro-scripting language.
+                        # Execute directly inside Forge Studio Runtime Lab (offline, zero setup).
+                        FROM debian:bookworm-slim
+                        WORKDIR /app
+                        COPY $file ./main.mgl
+                        CMD ["sh", "-c", "echo 'Open main.mgl in Forge Studio Runtime Lab (Mungil engine).'"]
+                        """.trimIndent()
+                    }
                     else -> """
                         FROM nginx:alpine
                         WORKDIR /usr/share/nginx/html

@@ -77,6 +77,7 @@ internal object RemoteEndpointPolicy {
     private fun isLocalHostname(host: String): Boolean {
         val normalized = host.trimEnd('.').lowercase()
         if (normalized == "localhost" || normalized.endsWith(".localhost")) return true
+        if (normalized in BLOCKED_METADATA_HOSTS) return true
 
         // Block both reserved/local suffixes and their zone apexes. Checking only
         // ".suffix" would leave single-label names such as "internal" resolvable.
@@ -91,6 +92,12 @@ internal object RemoteEndpointPolicy {
         "home.arpa",
         "lan",
         "localdomain"
+    )
+
+    private val BLOCKED_METADATA_HOSTS = setOf(
+        "metadata",
+        "metadata.goog",
+        "instance-data"
     )
 
     private fun requirePublicAddress(address: InetAddress) {

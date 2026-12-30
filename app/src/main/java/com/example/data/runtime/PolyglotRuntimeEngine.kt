@@ -73,7 +73,9 @@ class PolyglotRuntimeEngine(context: Context) {
 
         val useCloud = when (mode) {
             ExecutionMode.ON_DEVICE -> false
-            ExecutionMode.CLOUD_SANDBOX -> language != RuntimeLanguage.WASM
+            ExecutionMode.CLOUD_SANDBOX -> language != RuntimeLanguage.WASM &&
+                language != RuntimeLanguage.BLOOD &&
+                language != RuntimeLanguage.MUNGIL
             ExecutionMode.AUTO -> !language.supportsOnDevice
         }
 
@@ -154,6 +156,8 @@ class PolyglotRuntimeEngine(context: Context) {
         RuntimeLanguage.NODE_JS -> jsWasm.runNodeJs(code, stdin)
         RuntimeLanguage.LUA -> withContext(Dispatchers.Default) { LocalLuaInterpreter.execute(code) }
         RuntimeLanguage.PYTHON -> withContext(Dispatchers.Default) { LocalPythonInterpreter.execute(code) }
+        RuntimeLanguage.BLOOD -> withContext(Dispatchers.Default) { LocalBloodInterpreter.execute(code) }
+        RuntimeLanguage.MUNGIL -> withContext(Dispatchers.Default) { LocalMungilInterpreter.execute(code) }
         RuntimeLanguage.WASM -> {
             val assembled = withContext(Dispatchers.Default) { WatAssembler.assemble(code) }
             assembled.fold(

@@ -497,7 +497,7 @@ fun StudioScreen(
                     StudioTile(
                         icon = Icons.Rounded.Terminal,
                         title = "Runtime Lab",
-                        subtitle = "Node·Py·Lua·Go·Rs·WASM·C",
+                        subtitle = "Node·Py·Lua·Go·Rs·WASM·C·Blood·Mgl",
                         modifier = Modifier
                             .weight(1f)
                             .testTag("studio_runtime_tile"),

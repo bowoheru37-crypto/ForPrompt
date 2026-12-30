@@ -173,6 +173,15 @@ class RemoteEndpointPolicyTest {
     }
 
     @Test
+    fun rejectsCloudMetadataHostAliases() {
+        listOf("metadata", "metadata.goog", "instance-data").forEach { host ->
+            assertThrows("Expected metadata alias $host to be rejected", IllegalArgumentException::class.java) {
+                RemoteEndpointPolicy.parseHttpsUrl("https://$host/hook")
+            }
+        }
+    }
+
+    @Test
     fun rejectsLocalhostSubdomainsAndTrailingDotVariants() {
         listOf("https://localhost./hook", "https://api.localhost/hook", "https://printer.local/hook").forEach { url ->
             assertThrows("Expected $url to be rejected", IllegalArgumentException::class.java) {

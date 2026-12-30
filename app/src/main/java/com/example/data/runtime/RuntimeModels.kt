@@ -2,7 +2,7 @@ package com.example.data.runtime
 
 /**
  * Supported programming runtimes in Forge Studio.
- * All 7 languages are integrated across Runtime Lab, Codex Editor, Knowledge/Skills, and Deploy configs.
+ * All 9 languages are integrated across Runtime Lab, Codex Editor, Knowledge/Skills, and Deploy configs.
  */
 enum class RuntimeLanguage(
     val id: String,
@@ -83,6 +83,26 @@ enum class RuntimeLanguage(
         pistonName = "c",
         supportsOnDevice = false,
         onDeviceNote = "Compiled via Cloud Sandbox (GCC / Custom Piston)"
+    ),
+    BLOOD(
+        id = "blood",
+        label = "Blood",
+        shortLabel = "Blood",
+        extension = "blood",
+        wandboxFilter = "",
+        pistonName = "",
+        supportsOnDevice = true,
+        onDeviceNote = "On-device algebraic effects subset (blood-lang.org inspired)"
+    ),
+    MUNGIL(
+        id = "mungil",
+        label = "Mungil",
+        shortLabel = "Mungil",
+        extension = "mgl",
+        wandboxFilter = "",
+        pistonName = "",
+        supportsOnDevice = true,
+        onDeviceNote = "On-device bilingual (ID/EN) micro-scripting language"
     );
 
     companion object {
@@ -96,7 +116,11 @@ enum class RuntimeLanguage(
                 lower.endsWith(".rs") -> RUST
                 lower.endsWith(".wat") || lower.endsWith(".wasm") -> WASM
                 lower.endsWith(".c") || lower.endsWith(".h") -> C_LANG
+                lower.endsWith(".blood") -> BLOOD
+                lower.endsWith(".mgl") || lower.endsWith(".mungil") -> MUNGIL
                 content.contains("package main") && content.contains("func main") -> GO
+                content.contains("effect ") && content.contains("handler ") -> BLOOD
+                (content.contains("cetak(") || content.contains("jika ")) && content.contains("akhir") -> MUNGIL
                 content.contains("fn main()") -> RUST
                 content.contains("#include <stdio.h>") -> C_LANG
                 content.trimStart().startsWith("(module") -> WASM
@@ -132,7 +156,7 @@ object RuntimeTemplates {
         RuntimeLanguage.NODE_JS -> """
             // Node.js / JS on Forge Studio (offline V8 + Node shims)
             const path = require('path');
-            const items = ['Node.js', 'Python', 'Lua', 'Go', 'Rust', 'WASM', 'C'];
+            const items = ['Node.js', 'Python', 'Lua', 'Go', 'Rust', 'WASM', 'C', 'Blood', 'Mungil'];
             const info = {
               runtime: process.version,
               entry: path.join('forge', 'app.js'),
@@ -151,7 +175,7 @@ object RuntimeTemplates {
                     a, b = b, a + b
                 return a
 
-            runtimes = ["Node.js", "Python", "Lua", "Go", "Rust", "WASM", "C"]
+            runtimes = ["Node.js", "Python", "Lua", "Go", "Rust", "WASM", "C", "Blood", "Mungil"]
             print("Forge Studio Polyglot:", len(runtimes), "languages")
             for idx in range(8):
                 print(f"fib({idx}) = {fib(idx)}")
@@ -167,9 +191,9 @@ object RuntimeTemplates {
               return n * fact(n - 1)
             end
 
-            local langs = {"Node", "Python", "Lua", "Go", "Rust", "WASM", "C"}
+            local langs = {"Node", "Python", "Lua", "Go", "Rust", "WASM", "C", "Blood", "Mungil"}
             print("Forge Lua Ready! Languages: " .. #langs)
-            for i = 1, 7 do
+            for i = 1, #langs do
               print(i .. ": " .. langs[i])
             end
             print("6! = " .. fact(6))
@@ -253,6 +277,62 @@ object RuntimeTemplates {
                 }
                 return 0;
             }
+        """.trimIndent()
+
+        RuntimeLanguage.BLOOD -> """
+            // Blood algebraic effects subset on Forge Studio (offline)
+            effect Counter {
+                op get() -> i32;
+                op inc(n: i32) -> ();
+            }
+
+            deep handler LocalCounter for Counter {
+                let mut count: i32 = 0;
+                return(x) { x }
+                op get() { resume(count) }
+                op inc(n) {
+                    count = count + n;
+                    resume(())
+                }
+            }
+
+            fn bump_twice() / {Counter} {
+                perform Counter.inc(1);
+                perform Counter.inc(2);
+                return perform Counter.get();
+            }
+
+            fn main() {
+                let total = with LocalCounter { count: 0 } handle {
+                    bump_twice()
+                };
+                println_str("Blood Counter result:");
+                println_int(total);
+            }
+        """.trimIndent()
+
+        RuntimeLanguage.MUNGIL -> """
+            # Mungil — bahasa skrip mikro dwibahasa (ID/EN) bawaan Forge Studio
+            tetap nama = "Forge Studio"
+
+            fungsi faktorial(n)
+                jika n <= 1 maka
+                    kembali 1
+                akhir
+                kembali n * faktorial(n - 1)
+            akhir
+
+            cetak("Halo dari Mungil di " .. nama .. "!")
+            var total = 0
+            untuk i = 1..5 lakukan
+                total = total + i
+                cetak("i=" .. i .. " -> " .. i .. "! = " .. faktorial(i))
+            akhir
+
+            var skor = [90, 82, 95]
+            tambah(skor, 100)
+            cetak("Jumlah 1..5:", total)
+            cetak("Skor:", skor, "panjang:", panjang(skor), "maks:", maks(90, 82, 95, 100))
         """.trimIndent()
     }
 }
