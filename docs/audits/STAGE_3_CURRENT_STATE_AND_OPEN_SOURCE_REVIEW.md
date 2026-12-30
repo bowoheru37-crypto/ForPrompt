@@ -882,3 +882,34 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 2. Security scan run [52832130084](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52832130084): full-history Gitleaks and MobSFScan baseline passed; Firestore emulator passed. Gradle dependency lock validation failed because Gradle 9.9.4 emitted one canonical generated comment absent from `app/gradle.lockfile`; the captured diff contained only that header line and no dependency-coordinate/version changes. The lockfile header is synchronized with the generator. OSV was skipped as a consequence and is not marked passed.
 
 **Verification rule:** the two repairs require fresh Android and security workflow runs on the same resulting integration HEAD. Prior green runs on older SHAs are not evidence for the repaired HEAD. Keep issue #1 open and do not promote integration to main. Physical device, API 24/25, full Maestro, configured live Firebase, expanded adversarial/archive/vault, supply-chain/license/provenance, signed release and branch-governance gates remain outstanding.
+
+
+## Offline mobile field evidence and corrective implementation — 2026-12-31
+
+### itel A70 screenshot evidence
+- Added `docs/evidence/ITEL_A70_OFFLINE_FIELD_TEST.md` (commit `c2321d7f5b42eee8bb16d1f9cab05123d957db69`) to catalogue all ten user-supplied 686x1536 PNG screenshots, their order, SHA-256 identities, screen-by-screen results, interpretation limits, and physical-device acceptance plan.
+- The handset is identified by the user as itel A70; model/RAM/chipset metadata are not embedded in the images and were not independently verified. The ten original binary images remain source conversation attachments; the repository currently stores their manifest and observations, not embedded image copies.
+- Observed: local Hub mode opens; Node.js local execution succeeds (exit 0); Firebase-dependent image/chat/web/Codex actions surface missing-default-FirebaseApp errors; Rust/C/Go cloud compilation fails resolving `wandbox.org`.
+- This is field-observation evidence only. It does not prove RAM/GC/jank/thermal/battery/ANR/OOM/leak/process-death performance or acceptance across the full app.
+
+### Code corrections from screenshot investigation
+- `GeminiService` now checks `FirebaseApp.getInstance()` before model creation, so local-only installations receive an actionable configuration error rather than the raw default-app exception. Error formatting explicitly distinguishes missing Firebase configuration from other failures. Commit: `3beeeba98ebc49171a6636d0859d4039ac3a9085`.
+- `configureAppCheck` now exits without throwing when no default Firebase app/options are available and binds App Check setup to the resolved app. Commit: `d3300c75481368065a324da81023d39b20a6f171`.
+- Providers UI no longer presents Firebase AI Logic as “Active” merely because it is selected; it requires a configured default Firebase app and otherwise presents “Not configured”. Commit: `b41f6885a6b51be4dcf03604b1b15ee99cf2012b`.
+- Wandbox DNS failures are classified as `OFFLINE` with actionable supported-local-runtime alternatives. Go/Rust/C remain cloud-only; no native compiler is claimed. Commit: `e3d0a938c10d83e150a4d66d89506d9b26ccb359`.
+- Regression tests added for DNS-offline classification and Firebase AI local-only error handling. Commits: `0256316ab22c9085f89f4afc9f4a25f74723f2a4`, `93afd2ae920c2e01bf12dc5fdd0b5afe9e985c18`.
+
+### Exact-source CI checkpoint
+- Security scan [run 52840656535](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52840656535) completed **SUCCESS** on source SHA `93afd2ae920c2e01bf12dc5fdd0b5afe9e985c18`. Gitleaks, MobSF SAST, lock reproducibility, Firestore emulator and OSV jobs passed.
+- Android CI [run 52840656229](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52840656229) is still **IN PROGRESS** on the same source SHA at this checkpoint. The Firestore rules emulator job passed; the Android unit/Robolectric job had not yet completed. No full Android CI pass is claimed.
+- Earlier both workflows passed on `aa2321b9aa7f67ada75f7b9f2eca6cab846d0edd` (run 52835858118 and 52835858563). That earlier result validates the Compose test API/lockfile repair, not the later Firebase/runtime corrections.
+
+### Outstanding acceptance
+- Complete exact-source Android CI and rerun after any Android fixes.
+- Physical itel A70 instrumentation: cold/warm startup, peak/steady RAM, GC, frame time/jank, thermals, battery, low storage, lifecycle/process-death recovery, touch and accessibility.
+- API 24/25 compatibility and full critical Maestro journeys.
+- Firebase-configured non-production Auth/App Check/Firestore, provider call, cloud generation, offline queue/reconnect, account switch and listener teardown E2E.
+- Extended DNS/SSRF/redirect/metadata and archive import/export failure matrix; vault restore/rotation/key-loss/deletion-failure; manual SAST, dependency/license/provenance and dead-code/duplication audits.
+- Confirm production app identity/signing and required branch checks. Both branches currently report `protected=false`; repository protection/governance remains outstanding.
+
+**Disposition:** keep Issue #1 open and do not promote to `main`. No physical performance/security/zero-crash claim is made without device telemetry and repeatable evidence.
