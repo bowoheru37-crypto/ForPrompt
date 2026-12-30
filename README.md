@@ -78,7 +78,7 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 - Android: static secret/permission policy, unit/Robolectric, lint, ephemeral debug keystore, debug APK, release-signing fail-closed guard, artifact upload, and API 35 instrumented tests all passed.
 - Firestore: locked test-tool install and Firestore security rules emulator tests passed.
 - This proves the workflow at the listed SHA; it is not physical itel A70 or configured live-Firebase E2E evidence.
-- The documentation refresh is a separate integration commit; its exact-head Actions run is tracked on the branch and in issue #1.
+- Documentation refresh commit `f3e0885c…` passed exact-head CI #115 (both Android and Firestore jobs). Follow-up security-test commit `cabc291a…` adds five DNS edge-case regression tests; its combined exact-head CI is tracked in Actions and issue #1.
 
 ### Implemented during this audit refresh
 - Room DAO compare-and-mark transactions protect all five cached entity families from stale upload snapshots overwriting concurrent local edits.

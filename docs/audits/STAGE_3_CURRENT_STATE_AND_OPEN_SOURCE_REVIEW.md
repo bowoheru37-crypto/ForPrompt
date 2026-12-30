@@ -410,3 +410,20 @@ This is CI evidence only. It is not proof of physical itel A70 performance or li
 
 ### Promotion disposition
 Issue #1 remains open. Integration is not merged into main. Do not promote until external device/Firebase/security/release gates are evidenced or explicitly risk-accepted and repository owner authorization is provided.
+
+
+## Security regression expansion — 2026-12-30
+
+### DNS/endpoint policy test hardening
+Commit `cabc291a3d2d1ec36dad460f8fa5176262dd5a4f` adds five focused regression tests without changing production policy:
+- A mixed DNS response containing one public IPv6 and one private IPv4 answer must be rejected as a whole.
+- An empty DNS answer set must fail closed.
+- Additional IPv4 special-purpose ranges are explicitly tested: 0/8, CGNAT 100.64/10, TEST-NET-1, benchmarking 198.18/15, TEST-NET-2, TEST-NET-3 and 240/4.
+- IPv6 unique-local and 6to4 transition ranges are rejected.
+- Localhost trailing-dot, `.localhost` subdomains and `.local` hostnames are rejected.
+
+This is test coverage hardening, not a claim that the entire IANA special-purpose address registry has been exhaustively proven. The exact-head CI run for the new test commit remains pending at this checkpoint.
+
+### CI history update
+- CI #115 passed on documentation HEAD `f3e0885ce4447b8881a42795551a3b4cade17188`, with Android and Firestore jobs both successful.
+- The follow-up test commit is `cabc291a3d2d1ec36dad460f8fa5176262dd5a4f`; do not count it as validated until its own exact-head Actions run passes.

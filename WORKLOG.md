@@ -23,7 +23,8 @@ Exact SHA: `0862a357a7873c439a7526b5328fd14c3c114951`
 - Firestore job: locked npm tooling install and security-rules emulator tests passed.
 - CI #112 failed only at unit-test source compilation due to unsupported `NetworkCapabilities.Builder` references in the newly added test. Production source compilation had succeeded. The predicate test was corrected, and CI #114 passed the full workflow.
 - CI #113 was cancelled after a follow-on source commit and is not a pass.
-- Exact-head validation of this documentation-only refresh is tracked by the new Actions run and issue #1.
+- Documentation commit `f3e0885ce4447b8881a42795551a3b4cade17188` passed exact-head CI #115 (both Android and Firestore jobs).
+- Follow-up commit `cabc291a3d2d1ec36dad460f8fa5176262dd5a4f` adds five security regression tests for mixed DNS answers, empty DNS answers, additional IPv4 special-purpose ranges, IPv6 ULA/transition ranges, and localhost suffix/trailing-dot variants. Its exact-head CI is pending.
 
 ## Implemented and verified in this audit pass
 
@@ -46,6 +47,7 @@ Exact SHA: `0862a357a7873c439a7526b5328fd14c3c114951`
 | CI #112 | FAIL | Test source used unsupported `NetworkCapabilities.Builder`; failure was compile-time |
 | CI #113 | CANCELLED | Superseded by final predicate test commit |
 | CI #114 | PASS | Exact SHA `0862a357...`; both jobs and every step passed |
+| CI #115 | PASS | Exact SHA `f3e0885c...`; documentation snapshot, both jobs passed |
 
 ## Consolidated architecture and retention findings
 
