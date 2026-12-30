@@ -65,7 +65,7 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 
 ### Branch and issue state
 - Default branch: `main` at `78fb3b56c879edf456d967cd83cebf7873793282` (unchanged).
-- Active work branch: `integration/forprompt-comprehensive-audit`, 106 commits ahead / 0 behind main at the latest comparison.
+- Active work branch: `integration/forprompt-comprehensive-audit`, ahead / 0 behind main at the latest comparison.
 - Branches: `main` and `integration/forprompt-comprehensive-audit` only.
 - Issue [#1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1) remains the only open issue and is the master acceptance tracker.
 - No open PRs. PR [#2](https://github.com/bowoheru37-crypto/ForPrompt/pull/2) merged main into integration only; it did not promote integration to main.
