@@ -65,11 +65,12 @@ The `.env.example` file intentionally contains no secrets. Optional third-party 
 
 Latest verified exact-head validation: Android CI run [#68](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52591236012) passed on commit `a8c21e5039c81db3ec2fec7612b7c726cabd912c`. Both jobs passed: Android build/unit-Robolectric/lint/debug APK/release-signing guard/API 35 instrumented tests, and Firestore security-rules emulator tests. Earlier runs #66 and #67 also passed on their recorded exact commits. Any subsequent source or documentation commit requires a new exact-head CI result before merge. Emulator success is not physical-device acceptance: startup, memory, thermal, battery, jank, process-death recovery, and accessibility still require a real low-memory Android device in the itel A70 class.
 
+## Latest verified integration status — 2026-12-30 07:17 +0700
 
-## Latest verified integration status — 2026-12-30
-
-- Working branch: `integration/forprompt-comprehensive-audit` at `06189516127c9d971aff2b8043ae4f400a738207`.
-- Android CI [run #78](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52608704638) passed on that exact SHA. Android unit/Robolectric, lint, debug APK, fail-closed release-signing guard, API 35 instrumentation, and Firestore security-rules emulator tests all passed.
-- Reconciliation PR [#2](https://github.com/bowoheru37-crypto/ForPrompt/pull/2) merged **main into integration** with merge commit `df7b658f9f04df207eedade34c9550e060cfaeaf`. Integration is 84 commits ahead and 0 behind main; main remains at `78fb3b56c879edf456d967cd83cebf7873793282`. This does not promote integration to production.
-- Issue [#1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1) remains open. Physical itel A70-class acceptance, adversarial security/data-integrity coverage, configured Firebase end-to-end, supply-chain scans and final release/tree review remain incomplete.
-- See [Stage 3 audit ledger](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md) for exact evidence, prior run history, residual risks and acceptance criteria. Every later commit requires exact-head validation; emulator success is not physical-device proof.
+- Working branch: `integration/forprompt-comprehensive-audit`, latest verified HEAD `90a43557cba3a380b0ca7ad02d67ed4020a5efe3`.
+- `main` remains unchanged at `78fb3b56c879edf456d967cd83cebf7873793282`; integration is 101 commits ahead and 0 behind main.
+- Android CI [run #95](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52633363741) passed on the exact integration HEAD. Android unit/Robolectric, lint, debug APK, fail-closed signing guard, API 35 instrumentation, static secret/permission policy and Firestore rules emulator jobs all passed.
+- PR [#2](https://github.com/bowoheru37-crypto/ForPrompt/pull/2) is merged main→integration, not a production promotion. No PR is currently open.
+- Issue [#1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1) remains open. Physical itel A70-class, API 24/25, configured Firebase E2E, broader account/offline replay, adversarial network/import, supply-chain and release acceptance remain outstanding.
+- The latest workspace lifecycle change scopes a ViewModelStore to each workspace and clears it on disposal; dedicated unit tests and exact-head CI #95 pass.
+- See the [Stage 3 audit ledger](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md) for the full evidence, historical CI record and remaining acceptance matrix. Emulator results are not physical-device proof.
