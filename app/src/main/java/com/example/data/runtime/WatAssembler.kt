@@ -38,7 +38,9 @@ object WatAssembler {
             "WAT source exceeds the 128 KiB on-device assembly limit."
         }
         val tokens = tokenize(watSource)
-        val root = parseList(tokens, intArrayOf(0))
+        val cursor = intArrayOf(0)
+        val root = parseList(tokens, cursor)
+        require(cursor[0] == tokens.size) { "Unexpected trailing tokens after WAT module." }
         require(root is SExpr.ListNode && root.items.firstOrNull() == SExpr.Atom("module")) {
             "Expected top-level (module ...)"
         }
