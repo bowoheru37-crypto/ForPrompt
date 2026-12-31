@@ -4,6 +4,13 @@ name: Codex Sandboxed JS Debugger
 - launchApp
 - tapOn:
     id: "nav_codex"
+- swipe:
+    start: 90%, 18%
+    end: 10%, 18%
+- assertVisible:
+    id: "codex_js_sandbox_toggle"
+- tapOn:
+    id: "codex_js_sandbox_toggle"
 - scrollUntilVisible:
     element:
       id: "codex_editor_input"
@@ -17,17 +24,6 @@ name: Codex Sandboxed JS Debugger
     element:
       id: "codex_sandbox_expr_input"
     direction: UP
-- swipe:
-    start: 90%, 18%
-    end: 10%, 18%
-- assertVisible:
-    id: "codex_js_sandbox_toggle"
-- tapOn:
-    id: "codex_js_sandbox_toggle"
-- scrollUntilVisible:
-    element:
-      id: "codex_sandbox_expr_input"
-    direction: DOWN
 - tapOn:
     id: "codex_sandbox_expr_input"
 - eraseText
