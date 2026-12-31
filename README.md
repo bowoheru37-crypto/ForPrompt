@@ -362,3 +362,7 @@ Runtime and Codex now reject oversized source, stdin and JS probes without silen
 - Android CI #277: https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52883514385 — pending; Security CI #113: https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52883514747 — queued.
 - Android CI #276 on previous source SHA `69859c2...` has not completed: API24/API25 jobs were cancelled when new source was pushed; Firestore passed, Android unit/Robolectric was still running. It cannot be counted as final acceptance. Security CI #112 passed on `69859c2...`, but #113 must validate the newest output-cap change.
 - Continue to keep Issue #1 open and do not promote to main pending exact-source CI and external device/live acceptance.
+
+
+### External technology shortlist and license boundaries
+Reviewed MIT `llama.cpp` and Godot, Apache-2.0 `llama.kt`, Diffusers and Wan2.2, GPL-3.0 ComfyUI, and FFmpeg's LGPL/GPL build variants as reference candidates. No external source, model weight, native binary, package or submodule was imported. The Android GGUF binding requires minSdk29/JDK21/NDK r27+/arm64 while ForPrompt remains minSdk24/JDK17; it is documented as a future spike only. ComfyUI and FFmpeg require build/distribution license review before bundling. MungilEngine issue #110 remains a separate open production-security blocker. Full selection rationale is in the [Stage 3 audit](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md).
