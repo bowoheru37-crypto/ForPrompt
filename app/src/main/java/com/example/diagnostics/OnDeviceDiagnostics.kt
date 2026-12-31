@@ -68,7 +68,9 @@ object OnDeviceDiagnostics {
         add("battery", "INFO", "levelPercent=${battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)}")
         val firebaseReady = FirebaseApp.getApps(app).isNotEmpty()
         add("firebase_initialization", if (firebaseReady) "PASS" else "WARN", "Firebase initialized=$firebaseReady; credentials and tokens are not collected")
-        add("apk_sha256", "INFO", sha256(File(app.applicationInfo.sourceDir)))
+        val apkDigest = runCatching { sha256(File(app.applicationInfo.sourceDir)) }
+            .getOrElse { "unavailable: ${it.javaClass.simpleName}" }
+        add("apk_sha256", if (apkDigest.startsWith("unavailable")) "WARN" else "INFO", apkDigest)
         add("ci_automation", "NOT_RUN", "Gradle, Robolectric, instrumentation, Maestro, SAST, secret scanning and dependency scans require matching-SHA CI evidence.")
         add("screenshots", "NOT_CAPTURED", "App-window capture is intentionally omitted to avoid collecting workspace/account content.")
 
