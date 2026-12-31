@@ -1165,3 +1165,10 @@ The sandbox panel must be opened before editing the Codex HTML fixture and befor
 ## Ledger status vocabulary normalization — 2026-12-31
 
 The canonical ledger now consistently defines the six allowed current task statuses: DONE-VERIFIED, DONE-UNVERIFIED, IN-PROGRESS, OPEN, BLOCKED-EXTERNAL and SUPERSEDED. Historical CI conclusions remain evidence outcomes, not task statuses. No implementation files changed.
+
+
+## Phase 0 Kotlin marker inventory — 2026-12-31
+
+- Fetched and scanned all 78 Kotlin production/test/instrumentation files at source/test SHA `94f06d4b7abdb7d9b1531065a9cbc5798986a967` for TODO/FIXME/XXX/HACK markers: zero matches. This is not a dead-code or correctness proof.
+- The 167-file recursive tree maps the Android app, Kotlin core/data/AI/runtime/network/UI, resources, Room/Firestore tests, Firebase emulator tests, workflows and Maestro journeys. Existing duplicate Visual Lexicon Markdown assets and stale-path source-text candidate remain retained pending reference/provenance proof. No source/asset deletions or broad refactors were made.
+- Current live docs HEAD at this checkpoint: `0f2282500475e35d6e3ae388d70c130067913c64`; CI source/test SHA remains `94f06d4b7abdb7d9b1531065a9cbc5798986a967`. Local git status is UNVERIFIED because the local repository checkout is not attached to this execution environment.
