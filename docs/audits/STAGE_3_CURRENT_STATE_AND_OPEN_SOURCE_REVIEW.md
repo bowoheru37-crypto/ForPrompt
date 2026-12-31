@@ -1336,3 +1336,8 @@ No external source, native binary, model weights, asset pack, package, plugin ma
 - WASM checks now validate 8-byte minimum size, 4 MiB maximum, exact magic and version-1 header. JS guard messages and the established 64 KiB/16 KiB/4 KiB bounds remain unchanged.
 - Corrected the music-score ABC default to use actual newline characters; added a regression assertion so the fallback is display/notation-ready.
 - Android CI #279 / run `52924424587` and Security CI #115 / run `52924424928` were started on parent source `46ec478397653c49e77ec09665c29f41eaf68757`. They are superseded by this follow-up atomic source commit; do not accept the intermediate run as validation of the final HEAD. Fresh exact-head CI is required.
+
+
+## Follow-up static compile correction — 2026-12-31
+- A source-level review immediately after commit `4257d4fd80a4bfad39210367a78f894a970f7f8f` found four residual references to the previous local alias `validator` in the new WASM/JS validator test. The alias had been removed while converting to the shared static API. These references are now fully qualified to the actual `JsWasmSandboxRunner` companion object. No runtime logic or resource thresholds changed.
+- Android CI #280 / run `52924943816` and Security CI #116 / run `52924944313` were started on the intermediate SHA `4257d4fd...`; these are not the final validation target and must be retained as history. Fresh exact-head Android/Security workflows will validate the correction.

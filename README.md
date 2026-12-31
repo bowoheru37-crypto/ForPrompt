@@ -429,3 +429,8 @@ The integration test suite now restores focused regression cases for ZIP compres
 
 ### Fail-fast sandbox validation — 2026-12-31
 JavaScript and WebAssembly resource budgets now have shared internal validators used by runtime execution and unit tests. Invalid WASM magic/version/size is rejected before WebView allocation. ABC notation fallback output now contains real line breaks. Exact-head Android and Security CI are pending.
+
+
+## Follow-up static compile correction — 2026-12-31
+- A source-level review immediately after commit `4257d4fd80a4bfad39210367a78f894a970f7f8f` found four residual references to the previous local alias `validator` in the new WASM/JS validator test. The alias had been removed while converting to the shared static API. These references are now fully qualified to the actual `JsWasmSandboxRunner` companion object. No runtime logic or resource thresholds changed.
+- Android CI #280 / run `52924943816` and Security CI #116 / run `52924944313` were started on the intermediate SHA `4257d4fd...`; these are not the final validation target and must be retained as history. Fresh exact-head Android/Security workflows will validate the correction.

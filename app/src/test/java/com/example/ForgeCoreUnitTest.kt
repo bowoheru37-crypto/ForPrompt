@@ -282,15 +282,15 @@ class ForgeCoreUnitTest {
     fun wasmAndJsSandboxValidatorsEnforceBinaryAndInputBudgets() {
         val valid = com.example.data.runtime.WatAssembler.assemble("""(module (func (export "ok") (result i32) (i32.const 42)))""").getOrThrow()
         assertTrue(com.example.data.runtime.JsWasmSandboxRunner.validateWasmBinary(valid).isSuccess)
-        assertTrue(validator.validateWasmBinary(ByteArray(0)).isFailure)
-        assertTrue(validator.validateWasmBinary(byteArrayOf(0, 1, 2)).isFailure)
-        assertTrue(validator.validateWasmBinary(byteArrayOf(0x7F, 0x45, 0x4C, 0x46, 1, 0, 0, 0)).isFailure)
-        assertTrue(validator.validateWasmBinary(byteArrayOf(0, 0x61, 0x73, 0x6D, 2, 0, 0, 0)).isFailure)
-        assertTrue(validator.validateWasmBinary(ByteArray(com.example.data.runtime.JsWasmSandboxRunner.MAX_WASM_BYTES + 1)).isFailure)
+        assertTrue(com.example.data.runtime.JsWasmSandboxRunner.validateWasmBinary(ByteArray(0)).isFailure)
+        assertTrue(com.example.data.runtime.JsWasmSandboxRunner.validateWasmBinary(byteArrayOf(0, 1, 2)).isFailure)
+        assertTrue(com.example.data.runtime.JsWasmSandboxRunner.validateWasmBinary(byteArrayOf(0x7F, 0x45, 0x4C, 0x46, 1, 0, 0, 0)).isFailure)
+        assertTrue(com.example.data.runtime.JsWasmSandboxRunner.validateWasmBinary(byteArrayOf(0, 0x61, 0x73, 0x6D, 2, 0, 0, 0)).isFailure)
+        assertTrue(com.example.data.runtime.JsWasmSandboxRunner.validateWasmBinary(ByteArray(com.example.data.runtime.JsWasmSandboxRunner.MAX_WASM_BYTES + 1)).isFailure)
         assertTrue(com.example.data.runtime.JsWasmSandboxRunner.validateJsInputs("console.log(1)", "", "").isSuccess)
-        assertTrue(validator.validateJsInputs("x".repeat(com.example.data.runtime.JsWasmSandboxRunner.MAX_NODE_SOURCE_CHARS + 1), "", "").isFailure)
-        assertTrue(validator.validateJsInputs("1", "x".repeat(com.example.data.runtime.JsWasmSandboxRunner.MAX_NODE_STDIN_CHARS + 1), "").isFailure)
-        assertTrue(validator.validateJsInputs("1", "", "x".repeat(com.example.data.runtime.JsWasmSandboxRunner.MAX_NODE_PROBE_CHARS + 1)).isFailure)
+        assertTrue(com.example.data.runtime.JsWasmSandboxRunner.validateJsInputs("x".repeat(com.example.data.runtime.JsWasmSandboxRunner.MAX_NODE_SOURCE_CHARS + 1), "", "").isFailure)
+        assertTrue(com.example.data.runtime.JsWasmSandboxRunner.validateJsInputs("1", "x".repeat(com.example.data.runtime.JsWasmSandboxRunner.MAX_NODE_STDIN_CHARS + 1), "").isFailure)
+        assertTrue(com.example.data.runtime.JsWasmSandboxRunner.validateJsInputs("1", "", "x".repeat(com.example.data.runtime.JsWasmSandboxRunner.MAX_NODE_PROBE_CHARS + 1)).isFailure)
     }
 
     @Test
