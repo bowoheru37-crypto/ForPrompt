@@ -163,7 +163,7 @@ jobs:
           set -euo pipefail
           base="https://github.com/mobile-dev-inc/Maestro/releases/download/cli-${MAESTRO_VERSION}"
           curl --fail --show-error --silent --location --retry 3 --max-time 600 "${base}/maestro.zip" --output maestro.zip
-          printf '%s  %s\\n' "${MAESTRO_SHA256}" maestro.zip | sha256sum --check --strict
+          printf '%s  %s\n' "${MAESTRO_SHA256}" maestro.zip | sha256sum --check --strict
           mkdir -p "${HOME}/.maestro-cli"
           unzip -q maestro.zip -d "${HOME}/.maestro-cli"
           echo "${HOME}/.maestro-cli/maestro/bin" >> "${GITHUB_PATH}"
