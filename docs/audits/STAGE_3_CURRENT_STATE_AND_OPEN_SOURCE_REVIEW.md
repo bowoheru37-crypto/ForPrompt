@@ -1390,6 +1390,13 @@ Historical run records remain preserved and scoped to their original SHAs.
   owners/next actions are recorded there.
 - README's older dated status blocks are explicitly historical; this current
   source/CI disposition is now recorded in its superseding section.
+- Compare from source SHA ca5ae4f8 to the latest integration HEAD also shows
+  changes to .github/workflows/android-ci.yml and
+  .maestro/01_navigation_and_hub.yaml. The workflow adds a pre-Maestro APK
+  presence/install guard; the Maestro flow changes the Skills back-button
+  selector. No run exists for the latest integration HEAD, so both changes
+  remain unvalidated. Application source files were not changed in that
+  compare; do not claim current-head CI acceptance.
 
 Disposition: keep Issue #1 open. No source remediation is justified by the
 current emulator-install failure alone. Next priority is a fresh exact-source
