@@ -308,3 +308,7 @@ The provider protocol test suite now uses `RobolectricTestRunner` explicitly bec
 
 ### Android CI correction — 2026-12-31
 Android CI #264 found an operator-precedence compile error in two Boolean Pair expressions used by provider credential cleanup. Both operands are now parenthesized explicitly in `ForgeViewModel.kt` (commit `5e189086551ca21a7e6d92542ffff9f157feddf7`). Android CI #265 and Security CI #101 are queued on that exact SHA. Security CI #100 passed (including OSV) on prior source SHA `5cbed660c5bd1114e2576268858f3994e8bb5b5c`; do not treat that as validation of the final code correction.
+
+
+### Exact-source security validation — 2026-12-31
+Security CI #101 passed on source SHA `5e189086551ca21a7e6d92542ffff9f157feddf7`: npm/Gradle lock reproducibility, Firestore rules, full-history Gitleaks, MobSFScan/SAST and OSV all succeeded. Android CI #265 is still running unit/Robolectric; lint, APK, signing guard and API 35 instrumentation have not completed yet. See [WORKLOG](WORKLOG.md) and [Issue #1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1).
