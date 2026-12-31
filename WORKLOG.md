@@ -1160,3 +1160,8 @@ The sandbox panel must be opened before editing the Codex HTML fixture and befor
 - FP-08 is now explicitly BLOCKED-EXTERNAL, not an implementation defect that can be safely closed by changing defaults without owner approval. The debug variant disables backup and excludes all SharedPreferences; release/main keeps `allowBackup=true`, excludes provider vault, cloned repositories and Room DB/sidecars from cloud backup, and allows Room device transfer under the existing policy.
 - Updated `docs/audits/FP-08-MOBSF-MANUAL-TRIAGE.md` with exact owner actions: full release data-path inventory; build and inspect merged release manifest/resources; choose disable-all or selective-backup policy; add release merged-manifest regression coverage; execute non-production backup/restore; rerun exact-head Android/security CI; attach evidence to Issue #1.
 - Updated canonical `docs/audits/LEDGER.md` FP-08 status to BLOCKED-EXTERNAL. No manifest, backup XML, data store, or user-data behavior was changed. Required owner decision and evidence remain outstanding.
+
+
+## Ledger status vocabulary normalization — 2026-12-31
+
+The canonical ledger now consistently defines the six allowed current task statuses: DONE-VERIFIED, DONE-UNVERIFIED, IN-PROGRESS, OPEN, BLOCKED-EXTERNAL and SUPERSEDED. Historical CI conclusions remain evidence outcomes, not task statuses. No implementation files changed.
