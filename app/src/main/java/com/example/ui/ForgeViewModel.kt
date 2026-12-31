@@ -1720,7 +1720,7 @@ class ForgeViewModel(
             val scopedId = providerCredentialId(item.id)
             val legacyId = providerKeyId(item.name)
             val (hasScopedKey, hasLegacyKey) = withContext(Dispatchers.IO) {
-                keyStore.getKey(scopedId) != null to (keyStore.getKey(legacyId) != null)
+                (keyStore.getKey(scopedId) != null) to (keyStore.getKey(legacyId) != null)
             }
             val anotherLegacyConsumer = hasOtherLegacyProviderCredentialConsumer(item)
             val legacyMarkedAmbiguous = withContext(Dispatchers.IO) {
@@ -1810,7 +1810,7 @@ class ForgeViewModel(
                 val scopedId = providerCredentialId(item.id)
                 val legacyId = providerKeyId(item.name)
                 val (hasScopedKey, hasLegacyKey) = withContext(Dispatchers.IO) {
-                    keyStore.getKey(scopedId) != null to (keyStore.getKey(legacyId) != null)
+                    (keyStore.getKey(scopedId) != null) to (keyStore.getKey(legacyId) != null)
                 }
                 val legacyMarkedAmbiguous = withContext(Dispatchers.IO) {
                     keyStore.isLegacyCredentialAmbiguous(legacyId)
