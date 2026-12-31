@@ -1,5 +1,14 @@
 # ForPrompt Issue #1 — Canonical Gate Ledger
 
+## Superseding diagnostics checkpoint — 2026-12-31 19:38 WIB
+
+- Candidate source/test SHA: `5e9c0f0376bd8ff66bd4233579ce85208d9211f7`.
+- Integration branch is 501 ahead / 0 behind main; main HEAD `ffe58302e0efd9139029c04d5ac4bb5ade87f076` remains unchanged.
+- Android CI #298 / run 52965882829 is in progress on the exact candidate SHA. Static secret/permission policy, Gitleaks, MobSFScan/SAST and Firestore emulator checks have passed. Unit/Robolectric, API24/API25 instrumentation, lint, APK assembly, dependency lock/OSV and API35/Maestro are not yet accepted.
+- One-tap diagnostics UI/exporter commits: `25ef73488a3aca78716d97697dcd8e2183b1dba3`, `0a7167d5cfda49af7d34592b96b313436b15d62f`; archive test: `5e9c0f0376bd8ff66bd4233579ce85208d9211f7`.
+- CI APK source revision is embedded from `GITHUB_SHA`; app report binds it to the run. APK archive includes HTML/JSON/log/performance/security-status/acceptance/checksum files. Screenshots are marked NOT_CAPTURED in-app; CI screenshots are separate and require exact-SHA verification.
+- Physical itel A70 test, APK install, screenshots, runtime profiling and low-RAM acceptance remain external/unverified. Issue #1 stays OPEN.
+
 Last reconciled: 2026-12-31 17:13 WIB
 Live integration recheck before this ledger update: 0a5836c4d7a73c6f9ec5cc648a895c8083869d01 (445 ahead / 0 behind main).
 Repository: https://github.com/bowoheru37-crypto/ForPrompt
@@ -45,6 +54,8 @@ SHA. Queued, failed, cancelled and in-progress runs are not PASS.
 | FP-18 | BLOCKED_EXTERNAL | Physical itel A70 device, docs/evidence/ITEL_A70_OFFLINE_FIELD_TEST.md and docs/runbooks/FP-18-ITEL-A70-FIELD-ACCEPTANCE.md | User-supplied screenshot evidence catalogued in docs/evidence/ITEL_A70_OFFLINE_FIELD_TEST.md (10 PNGs, 686x1536 with SHA-256); runbook commit 48ad007458d6195b5a78a3fc6f1094f67182fae4 | 2026-12-31 | Ten user-supplied screenshots document Local Test Mode, Providers, Create, Runtime Lab, Hub, Chat and Codex; they are functional observations only. No independent device build fingerprint/RAM/chipset or PSS/GC/jank/ANR/OOM/thermal/battery telemetry exists. Runbook defines remaining measurements. Owner: repository owner/device operator. Required: attach real device metrics and exact APK/source hashes. |
 | FP-19 | BLOCKED_EXTERNAL | Non-production Firebase and docs/runbooks/FP-19-FIREBASE-NONPRODUCTION-ACCEPTANCE.md | Runbook commit d30f38452fd8fe5fd01b3d7e79713f12278840d7; Firestore emulator run 52949932516 is not live Firebase evidence | 2026-12-31 | Runbook covers Auth, App Check, rules, two-account isolation, five entity families, offline replay and conflict recovery. Owner: repository owner/Firebase administrator. Required: real non-production project evidence; emulator PASS alone does not qualify. |
 | FP-20 | BLOCKED_EXTERNAL | Production identity/signing/GitHub governance/distribution and docs/runbooks/FP-20-PRODUCTION-RELEASE-GOVERNANCE.md | Runbook commit 98ad228740c8eec95da2ba3cbf14c03f17558cb6; no production signature/settings evidence | 2026-12-31 | Runbook defines app identity, externally signed APK/AAB, branch protection, required checks and distribution evidence. Owner: repository owner/release owner. No settings changed and no production signing claimed. |
+
+| FP-21 | OPEN | HubScreen.kt, OnDeviceDiagnostics.kt, app/build.gradle.kts, OnDeviceDiagnosticsTest.kt | Candidate SHA 5e9c0f0376bd8ff66bd4233579ce85208d9211f7; Android CI 52965882829 IN_PROGRESS | 2026-12-31 | One-tap on-device diagnostics/export implemented; exact source SHA embedded in CI APK; Robolectric archive/manifest test added. Current partial CI: secret policy, Gitleaks, MobSFScan/SAST and Firestore emulator PASS. Unit/Robolectric, API24/25/35, lint/build, dependency/OSV and Maestro pending. Screenshots intentionally NOT_CAPTURED in-app; physical itel A70 unverified. Owner: audit engineer + device operator. Keep open until exact-head CI and physical-device evidence are available. |
 
 ## Already-verified work protection
 

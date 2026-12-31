@@ -1,5 +1,16 @@
 # ForPrompt — Canonical Engineering Worklog
 
+## Superseding checkpoint — 2026-12-31 19:38 WIB
+
+- Integration source/test candidate: `5e9c0f0376bd8ff66bd4233579ce85208d9211f7`; branch: `integration/forprompt-comprehensive-audit`.
+- Main remains `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; compare is 501 ahead / 0 behind, merge base is main. No promotion or merge.
+- One-tap Hub diagnostics UI and `OnDeviceDiagnostics` export service were added in commits `25ef734` and `0a7167d`; the Robolectric archive verification test was added in `5e9c0f0`.
+- CI-built APKs embed `GITHUB_SHA` in `BuildConfig.SOURCE_REVISION`; the on-device JSON report includes that exact source revision. Local builds report `unknown` rather than inventing a revision.
+- The ZIP includes HTML report, JSON results, execution log, performance metrics, limited-scope security status, acceptance summary and SHA-256 manifest. ZIP SHA-256 is displayed in the Hub result. Android 10+ writes to Downloads/ForgeStudio/Diagnostics; API 24–28 writes to app-specific Documents without broad storage permission.
+- Exact-source Android CI #298 (run [52965882829](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52965882829)) is in progress on `5e9c0f0...`. At this checkpoint: static secret/permission policy PASS; Gitleaks PASS; MobSFScan/SAST PASS; Firestore emulator PASS. Unit/Robolectric, API24/API25 instrumentation, lint, APK assembly, dependency reproducibility/OSV and API35/Maestro remain pending.
+- Screenshots are explicitly `NOT_CAPTURED` by the APK to avoid collecting private workspace/account content. CI Maestro screenshots remain separate evidence and must be checked for exact SHA and completeness; no claim is made that the in-app archive contains them.
+- No local Android SDK/emulator or physical device is attached to this execution workspace. Physical itel A70 profiling and APK installation remain unverified. Issue #1 remains OPEN.
+
 > Operational index and execution ledger. Preserve detailed findings and prior snapshots in [Stage 3 Repository Audit](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md); use Git history for immutable historical context.
 
 ## Current repository state — 2026-12-30
