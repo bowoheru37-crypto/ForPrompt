@@ -1418,3 +1418,20 @@ history rewrite, or risk acceptance was performed.
 - Issue #1 remains OPEN. Physical itel A70 profiling, live non-production Firebase, production identity/signing/governance, archive/vault adversarial gaps, complete dependency provenance and release shrink remain outstanding.
 
 The current exact-head CI disposition is not fully green until Android run 52949931948 completes successfully. Earlier green runs for other SHAs are not substitutes.
+
+
+## Superseding live checkpoint — 2026-12-31 (source SHA 6ced4c5)
+
+- Live integration HEAD at this documentation refresh: 4a6249f7926e229f2ecc8ef355f6b185016a2ab5; main HEAD: ffe58302e0efd9139029c04d5ac4bb5ade87f076; compare: 490 ahead / 0 behind. Main is unchanged; open PR count is 0; Issue #1 is the sole open issue.
+- Source/test SHA under current CI: 6ced4c56ec05465f2b39307038a44efdcef538a8. Later integration commits are documentation-only ledger/WORKLOG updates; Android push paths-ignore intentionally skips Markdown-only commits. Do not describe this as a CI run on documentation HEAD.
+- Android run 52955197233: IN PROGRESS. Completed jobs/steps: unit/Robolectric 164 tests (0 failures/errors/skips; artifact 18325662488), lint PASS, debug APK assembly PASS, signing fail-closed guard PASS, Firestore emulator 5/5, API24 10/10 (job 163954345097), API25 10/10 (job 163954344666). API35 instrumented + Maestro remains in progress. Debug APK artifact 18326531742 is 32,177,123 bytes; debug only.
+- Security run 52955197677: SUCCESS on exact source SHA 6ced4c5; Gitleaks full-history, MobSFScan, npm/Gradle lock reproducibility and OSV passed. OSV reports no issues found.
+- Previous Android run 52952841863 on source SHA 6e29d90 had API24/25/35 instrumented 10/10 each; Maestro 4/5 passed. The sole failure was the nested Codex JS Sandbox horizontal selector. Screenshot/hierarchy evidence is artifact 18323999660. Explicit toolbar swipe correction is in test-only commit 6ced4c5; current Maestro result is pending.
+- New FP-09 inventory: npm lock 646 packages, 645 license fields present, fuzzy@0.1.3 missing; Gradle lock 547 coordinates with no embedded license/source metadata. See docs/audits/FP-09-DEPENDENCY-LICENSE-PROVENANCE.md. FP-09 remains OPEN.
+- FP-D01..FP-D10 are DONE_VERIFIED on their current-scope evidence; no implementation was repeated. FP-05 is DONE_VERIFIED. FP-06/07/08/09/10/11/12/13/14/15/16/17 remain OPEN. FP-18/19/20 remain BLOCKED_EXTERNAL.
+- FP-18 has 10 user-supplied itel A70 screenshots catalogued in docs/evidence/ITEL_A70_OFFLINE_FIELD_TEST.md; they document functional observations, not PSS/GC/jank/ANR/OOM/thermal/battery profiling. FP-19 live non-production Firebase and FP-20 production identity/signing/GitHub governance/distribution still lack owner-controlled evidence.
+- Current Maestro journeys still lack an explicit airplane-mode network toggle and process-kill proof. After the current Android run completes, add the narrow offline/process-death journey; do not change app source unless a failing assertion proves a defect.
+- No local Git clone, local Android SDK/emulator, physical device access, live Firebase non-production connector or production signing secret is available in this workspace. Remote GitHub content commits and Issue #1 comments are available. Branch protection read returned no authorized data; no settings were changed.
+- No merge, PR creation, risk acceptance, force-push, history rewrite, branch/file deletion or production release was performed. Issue #1 remains OPEN.
+
+This README/Stage3 checkpoint is a snapshot of the source validation SHA and live branch refs at the time stated above. Re-fetch live refs before any release decision.
