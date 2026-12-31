@@ -51,7 +51,8 @@ internal object BrainContextBuilder {
             ).map { it.item }
         }
 
-        for (item in orderedCandidates.asSequence().take(MAX_CONTEXT_ITEMS * 2)) {
+        for (item in orderedCandidates) {
+            if (included >= MAX_CONTEXT_ITEMS) break
             val category = BrainCategory.safeParse(item.category).name
             val title = normalize(item.title, MAX_TITLE_CHARS).ifBlank { "Untitled entry" }
             val content = normalize(item.content, MAX_ENTRY_CONTENT_CHARS)
