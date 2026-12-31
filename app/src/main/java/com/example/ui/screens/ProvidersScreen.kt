@@ -198,7 +198,7 @@ fun ProvidersScreen(
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Keys are encrypted locally with Android Keystore AES-256-GCM and never leave your phone or sync to Firestore.",
+                        text = "Keys are encrypted locally with Android Keystore AES-256-GCM and are never stored in Firestore. When you use a provider, its key is sent only to that selected endpoint in the HTTPS Authorization header (or the restricted local Ollama endpoint).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
