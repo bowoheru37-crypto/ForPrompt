@@ -740,3 +740,13 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 - New provider suites passed: `ProviderChatProtocolTest` 5/5 and `ProviderCredentialIdTest` 3/3.
 - The exact corrected source SHA remains `5e189086551ca21a7e6d92542ffff9f157feddf7`. Lint remains in progress; debug APK, fail-closed release signing, API 35 instrumentation and instrumentation test for persistent owner-scoped legacy collision markers are pending.
 - Security CI #101 is fully PASS on the same exact source SHA, including clean OSV.
+
+
+## 2026-12-31 — Android #265 pre-instrumentation gate checkpoint
+- Exact tested source SHA: `5e189086551ca21a7e6d92542ffff9f157feddf7`.
+- Android CI #265 [run 52876523287](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52876523287): 154 unit/Robolectric tests passed (0 failures/errors/skips); Android lint passed; ephemeral debug keystore creation passed; debug APK assembly and artifact upload passed; release signing fail-closed guard passed with no release secrets; emulator KVM/boot configuration step passed. Both Android and Firestore jobs have passed all these gates.
+- The only active Android step is `Run Android instrumented tests (API 35 emulator)`; it has not completed, so no instrumentation result is claimed. The Android workflow remains IN PROGRESS.
+- Security CI #101 [run 52876523598](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52876523598) completed SUCCESS on the exact same source SHA: npm/Gradle lock reproducibility, Firestore, Gitleaks, MobSFScan/SAST and OSV.
+- Latest branch reconciliation: `integration/forprompt-comprehensive-audit` is 367 ahead / 0 behind `main`; merge base is main SHA `ffe58302e0efd9139029c04d5ac4bb5ade87f076`. Current integration HEAD before this docs-only update: `a8b63254539ff4ba476bb9fe40554b863f66ebd4`. Only two branches exist, both unprotected; issue #1 is sole open issue; no open PRs. Main remains unchanged.
+- Physical itel A70 profiling, API 24/25 + Maestro, live provider contract/rate-limit/credential rotation, configured Firebase account switch/offline replay, extended adversarial DNS/archive/vault tests, residual manual SAST/license/provenance, production identity/signing and branch-protection/required-check governance remain open.
+- Do not close Issue #1 or promote integration until API 35 instrumentation completes and all remaining acceptance evidence has been reviewed.
