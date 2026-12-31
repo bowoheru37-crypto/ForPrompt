@@ -1042,3 +1042,9 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 
 ### Provider implementation validation — 2026-12-31
 Android CI #265 has 154 unit/Robolectric tests passed with zero failures, errors or skips; the new provider protocol and connector-key isolation suites passed 5/5 and 3/3 respectively. Security CI #101 fully passed on the same corrected source SHA. Android lint, APK/signing and API 35 instrumentation are still pending. See [WORKLOG.md](../../WORKLOG.md).
+
+
+### Latest Android gate state — 2026-12-31
+- Android #265 source SHA `5e189086551ca21a7e6d92542ffff9f157feddf7`: 154 unit/Robolectric tests PASS, lint PASS, debug APK build/upload PASS, release-signing fail-closed PASS, emulator setup PASS.
+- API 35 instrumented tests remain IN PROGRESS and must not be counted as passed yet.
+- Security #101 is fully PASS on the same source SHA including OSV. See [WORKLOG.md](../../WORKLOG.md).
