@@ -1083,3 +1083,13 @@ Android CI #265 has 154 unit/Robolectric tests passed with zero failures, errors
 
 ### Remaining acceptance
 Physical itel A70 telemetry and sustained performance; API 24/25 and complete Maestro journeys; configured live Firebase/Auth/App Check/Firestore and account-switch/offline replay; expanded DNS/SSRF/archive/vault adversarial cases; residual manual SAST, license and dependency provenance review; production identity/signing; and branch-protection/required-check governance remain open. Keep Issue #1 open and do not promote integration to `main` until the remaining evidence is complete and owner authorization is explicit.
+
+ 
+## 2026-12-31 — Vault rotation and Android minimum API follow-up
+- Audited the existing owner-scoped vault rotation path. Its candidate alias previously used `System.currentTimeMillis()`; two rotations within one millisecond could calculate the same alias, causing the second rotation to fail its duplicate-alias guard.
+- Corrected the existing expression to use a UUID-based alias and extended the existing instrumented rotation/isolation test to perform two consecutive rotations without adding another test class or runtime component.
+- Extended the existing Android CI workflow with a matrix for API 24 and API 25 instrumented tests while retaining API 35. The goal is to test minSdk compatibility in the hosted emulator. It does not substitute for a physical low-end phone.
+- Exact source/workflow SHA `978d063f94d9c332cfcadb932228b962445b5686`: Android CI #268 running; Firestore job passed; API 25 instrumented test execution began; API 24 SDK installation and Android build setup were ongoing at the checkpoint. Security CI #104 pending. The superseded #266/#267 and #102/#103 attempts are not counted.
+- Latest repository inventory at this checkpoint: integration 377 ahead / 0 behind `main`; `main` unchanged at `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; only Issue #1 open; no open PRs. GitHub reports both branches unprotected, empty rulesets, and no required status checks.
+- No branch protection was changed because the available connection exposes read access to governance state but no branch-protection mutation operation. Keep promotion blocked by process until required checks and protection are configured.
+- Still open: exact-source Android and Security CI; physical itel A70 RAM/GC/jank/thermal/battery/ANR/OOM/lifecycle evidence; full Maestro; live Firebase/account-switch/offline replay; adversarial endpoint/archive/vault; manual SAST/license/provenance; final dead-code/duplicate responsibility review; production identity/signing and branch governance.
