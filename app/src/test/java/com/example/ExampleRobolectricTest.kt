@@ -61,7 +61,7 @@ class ExampleRobolectricTest {
     assertEquals("Dreamy", score.mood)
     assertEquals("Am - F - C - G", score.chords)
     assertTrue(score.abcNotation.startsWith("X:1"))
-    assertTrue(score.abcNotation.contains("\\n"))
+    assertTrue("ABC notation fallback must contain real line breaks", score.abcNotation.contains("\n"))
     assertEquals(listOf(130.0, 440.0, 1_047.0), score.notesHz)
   }
 
@@ -69,8 +69,8 @@ class ExampleRobolectricTest {
   fun musicScoreParserCapsNotesAndFallsBackWhenNoValidFrequencyExists() {
     val service = GeminiService()
     val rawNotes = (1..80).joinToString(",") { "440" }
-    assertEquals(64, service.parseMusicScoreJson("{\\"notesHz\\":[$rawNotes]}").notesHz.size)
-    val fallback = service.parseMusicScoreJson("{\\"notesHz\\":[\\"NaN\\",\\"Infinity\\",0,-1]}")
+    assertEquals(64, service.parseMusicScoreJson("""{"notesHz":[$rawNotes]}""").notesHz.size)
+    val fallback = service.parseMusicScoreJson("""{"notesHz":["NaN","Infinity",0,-1]}""")
     assertEquals(8, fallback.notesHz.size)
   }
 
