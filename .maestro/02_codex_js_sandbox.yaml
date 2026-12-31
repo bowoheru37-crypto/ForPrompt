@@ -18,7 +18,7 @@ name: Codex Sandboxed JS Debugger
 - tapOn:
     id: "codex_editor_input"
 - eraseText: 1000
-- inputText: "<script>console.log('sandbox-source-ready')</script>"
+- inputText: "<script>window.__forgeSourceExecuted = true;</script>"
 - hideKeyboard
 - scrollUntilVisible:
     element:
@@ -27,7 +27,7 @@ name: Codex Sandboxed JS Debugger
 - tapOn:
     id: "codex_sandbox_expr_input"
 - eraseText
-- inputText: "console.log(2 + 40)"
+- inputText: "window.__forgeSourceExecuted ? 40 + 2 : 0"
 - hideKeyboard
 - scrollUntilVisible:
     element:
@@ -41,7 +41,7 @@ name: Codex Sandboxed JS Debugger
     direction: DOWN
 - assertVisible:
     id: "codex_sandbox_output_text"
-- assertVisible: "42"
+- assertVisible: "[eval] 42"
 - takeScreenshot: 02-codex-js-sandbox-output
 - scrollUntilVisible:
     element:
