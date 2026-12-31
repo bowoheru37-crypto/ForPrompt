@@ -114,9 +114,9 @@ fun ProvidersScreen(
                     Text("Generation routing", style = MaterialTheme.typography.titleSmall)
                     Text(
                         "Text-only generation in Studio, Chat, Web/Game, Codex, Skills, and runtime code fixes routes to the selected enabled OpenAI-compatible profile. " +
-                            "External calls use bounded chat-completions requests and return a completed response (not token streaming). " +
+                            "External calls use bounded chat-completions requests and return a completed response (not token streaming). Prompts and included recent chat history are sent to the selected endpoint; review its privacy and retention terms. " +
                             "Attachments, image generation, audio/video analysis, music composition, and Search-grounded mode require Firebase AI Logic. " +
-                            "Provider credentials remain in the device-local encrypted vault; redirects are disabled.",
+                            "Provider credentials remain in the device-local encrypted vault until sent to the selected endpoint; redirects are disabled.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
