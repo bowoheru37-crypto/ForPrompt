@@ -516,3 +516,13 @@ The current exact-head CI disposition is not fully green until Android run 52949
 - No merge, PR creation, risk acceptance, force-push, history rewrite, branch/file deletion or production release was performed. Issue #1 remains OPEN.
 
 This README/Stage3 checkpoint is a snapshot of the source validation SHA and live branch refs at the time stated above. Re-fetch live refs before any release decision.
+
+
+## Superseding verified status — 2027-01-01
+
+- Active audit branch: `integration/forprompt-comprehensive-audit`; live HEAD at this checkpoint: `ac2e247516a1cca11bf8acd9891db394f7092e92`. `main` remains `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; integration is 542 commits ahead / 0 behind, with main as merge base. No merge or promotion was performed.
+- Android CI run [53006703169](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/53006703169), attempt 2, completed SUCCESS on application/test SHA `1e44b60016b58ed18bf22bbf5241fca8de7b44c2`. Unit/Robolectric: 165/165; API24: 10/10; API25: 10/10; API35: 10/10; Maestro: 5/5; lint, debug APK assembly, release-signing fail-closed, Firestore emulator, Gitleaks, Kotlin/XML SAST, dependency lock validation and OSV all passed.
+- API25 retry report artifact [18348306374](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/53006703169) was inspected: JUnit XML records 10 tests, 0 failures/errors/skips. The initial API25 emulator/ADB install failure was transient and is superseded by the successful retry.
+- Debug APK artifact `18347775972`: 33,430,592 bytes; SHA-256 `4ef9a98ad83b02bef1a91062de198588cf0f6d8189afbe6c6a7832278068cfc7`. Consolidated QA evidence artifact `18348406003`: 125 files, 5 screenshots and 1 APK. Debug build only; not production signed.
+- The tested source/test SHA is 10 commits behind the live integration HEAD; comparison confirms only WORKLOG and canonical LEDGER changed after that source SHA before this README/Stage 3 documentation sync. No app, test, workflow or dependency change after the validated source.
+- Remaining release gates: FP-06..FP-17 review/coverage tasks and external FP-18 physical itel A70 performance/thermal acceptance, FP-19 live non-production Firebase acceptance, and FP-20 production identity/signing/governance. Hosted CI does not prove these. Issue #1 remains OPEN; do not promote to main until all mandatory gates are evidenced and explicitly authorized.
