@@ -665,7 +665,7 @@ class ForgeViewModel(
                     prompt = clean,
                     code = finalCode,
                     language = lang,
-                    modelName = GeminiService.MODEL_HYDROGEN,
+                    modelName = selectedTextModelName(),
                     tags = listOf(kind.label.lowercase())
                 )
                 saveRes.onSuccess { id ->
@@ -910,7 +910,7 @@ class ForgeViewModel(
                     prompt = clean,
                     code = html,
                     language = "html",
-                    modelName = GeminiService.MODEL_HYDROGEN,
+                    modelName = selectedTextModelName(),
                     tags = listOf(if (isGame) "game" else "web", "html5")
                 )
                 res.onSuccess { id ->
@@ -966,7 +966,7 @@ class ForgeViewModel(
                     prompt = clean,
                     code = result,
                     language = "markdown",
-                    modelName = GeminiService.MODEL_HYDROGEN,
+                    modelName = selectedTextModelName(),
                     tags = listOf("audio", "tts")
                 )
             } catch (e: CancellationException) {
@@ -1109,7 +1109,7 @@ class ForgeViewModel(
                     code = out,
                     language = "markdown",
                     aspectRatio = aspectRatio,
-                    modelName = GeminiService.MODEL_HYDROGEN,
+                    modelName = selectedTextModelName(),
                     tags = listOf("video", aspectRatio)
                 )
             } catch (e: CancellationException) {
@@ -1345,7 +1345,7 @@ class ForgeViewModel(
                     prompt = cleanInput,
                     code = codeToSave,
                     language = lang,
-                    modelName = GeminiService.MODEL_HYDROGEN,
+                    modelName = selectedTextModelName(),
                     tags = listOf("skill", "pipeline")
                 ).onSuccess { id ->
                     _selectedProjectId.value = id
