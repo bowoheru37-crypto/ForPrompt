@@ -1457,3 +1457,13 @@ This README/Stage3 checkpoint is a snapshot of the source validation SHA and liv
 - The latest branch HEAD is a documentation-only descendant of the tested source SHA; current comparison shows only WORKLOG and FP-12 audit/ledger documentation changed after the test commit. Exact final CI acceptance remains pending until all jobs conclude and reports are inspected.
 - FP-02/FP-03 remain DONE-VERIFIED on prior green run `53006703169`. FP-12 is IN-PROGRESS: new unit tests pass, but API24/API25/API35 and overall run acceptance are not yet closed; NAT64/translation-range and redirect-chain gaps remain.
 - Physical itel A70 telemetry, live non-production Firebase acceptance, release identity/signing/governance and the other open audit gates remain outstanding. Hosted CI does not prove these external gates.
+
+
+## Superseding live validation checkpoint — 2027-01-01 (CI 53011767388)
+
+- Live Git compare: integration 568 ahead / 0 behind main; merge base is main `ffe58302e0efd9139029c04d5ac4bb5ade87f076`. The older branch counts and CI checkpoints in this document remain historical snapshots.
+- Exact FP-12 test SHA `077f81a86b9586279da403e17d8696c2908dadce`: JUnit 167/167 PASS, including DNS rebinding and IPv4-mapped IPv6 loopback regressions. API35, API25, lint/build, signing guard, Firestore emulator, Maestro 5/5, Gitleaks, Kotlin/XML SAST, lock reproducibility and OSV passed on the exact-source run.
+- API24 initial attempt failed during split-APK installation after ADB/emulator console failures and `ShellCommandUnresponsiveException`; no test assertion ran. This is classified as infrastructure failure. Retry job `164187888326` is running; API24 remains unaccepted until retry results and report are inspected.
+- Run `53011767388` remains IN-PROGRESS; standalone Security run `53011767191` was cancelled, but security jobs embedded in the Android run passed. Do not report the whole workflow as green yet.
+- FP-12 remains IN-PROGRESS for NAT64/translation-range and redirect-chain integration tests. FP-18/19/20 remain BLOCKED-EXTERNAL. FP-08 remains BLOCKED-EXTERNAL pending owner backup-policy decision. Other open gates are recorded in the canonical `docs/audits/LEDGER.md` and `WORKLOG.md`.
+- No main promotion or history/branch/file deletion. Issue #1 remains OPEN.
