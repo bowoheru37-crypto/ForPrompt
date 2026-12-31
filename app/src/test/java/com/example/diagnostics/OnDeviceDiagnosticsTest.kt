@@ -5,6 +5,7 @@ import android.os.Environment
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.util.zip.ZipFile
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -44,8 +45,9 @@ class OnDeviceDiagnosticsTest {
                 "SHA256SUMS.txt"
             ).forEach { name -> assertNotNull("Missing archive entry $name", zip.getEntry(name)) }
             val report = zip.getInputStream(zip.getEntry("test-results.json")).bufferedReader().use { it.readText() }
-            assertTrue(report.contains("forgestudio.on-device-diagnostics/v1"))
-            assertTrue(report.contains("sourceRevision"))
+            val reportJson = JSONObject(report)
+            assertEquals("forgestudio.on-device-diagnostics/v1", reportJson.getString("schema"))
+            assertTrue(reportJson.getJSONObject("app").has("sourceRevision"))
             val manifest = zip.getInputStream(zip.getEntry("SHA256SUMS.txt")).bufferedReader().use { it.readText() }
             assertTrue(manifest.contains("Complete_Test_Report.html"))
         }
