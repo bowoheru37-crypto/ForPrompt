@@ -304,3 +304,7 @@ The provider protocol test suite now uses `RobolectricTestRunner` explicitly bec
 - Custom-provider credentials now use SHA-256 slots derived from stable connector IDs rather than normalized display names. Owner-scoped persistent collision markers prevent ambiguous legacy name-derived keys from being silently reassigned; instrumented coverage verifies persistence and account isolation.
 - npm override and committed lockfile now resolve `glob@15.0.20`, `minimatch@11.0.31`, and `path-scurry@4.1.8`. The lock was generated with Node 24 and `npm ci` passed in the temporary refresh workflow; that workflow has been removed after importing the lockfile.
 - Android CI #263 and Security CI #99 are validating exact source SHA `57dad03284cc3ed9283094f272a96dc2f3facc78`; results are pending. Do not infer PASS until both workflows complete.
+
+
+### Android CI correction — 2026-12-31
+Android CI #264 found an operator-precedence compile error in two Boolean Pair expressions used by provider credential cleanup. Both operands are now parenthesized explicitly in `ForgeViewModel.kt` (commit `5e189086551ca21a7e6d92542ffff9f157feddf7`). Android CI #265 and Security CI #101 are queued on that exact SHA. Security CI #100 passed (including OSV) on prior source SHA `5cbed660c5bd1114e2576268858f3994e8bb5b5c`; do not treat that as validation of the final code correction.
