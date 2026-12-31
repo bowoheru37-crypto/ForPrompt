@@ -1108,3 +1108,8 @@ Keep Issue #1 open. Next priority: obtain a fresh exact-source Android CI run an
 The archived failure screenshot from Maestro artifact 18325908423 showed the test was launched with the default HTML document, which had no inline JavaScript. The probe input alone cannot make an empty extracted HTML script executable; the application correctly returned an error. This is a test-fixture defect distinct from the previously fixed missing output panel.
 
 Follow-up source commit 279a60086666a4d761cbf98080abe69f4c8c10ac updates the Codex sandbox journey to place a valid inline script in the editor, execute the probe, scroll to the output panel, assert the expected value, and capture the screenshot. The prior Android run 52959488126 was superseded before completion and is not accepted. The new Android run 52959791817 is pending on this exact test commit; security run 52959791865 is also pending/cancelled subject to the reusable security job in the Android run. Do not mark FP-02/FP-03/FP-05/FP-06 complete until exact-head CI and evidence-bundle contents are inspected.
+
+
+## Final Maestro setup ordering correction — 2026-12-31
+
+The sandbox panel must be opened before editing the Codex HTML fixture and before locating the probe field. Follow-up commit 9c7a9a67fd30c631639a1196ab4aa986b2b75ab0 orders the flow as: open sandbox → set valid inline HTML script → return to probe → run → scroll to visible output → assert 42 → capture screenshot. This avoids attempting to locate a hidden sandbox control. New Android CI run 52959999528 and security run 52959999474 are queued on the corrected exact source/test SHA. Prior run 52959791817 is not accepted because it used the earlier flow ordering.

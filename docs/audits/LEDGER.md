@@ -103,3 +103,11 @@ repository owner's explicit authorization and required evidence.
 | Root-cause confirmation | DONE_ANALYSIS | Screenshot and command trace in prior Maestro artifact 18325908423 show default HTML had no inline JS; probe alone could not execute. Application correctly returned an empty-source error. |
 | Test-fixture correction | COMMITTED_PENDING_CI | Commit 279a60086666a4d761cbf98080abe69f4c8c10ac inserts a valid inline script into the Codex editor, runs the probe, scrolls to output, asserts 42 and captures screenshot. |
 | Current acceptance run | PENDING | Android run 52959791817 targets 279a60086666a4d761cbf98080abe69f4c8c10ac. Previous run 52959488126 was superseded before completion and is not accepted. Inspect nested security jobs and evidence-bundle artifact. |
+
+
+## 2026-12-31 — Maestro flow ordering correction
+
+| Scope | Status | Evidence / next action |
+|---|---|---|
+| Sandbox visibility ordering | COMMITTED_PENDING_CI | Commit 9c7a9a67fd30c631639a1196ab4aa986b2b75ab0 opens the sandbox before editing the HTML fixture and returning to the probe field. |
+| Exact-head test | PENDING | Android run 52959999528 and security run 52959999474 target the corrected commit. Previous run 52959791817 used the earlier fixture ordering and is not accepted. |
