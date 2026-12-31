@@ -1186,3 +1186,11 @@ The canonical ledger now consistently defines the six allowed current task statu
 - Added stable ledger task FP-23 after searching existing IDs; no duplicate ID existed. Existing `BrainContextBuilder` is bounded, sanitized and injection-framed, but it selects the first 12 enabled entries in supplied list order and does not receive the current prompt. Existing tests cover framing, deduplication, malformed/disabled entries and size budgets, not relevance ordering.
 - FP-23 is OPEN. Proposed minimal implementation: deterministic bounded lexical ranking using the current user query, stable tie order, fallback to existing order when no tokens match, and prompt propagation through existing call sites. Preserve owner-scoped Room data flow, untrusted JSON framing and existing method/constructor compatibility; no dependency or semantic-model call.
 - No source code changed in this audit checkpoint. Implement only after the current exact-head CI result is known, then add focused tests and update ledger/WORKLOG before the next batch.
+
+
+## Exact-head CI progress — Hub test sequencing failure — 2026-12-31
+
+- Android CI run `53002080752` validates source/test SHA `94f06d4b7abdb7d9b1531065a9cbc5798986a967`. JUnit artifact `18345081798` independently inspected: 165 tests, 0 failures, 0 errors, 0 skipped. The diagnostics JSON structural assertion passes.
+- On the same run, static secret/permission policy, lint, debug APK assembly, release signing fail-closed guard, Firestore emulator, Gitleaks, MobSFScan/SAST, npm/Gradle lock reproducibility and OSV all passed. Debug APK artifact `18345561922` is 32,195,769 bytes (debug only).
+- API24 job `164110700693` failed one Hub instrumentation test. Log proves the test scrolls to the Sync card after returning, then fails to scroll back to the next destination card before clicking `open_brain_screen_card`. This is a test sequence defect introduced by FP-22, not yet evidence of an app navigation defect. API25 and API35/Maestro remain in progress at this checkpoint.
+- FP-22 remains IN-PROGRESS. Next minimal correction: call `performScrollToNode(hasTestTag(cardTag))` on `hub_content_list` before each destination click. Do not remove destination assertions or relax the test.
