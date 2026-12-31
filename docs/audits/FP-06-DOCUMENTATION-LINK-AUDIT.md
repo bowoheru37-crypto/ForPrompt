@@ -1,27 +1,30 @@
 # FP-06 — Markdown link audit
 
-- Review date: 2026-12-31
+- Review date: 2027-01-01
 - Branch: integration/forprompt-comprehensive-audit
-- Source tree snapshot: 6e29d902e0346fae220d2289946896f2c1312b8f
-- Files scanned: all 21 tracked Markdown files in the snapshot (README, WORKLOG, 17 docs and 2 visual lexicon Markdown assets).
-- Scope: Markdown relative-link syntax and repository target existence. External HTTP reachability and non-Markdown references are not covered.
+- Current tree snapshot: `2c332c2c585416a03ef0b39889d5a5a6cbf57f4e`
+- Files scanned: all 24 tracked Markdown files in the current recursive Git tree (README, WORKLOG, audit/runbook/evidence/planning docs and 2 Visual Lexicon Markdown assets).
+- Scope: Markdown link syntax and repository-relative target existence. External HTTP(S) reachability and non-Markdown references are separate checks.
 
-## Findings and repair
+## Historical repair
 
-Two malformed Markdown links were found, both pointing to the historical CI run 52735692475:
+Two malformed Markdown links to historical CI run 52735692475 were found and repaired in the earlier 21-file snapshot:
 - WORKLOG.md line 142
 - docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md line 540
 
-The URL was incorrectly wrapped in inline-code backticks inside the Markdown link destination. Both were corrected to standard Markdown link syntax. The URL and historical run identity were preserved; no run status was changed or implied.
+The URL was incorrectly wrapped in inline-code backticks inside the Markdown link destination. Both were corrected to standard Markdown link syntax. Historical run identity and status were preserved.
 
-## Result
+## Current tree result
 
-After the correction, the scanned Markdown relative-link targets resolve to tracked repository paths. No other broken relative Markdown links were found in the 21-file snapshot.
+- Markdown link occurrences: 200.
+- Repository-relative link occurrences: 40; all 40 resolve to tracked repository paths (0 missing targets).
+- HTTP(S) link occurrences: 160. Reachability, redirect destinations, canonical URL changes and content freshness have not yet been checked; no external URL is declared valid based only on syntax.
+- No broken relative Markdown target was found in this current tree snapshot.
 
 ## Remaining scope
 
-- External URL status/redirect checks are not complete.
-- Typo, terminology, model-name and API-name review across all non-Markdown source/config files is not complete.
+- External HTTP(S) reachability and redirect checks remain incomplete.
+- Typo, terminology, model-name, API-name and stale-claim review across non-Markdown source/config files remains incomplete.
 - Links embedded in HTML, XML, YAML, source strings, generated assets and dynamic UI are outside this pass.
 
-Keep FP-06 OPEN until external link reachability and the broader terminology/file audit are completed. Only the two proven malformed links were changed.
+Keep FP-06 IN-PROGRESS until the remaining external and non-Markdown checks are complete. No source files or external link targets were changed in this scan.
