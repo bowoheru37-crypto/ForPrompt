@@ -290,3 +290,7 @@ These are foundations, not a complete physics solver, scheduler, allocator, rend
 - Implemented bounded OpenAI-compatible text/chat completions through the selected enabled provider profile on the integration branch. Credentials remain in the device Keystore vault until sent to the chosen endpoint; remote endpoints are HTTPS-only, local Ollama remains loopback-only, and redirects are disabled.
 - Studio, text chat, Web/Game, Codex, Skills, storyboard/TTS text and runtime code-fix use the chosen provider. Attachments, image/audio/video/music and Search mode remain Firebase AI Logic capabilities. Custom-provider completions currently return a completed response rather than token streaming.
 - Regression tests were added. Exact-source Android CI #245 and Security CI #81 on source SHA `c3396f5321ed93e0c8553940e02d363c3688eeb7` are not yet fully green; see [WORKLOG](WORKLOG.md) and [Issue #1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1). Keep main unchanged until validation and remaining device/live-provider acceptance finish.
+
+
+### CI correction — provider routing (2026-12-31)
+Android CI #245 found a Kotlin return-type mismatch at the new provider transport boundary (`Result<String>` vs declared `String`). The boundary now unwraps the cancellation-preserving result with `getOrThrow()` in commit `8ec19837e91380c8aac007143a599edccab43db2`. Android CI #246 and Security CI #82 are queued on that exact SHA; no new PASS is claimed yet.
