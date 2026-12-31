@@ -1032,3 +1032,9 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 - Security CI #100 passed on `5cbed660c5bd1114e2576268858f3994e8bb5b5c`, including clean OSV after `glob@15.0.20` lock regeneration.
 - Android CI #264 found only a Kotlin operator-precedence compile failure in two vault cleanup Pair expressions; both corrected in `5e189086551ca21a7e6d92542ffff9f157feddf7`.
 - Android #265 and Security #101 are queued for exact corrected SHA `5e189086551ca21a7e6d92542ffff9f157feddf7`. Keep Issue #1 open; no promotion to main.
+
+
+### Exact-source CI reconciliation — 2026-12-31
+- Security CI #101 is **SUCCESS** on `5e189086551ca21a7e6d92542ffff9f157feddf7`: lock reproducibility, Firestore, Gitleaks, MobSFScan/SAST and OSV all passed.
+- Android CI #265 on the same SHA remains in unit/Robolectric; later Android gates are pending. Keep Issue #1 open until full Android validation and non-CI product acceptance complete.
+- See [WORKLOG.md](../../WORKLOG.md) for exact run links and remaining gates.
