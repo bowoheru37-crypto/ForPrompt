@@ -541,8 +541,11 @@ class ForgeViewModel(
      * no other enabled/disabled provider profile without a connector-scoped secret can
      * still reference that same legacy slot. Ambiguous legacy keys are never guessed.
      */
-    private suspend fun resolveProviderCredential(provider: CachedConnectorEntity): String? =
-        withContext(Dispatchers.IO) {
+    private suspend fun resolveProviderCredential(provider: CachedConnectorEntity): String? {
+        require(provider.userId == userId && provider.kind == ConnectorKind.PROVIDER.name) {
+            "Provider credentials can only be accessed by their owning workspace."
+        }
+        return withContext(Dispatchers.IO) {
             if (!provider.hasKey) return@withContext null
 
             val scopedId = providerCredentialId(provider.id)
@@ -576,6 +579,7 @@ class ForgeViewModel(
             }
             legacyKey
         }
+    }
 
     private suspend fun hasOtherLegacyProviderCredentialConsumer(
         provider: CachedConnectorEntity
@@ -1646,6 +1650,11 @@ class ForgeViewModel(
 
     fun testProvider(item: CachedConnectorEntity) {
         viewModelScope.launch {
+            if (item.userId != userId || item.kind != ConnectorKind.PROVIDER.name) {
+                _providerTestResult.value = _providerTestResult.value +
+                    (item.id to "Provider does not belong to the active workspace.")
+                return@launch
+            }
             _providerTestResult.value = _providerTestResult.value + (item.id to "Testing…")
             try {
                 val apiKey = resolveProviderCredential(item)
@@ -1663,6 +1672,10 @@ class ForgeViewModel(
 
     fun rotateProviderKey(item: CachedConnectorEntity, newKey: String) {
         viewModelScope.launch {
+            if (item.userId != userId || item.kind != ConnectorKind.PROVIDER.name) {
+                _toastMessage.value = "This provider does not belong to the active workspace."
+                return@launch
+            }
             val keyId = providerCredentialId(item.id)
             val saved = withContext(Dispatchers.IO) { keyStore.saveKey(keyId, newKey) }
             if (!saved) {
@@ -1691,6 +1704,10 @@ class ForgeViewModel(
 
     fun removeProviderKey(item: CachedConnectorEntity) {
         viewModelScope.launch {
+            if (item.userId != userId || item.kind != ConnectorKind.PROVIDER.name) {
+                _toastMessage.value = "This provider does not belong to the active workspace."
+                return@launch
+            }
             val scopedId = providerCredentialId(item.id)
             val legacyId = providerKeyId(item.name)
             val (hasScopedKey, hasLegacyKey) = withContext(Dispatchers.IO) {
@@ -1758,6 +1775,10 @@ class ForgeViewModel(
 
     fun toggleConnector(item: CachedConnectorEntity) {
         viewModelScope.launch {
+            if (item.userId != userId) {
+                _toastMessage.value = "Connector does not belong to the active workspace."
+                return@launch
+            }
             if (item.enabled && activeProviderId.value == item.id) {
                 preferences.setActiveProvider("firebase_ai_logic")
                 _toastMessage.value = "Provider disabled; text generation returned to Firebase AI Logic."
@@ -1768,6 +1789,10 @@ class ForgeViewModel(
 
     fun deleteConnector(item: CachedConnectorEntity) {
         viewModelScope.launch {
+            if (item.userId != userId) {
+                _toastMessage.value = "Connector does not belong to the active workspace."
+                return@launch
+            }
             val isProvider = ConnectorKind.safeParse(item.kind) == ConnectorKind.PROVIDER
             if (isProvider) {
                 val scopedId = providerCredentialId(item.id)
