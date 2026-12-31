@@ -74,7 +74,23 @@ class PolyglotRuntimeEngine(context: Context) {
         customSandboxUrl: String = "",
         sandboxApiKey: String? = null
     ): ExecutionResult {
-        val cleanCode = code.take(MAX_CODE_CHARS)
+        val cleanCode = code
+        if (cleanCode.length > MAX_CODE_CHARS || stdin.length > 16_000) {
+            return ExecutionResult(
+                language = language,
+                modeUsed = "NONE",
+                compilerName = language.label,
+                stdout = "",
+                stderr = if (cleanCode.length > MAX_CODE_CHARS) {
+                    "Source code exceeds the 100,000 character execution limit. No source was truncated or compiled."
+                } else {
+                    "Standard input exceeds the 16,000 character execution limit. No input was truncated or submitted."
+                },
+                exitCode = 1,
+                elapsedMs = 0L,
+                ok = false
+            )
+        }
         if (cleanCode.isBlank()) {
             return ExecutionResult(
                 language = language,
@@ -129,7 +145,19 @@ class PolyglotRuntimeEngine(context: Context) {
         stdin: String = "",
         probeExpr: String = ""
     ): ExecutionResult {
-        val cleanCode = code.take(MAX_CODE_CHARS)
+        val cleanCode = code
+        if (cleanCode.length > MAX_CODE_CHARS) {
+            return ExecutionResult(
+                language = RuntimeLanguage.NODE_JS,
+                modeUsed = "ON-DEVICE",
+                compilerName = "Chromium V8 + Node.js Shims",
+                stdout = "",
+                stderr = "Source code exceeds the 100,000 character execution limit. No source was truncated or executed.",
+                exitCode = 1,
+                elapsedMs = 0L,
+                ok = false
+            )
+        }
         if (cleanCode.isBlank()) {
             return ExecutionResult(
                 language = RuntimeLanguage.NODE_JS,
@@ -144,8 +172,8 @@ class PolyglotRuntimeEngine(context: Context) {
         }
         return jsWasm.runNodeJs(
             code = cleanCode,
-            stdin = stdin.take(16_000),
-            probeExpr = probeExpr.take(4_000)
+            stdin = stdin,
+            probeExpr = probeExpr
         )
     }
 
