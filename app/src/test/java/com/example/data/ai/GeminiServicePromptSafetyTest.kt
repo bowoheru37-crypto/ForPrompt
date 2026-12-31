@@ -107,8 +107,8 @@ class GeminiServicePromptSafetyTest {
             query = "How should Kotlin Room migration be tested?"
         )
 
-        val roomIndex = injected.indexOf("\\"title\\":\\"Room migration\\"")
-        val generalIndex = injected.indexOf("\\"title\\":\\"General notes\\"")
+        val roomIndex = injected.indexOf("\"title\":\"Room migration\"")
+        val generalIndex = injected.indexOf("\"title\":\"General notes\"")
         assertTrue("Relevant Room entry should be included", roomIndex >= 0)
         assertTrue("Relevant entry should rank before unrelated entry", roomIndex < generalIndex)
     }
@@ -123,7 +123,7 @@ class GeminiServicePromptSafetyTest {
             query = "Room"
         )
 
-        val firstIndex = injected.indexOf("\\"title\\":\\"Room notes\\"")
+        val firstIndex = injected.indexOf("\"title\":\"Room notes\"")
         val secondContentIndex = injected.indexOf("second stable entry")
         assertTrue(firstIndex >= 0)
         assertTrue(secondContentIndex > firstIndex)
