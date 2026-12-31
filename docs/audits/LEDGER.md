@@ -58,9 +58,7 @@ Live main HEAD: ffe58302e0efd9139029c04d5ac4bb5ade87f076
 Compare: 437 ahead / 0 behind; merge base = main HEAD.
 Issue #1: OPEN. No open PRs were returned by the live issue search.
 
-Only allowed statuses: DONE-VERIFIED, DONE-UNVERIFIED, OPEN,
-BLOCKED-EXTERNAL, BLOCKED-EXTERNAL. Evidence must match the exact
-SHA. Queued, failed, cancelled and in-progress runs are not PASS.
+Only allowed current task statuses: DONE-VERIFIED, DONE-UNVERIFIED, IN-PROGRESS, OPEN, BLOCKED-EXTERNAL, SUPERSEDED. Historical run conclusions are evidence outcomes, not task statuses. Evidence must match the exact SHA. Queued, failed, cancelled and in-progress runs are not PASS.
 
 | Task ID | Status | Scope file | Bukti SHA dan run ID | Tanggal | Catatan |
 |---|---|---|---|---|---|
