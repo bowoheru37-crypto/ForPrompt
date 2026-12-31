@@ -316,3 +316,7 @@ Security CI #101 passed on source SHA `5e189086551ca21a7e6d92542ffff9f157feddf7`
 
 ### Android unit/Robolectric result — 2026-12-31
 Android CI #265 has completed the unit/Robolectric task with **154 tests, 0 failures, 0 errors, 0 skipped** (25 suites), including ProviderChatProtocolTest 5/5 and ProviderCredentialIdTest 3/3. Android lint is still running; APK, signing guard and API 35 instrumented tests remain pending. Security CI #101 is fully PASS on the same source SHA.
+
+
+### Android build checkpoint — 2026-12-31
+On exact source SHA `5e189086551ca21a7e6d92542ffff9f157feddf7`, Android CI #265 has passed 154/154 unit/Robolectric tests, lint, debug APK assembly/upload, fail-closed release-signing guard and API 35 emulator/KVM setup. The instrumented API 35 test step remains in progress; it is not yet counted as a pass. Security CI #101 passed all checks including OSV on the same SHA. Integration is 367 ahead / 0 behind main; main unchanged. See [WORKLOG](WORKLOG.md) and [Issue #1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1).
