@@ -1270,3 +1270,11 @@ The canonical ledger now consistently defines the six allowed current task statu
 - Debug APK artifact `18347775972`: 33,430,592 bytes, SHA-256 `4ef9a98ad83b02bef1a91062de198588cf0f6d8189afbe6c6a7832278068cfc7`. Consolidated QA artifact `18348406003`: 125 evidence files, 5 screenshots and 1 APK; API25 report artifact `18348306374`.
 - Current live refs: integration `ac2e247516a1cca11bf8acd9891db394f7092e92`; main `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; compare 542 ahead / 0 behind. Comparing tested source SHA to that integration HEAD shows only `WORKLOG.md` and `docs/audits/LEDGER.md` changed after the tested source (10 commits ahead, 0 behind); no application, test, workflow or dependency file changed.
 - FP-02 is DONE-VERIFIED. FP-03 remains DONE-VERIFIED. FP-01 remains IN-PROGRESS for repository-wide acceptance. FP-04 is synchronized in this documentation batch. Issue #1 remains OPEN; no PR or merge to main. Physical itel A70 telemetry, live non-production Firebase and production signing/governance remain external gates FP-18/19/20.
+
+
+## 2027-01-01 — FP-06 current-tree Markdown link recheck
+
+- Enumerated the current recursive Git tree at `2c332c2c585416a03ef0b39889d5a5a6cbf57f4e`: 24 tracked Markdown files (the earlier audit snapshot had 21).
+- Fetched and scanned all 24 files for Markdown link destinations: 200 link occurrences, 40 repository-relative and 160 HTTP(S). All 40 relative destinations resolve to tracked paths; 0 missing relative targets.
+- Updated `docs/audits/FP-06-DOCUMENTATION-LINK-AUDIT.md` and the canonical ledger. FP-06 remains IN-PROGRESS because external URL reachability/redirect validation and the non-Markdown source/config terminology/reference audit are not complete. No source files or links were modified in this scan.
+- Current integration HEAD before this follow-up: `2c332c2c585416a03ef0b39889d5a5a6cbf57f4e`; main remains `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; live compare at checkpoint was 546 ahead / 0 behind. No merge or promotion.
