@@ -4,19 +4,31 @@ name: Codex Sandboxed JS Debugger
 - launchApp
 - tapOn:
     id: "nav_codex"
-- assertVisible:
-    id: "codex_js_sandbox_toggle"
+- scrollUntilVisible:
+    element:
+      id: "codex_js_sandbox_toggle"
+    direction: RIGHT
 - tapOn:
     id: "codex_js_sandbox_toggle"
-- assertVisible:
-    id: "codex_sandbox_expr_input"
+- scrollUntilVisible:
+    element:
+      id: "codex_sandbox_expr_input"
+    direction: DOWN
 - tapOn:
     id: "codex_sandbox_expr_input"
 - eraseText
 - inputText: "console.log(2 + 40)"
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "codex_sandbox_run_button"
+    direction: DOWN
 - tapOn:
     id: "codex_sandbox_run_button"
 - assertVisible: "42"
+- scrollUntilVisible:
+    element:
+      id: "codex_sandbox_clear_button"
+    direction: DOWN
 - tapOn:
     id: "codex_sandbox_clear_button"
