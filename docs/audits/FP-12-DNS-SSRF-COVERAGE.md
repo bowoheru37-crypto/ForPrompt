@@ -43,3 +43,11 @@ Two JVM tests were added to `RemoteEndpointPolicyTest.kt` in test commit `077f81
 - `rejectsIpv4MappedIpv6LoopbackAddress` constructs an IPv4-mapped IPv6 loopback address and asserts guarded DNS rejects it.
 
 No production policy code changed. Android CI run `53011767388` is running on the exact test commit. These two tests are NOT yet verified; inspect JUnit and full CI before changing status. Remaining gaps include explicit NAT64/translation-range cases and redirect-chain integration proving each hop is revalidated.
+
+
+## Unit-test verification — 2027-01-01
+
+- Android CI run `53011767388`, exact test commit `077f81a86b9586279da403e17d8696c2908dadce`, unit/Robolectric report artifact `18347944839` inspected.
+- Aggregate JUnit: 26 suites, 167 tests, 0 failures, 0 errors, 0 skipped.
+- Both added testcases are present and pass: `rejectsDnsRebindingWhenASecondLookupReturnsPrivateAddress` and `rejectsIpv4MappedIpv6LoopbackAddress`.
+- API24/API25 instrumented jobs and the remaining Android/API35/Maestro steps are still in progress; exact full-run acceptance is not yet complete. FP-12 remains IN-PROGRESS. NAT64/translation-range and redirect-chain integration gaps remain.
