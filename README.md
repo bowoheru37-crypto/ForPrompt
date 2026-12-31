@@ -338,3 +338,7 @@ ForPrompt runtime input handling now rejects oversized source/stdin/probe values
 
 ### Runtime input integrity and exact-HEAD checkpoint — 2026-12-31
 Runtime and Codex now reject oversized source, stdin and JS probes without silent truncation. Direct Codex project/file/text/clone import paths preserve the current draft when source exceeds its 100,000-character limit. Existing regression coverage was extended without creating a new test method or file. API24/25 CI jobs each generate their own ephemeral debug keystore to match the existing Android debug signing contract. Current validation SHA: `69859c2ffe291512bf8dddab23b8216fd2ded9c0`; Android CI #276 is pending and Security CI #112 is queued. No PASS is claimed until both finish. See [WORKLOG](WORKLOG.md) and the [Stage 3 audit](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md).
+
+
+### Android-native local GGUF candidate
+`tensai-app/llama.kt` was evaluated as an external Apache-2.0 Kotlin/JNI GGUF inference candidate. It requires NDK r27+, JDK21, Android 10+ (minSdk29) and arm64-v8a; ForPrompt currently targets minSdk24 and has no corresponding native module. It is therefore documented as a future optional compatibility spike, not added as a dependency or native binary. See the [Stage 3 audit](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md).
