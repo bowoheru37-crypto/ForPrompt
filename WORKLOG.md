@@ -903,3 +903,34 @@ No external source, native binary, model weights, asset pack, package, plugin ma
 - No speculative workflow or application-code changes were made based solely on the ADB install failure. Preserve the original failure and retry evidence. If API25 retry fails again, inspect its complete log and test report before deciding whether the cause is infrastructure or app behavior.
 - Remaining exact-source gate: successful API25 retry plus successful Android unit/Robolectric, lint, debug APK, release-signing fail-closed, API35 instrumentation and Firestore checks on the exact current source SHA. Docs-only commits do not change source, but final promotion still requires a clearly identified tested source SHA and current branch HEAD.
 - Issue #1 remains the master acceptance tracker and is updated with this checkpoint. Keep it open; do not merge/promote to `main` until all mandatory gates and physical-device/live-service acceptance are evidenced.
+
+
+## Superseding CI retry checkpoint — 2026-12-31 (Android CI #277, attempt 4)
+
+### Branch / issue inventory
+- Active integration HEAD before this documentation checkpoint: `d31483cb883bad795abd4bc9ae78cf9fcb0efd61`; `main` remains `ffe58302e0efd9139029c04d5ac4bb5ade87f076`.
+- Live compare: **417 ahead / 0 behind**; merge base is main HEAD. Only `main` and `integration/forprompt-comprehensive-audit` are present.
+- Issue inventory: Issue #1 is the sole open issue; no closed issues were returned by the repository issue search. Open PR inventory is empty.
+- No main update, merge, force-push, history rewrite, branch deletion, or source-file deletion was performed.
+
+### Security and Android validation on source SHA `0b340bf01b746b09ef45c1411ddce8891375b1eb`
+- Security CI #113 / run [52883514747](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52883514747): **SUCCESS**. Full-history Gitleaks, MobSFScan Android Kotlin/XML baseline and triage, npm/Firestore/Gradle lock reproducibility, and OSV all passed.
+- Android CI #277 / run [52883514385](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52883514385), current run attempt **4**:
+  - API 25 job `163836216250`: **SUCCESS**. Instrumented suite reports **10/10 tests, 0 skipped, 0 failed**; Gradle reports BUILD SUCCESSFUL; report artifact `18310248529`.
+  - API 24 job `163836252500`: **SUCCESS**.
+  - Firestore rules emulator job `163836215577`: **SUCCESS**.
+  - Android build/lint/unit job `163836213960`: **IN PROGRESS** at this checkpoint. Unit/Robolectric, lint, debug APK, release-signing fail-closed, and API 35 remain pending behind this job. The previous build/unit job `163832359754` remains cancelled in history; its successful retry is not assumed until the new job completes.
+- The first API 25 split-APK installation failure remains in history. The clean API 25 retry passed all 10 tests; retain both attempts rather than rewriting the failure history. No test policy or security control was weakened.
+- API 25 compiler output still contains non-blocking Kotlin/WebView warnings: generated data-class copy visibility, a nullable `when` branch in `IntegrationsClient`, and deprecated WebView file-URL flags. These are review items, not test failures; do not suppress or alter security-sensitive WebView settings without a targeted review.
+
+### Targeted test-coverage gap
+- Current ViewModel guards bound Codex/editor imports, runtime source/stdin, generated source, and Skills input/aggregate output. Engine-level budget behavior is covered, but explicit Robolectric assertions for ViewModel state preservation on oversized editor/import/Skills input are still absent.
+- The existing `ExampleRobolectricTest.kt` runs under Robolectric SDK 35 and already uses the app context. A focused extension of this existing test surface is the preferred next regression seam; avoid creating a duplicate test harness.
+- Do not count output-guard coverage as complete until that behavioral test is committed and passes.
+
+### Remaining acceptance / disposition
+- Wait for Android CI #277 attempt 4 to complete. Inspect its complete unit report and every remaining step, especially lint, APK assembly/upload, release-signing guard and API 35.
+- Then add the focused ViewModel regression assertions on this integration branch and run fresh exact-source Android + Security CI.
+- Still not evidenced: physical itel A70 RAM/GC/frame/jank/thermal/battery/ANR/OOM/lifecycle/process-death measurements; complete Maestro journeys; configured live non-production Firebase Auth/App Check/Firestore account isolation and replay/conflict journeys; full adversarial network/archive/vault matrices; residual manual SAST/backup/Room/WebView review; license/provenance and dead-code/dependency audit; production signing identity and branch-protection/required-check governance.
+- Branch-protection read still returns HTTP 403 (`Resource not accessible by integration`), so governance configuration remains **unverified**, not assumed enabled.
+- Keep Issue #1 open. Do not promote integration to `main` until the remaining evidence and exact-head validation pass and promotion is explicitly authorized.
