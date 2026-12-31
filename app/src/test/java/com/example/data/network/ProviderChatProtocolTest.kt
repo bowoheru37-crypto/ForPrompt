@@ -79,8 +79,18 @@ class ProviderChatProtocolTest {
         assertThrows(IllegalArgumentException::class.java) {
             ProviderChatProtocol.extractAssistantContent("""{"choices":[{"message":{"content":" "}}]}""")
         }
-        val oversized = """{"choices":[{"message":{"content":"""" +
-            "x".repeat(ProviderChatProtocol.MAX_OUTPUT_CHARS + 1) + """"}}]}"""
+        val oversized = JSONObject().put(
+            "choices",
+            org.json.JSONArray().put(
+                JSONObject().put(
+                    "message",
+                    JSONObject().put(
+                        "content",
+                        "x".repeat(ProviderChatProtocol.MAX_OUTPUT_CHARS + 1)
+                    )
+                )
+            )
+        ).toString()
         assertThrows(IllegalArgumentException::class.java) {
             ProviderChatProtocol.extractAssistantContent(oversized)
         }
