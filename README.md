@@ -460,10 +460,7 @@ so embedding its own resulting commit SHA would be self-referential.
 Latest source-validation target inspected in this audit:
 - Source SHA: ca5ae4f8b33968c39cddb6b4385648683dfb7393.
 - Android CI run 52942955779: FAILURE. Unit/Robolectric, lint, debug APK,
-  release signing guard, Firestore emulator and API24 passed. API25/API35
-  emulator installation failed with ADB offline / split-APK installation
-  errors; Maestro could not launch because the application package was not
-  installed. A retry attempt was cancelled; no active retry remains.
+  release signing guard, Firestore emulator and API24 passed. API25 failed before assertions during emulator split-APK installation (0 tests). API35 instrumented tests passed 10/10; Maestro 5/5 flows could not launch because the application package was not installed. A retry attempt was cancelled; no active retry remains.
 - Security CI run 52942955926: SUCCESS on the same source SHA, including
   Gitleaks, MobSFScan, lock reproducibility, Firestore emulator and OSV.
 - Issue #1 remains OPEN. No merge or production promotion is authorized.
