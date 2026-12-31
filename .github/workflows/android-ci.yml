@@ -155,6 +155,20 @@ jobs:
             echo 'ANDROID_I_WANT_MY_TCG=yes' >> "$GITHUB_ENV"
           fi
 
+      - name: Install pinned Maestro CLI (checksum verified)
+        env:
+          MAESTRO_VERSION: 2.12.1
+          MAESTRO_SHA256: 54dbb0716425626604973cbb374c585ca30272375d9ce15177a1152765ddd9d7
+        run: |
+          set -euo pipefail
+          base="https://github.com/mobile-dev-inc/Maestro/releases/download/cli-${MAESTRO_VERSION}"
+          curl --fail --show-error --silent --location --retry 3 --max-time 600 "${base}/maestro.zip" --output maestro.zip
+          printf '%s  %s\\n' "${MAESTRO_SHA256}" maestro.zip | sha256sum --check --strict
+          mkdir -p "${HOME}/.maestro-cli"
+          unzip -q maestro.zip -d "${HOME}/.maestro-cli"
+          echo "${HOME}/.maestro-cli/maestro/bin" >> "${GITHUB_PATH}"
+          "${HOME}/.maestro-cli/maestro/bin/maestro" --version
+
       - name: Run Android instrumented tests (API 35 emulator)
         timeout-minutes: 15
         # Prefer KVM; the preceding step enables access or configures TCG fallback.
@@ -167,7 +181,20 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -memory 2048
-          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest
+          script: |
+            set -euo pipefail
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest
+            mkdir -p app/build/reports/maestro
+            maestro test --format junit --output app/build/reports/maestro/maestro.xml --test-output-dir app/build/reports/maestro/output .maestro/
+
+      - name: Upload Maestro reports and recordings
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: maestro-e2e-reports
+          path: app/build/reports/maestro/**
+          if-no-files-found: warn
+          retention-days: 7
 
   android-api-compat:
     name: Android minimum API compatibility (API ${{ matrix.api-level }})
