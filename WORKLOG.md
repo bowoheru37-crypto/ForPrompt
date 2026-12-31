@@ -1172,3 +1172,10 @@ The canonical ledger now consistently defines the six allowed current task statu
 - Fetched and scanned all 78 Kotlin production/test/instrumentation files at source/test SHA `94f06d4b7abdb7d9b1531065a9cbc5798986a967` for TODO/FIXME/XXX/HACK markers: zero matches. This is not a dead-code or correctness proof.
 - The 167-file recursive tree maps the Android app, Kotlin core/data/AI/runtime/network/UI, resources, Room/Firestore tests, Firebase emulator tests, workflows and Maestro journeys. Existing duplicate Visual Lexicon Markdown assets and stale-path source-text candidate remain retained pending reference/provenance proof. No source/asset deletions or broad refactors were made.
 - Current live docs HEAD at this checkpoint: `0f2282500475e35d6e3ae388d70c130067913c64`; CI source/test SHA remains `94f06d4b7abdb7d9b1531065a9cbc5798986a967`. Local git status is UNVERIFIED because the local repository checkout is not attached to this execution environment.
+
+
+## Local Gradle baseline environment check — 2026-12-31
+
+- Verified container starts at `/` with no ForPrompt checkout and no `./gradlew`; `ANDROID_HOME` is unset and no Android SDK path is present. Installed runtime is OpenJDK 21.0.12 rather than JDK 17.
+- Executed the exact baseline commands `./gradlew --no-daemon :app:testDebugUnitTest`, `./gradlew --no-daemon :app:lintDebug`, and `./gradlew --no-daemon :app:assembleDebug`. Each returned exit code 127 with `bash: ./gradlew: No such file or directory`. All three local results are UNVERIFIED, not FAIL and not PASS. Remote GitHub Actions remains the available build/test environment.
+- Documentation branch HEAD at this checkpoint: `a2ec2f50c11cf115c2724edcc4c47769be000ff6`; Android CI source/test SHA is `94f06d4b7abdb7d9b1531065a9cbc5798986a967`.
