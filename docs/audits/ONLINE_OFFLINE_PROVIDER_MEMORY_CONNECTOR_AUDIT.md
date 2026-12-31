@@ -161,3 +161,7 @@
 
 ### Provider-routing CI correction — 2026-12-31
 Android CI #245 found a compile-time return-type mismatch (`Result<String>` returned by the cancellation-preserving wrapper while `completeProviderChat` declares `String`). Commit `8ec19837e91380c8aac007143a599edccab43db2` unwraps the result at the API boundary with `getOrThrow()`. Android CI #246 and Security CI #82 are queued on the corrected SHA; implementation acceptance is still pending.
+
+
+### Provider protocol tests — 2026-12-31
+The provider protocol test class now runs with the project's existing Robolectric runner so Android JSON APIs are exercised with Android implementations rather than SDK stubs. Exact-source Android CI #247 and Security CI #83 on `e78a905098aa906d88513561073b823674f25f33` are in progress; the earlier #246/#82 attempts were superseded before completion.
