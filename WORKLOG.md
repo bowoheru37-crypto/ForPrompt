@@ -1306,3 +1306,10 @@ The canonical ledger now consistently defines the six allowed current task statu
 - Added two tests to `RemoteEndpointPolicyTest.kt` only: a deterministic DNS provider returns a public address on first lookup and a private address on the second, and a constructed IPv4-mapped IPv6 loopback address is rejected by guarded DNS. Production `RemoteEndpointPolicy.kt` was not changed.
 - Test commit: `077f81a86b9586279da403e17d8696c2908dadce`. Exact-source Android CI run `53011767388` started on this commit; at this checkpoint API24/API25, main Android unit/lint/build/API35/Maestro, Firestore and dependency/SAST jobs are in progress; full-history Gitleaks completed SUCCESS.
 - FP-12 is IN-PROGRESS. The new tests are not verified until the exact-head JUnit report and full CI conclusion are inspected. No merge or main promotion.
+
+
+## 2027-01-01 — FP-12 unit JUnit verified; platform CI pending
+
+- Exact test SHA `077f81a86b9586279da403e17d8696c2908dadce`, Android CI run `53011767388`, unit report artifact `18347944839` downloaded and parsed.
+- Aggregate JUnit: 26 suites, 167 tests, 0 failures/errors/skips. Both new DNS-rebinding and IPv4-mapped IPv6 loopback tests are present and PASS.
+- Firestore emulator, full-history Gitleaks, Kotlin/XML SAST, dependency-lock reproducibility and OSV have completed SUCCESS. API24/API25 instrumentation and the main Android job's lint/build/API35/Maestro sequence remain in progress. FP-12 stays IN-PROGRESS pending full exact-head CI and remaining NAT64/redirect-chain coverage.
