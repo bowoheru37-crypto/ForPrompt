@@ -733,3 +733,10 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 - All four jobs passed: npm/Gradle lock reproducibility (including npm ci and Android lock check), Firestore rules emulator, full-history Gitleaks, MobSFScan Kotlin/XML SAST baseline/triage, and OSV scanner/reporter. This is the final clean OSV result after the glob 15.0.20 manifest+lock remediation, and it validates the latest Kotlin Pair correction too.
 - Android CI #265 [run 52876523287](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52876523287) remains **IN PROGRESS** in `:app:testDebugUnitTest`; Firestore rules job is PASS. Lint, APK assembly, fail-closed signing guard and API 35 instrumentation are pending behind unit/Robolectric success. Do not claim full Android acceptance until all steps pass on this exact SHA.
 - Current integration branch HEAD includes only subsequent documentation commits after the tested source SHA; no application source, test, dependency or workflow changes were made after `5e189...`.
+
+
+### Android #265 unit/Robolectric exact report — 2026-12-31
+- Downloaded the actual Android CI #265 test report artifact (run 52876523287) and summed its 25 JUnit XML suites: **154 tests, 0 failures, 0 errors, 0 skipped**; recorded test execution time 7.797 seconds (Gradle task elapsed time includes setup/compilation separately).
+- New provider suites passed: `ProviderChatProtocolTest` 5/5 and `ProviderCredentialIdTest` 3/3.
+- The exact corrected source SHA remains `5e189086551ca21a7e6d92542ffff9f157feddf7`. Lint remains in progress; debug APK, fail-closed release signing, API 35 instrumentation and instrumentation test for persistent owner-scoped legacy collision markers are pending.
+- Security CI #101 is fully PASS on the same exact source SHA, including clean OSV.
