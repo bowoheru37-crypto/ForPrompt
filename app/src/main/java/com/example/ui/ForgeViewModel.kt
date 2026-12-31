@@ -533,13 +533,13 @@ class ForgeViewModel(
     fun buildQEngineProfileJson(): String =
         VisualLexiconEngine.buildExportProfileJson(visualTier.value, activeTags())
 
-    private fun buildAiContextBlock(includeVisualRuntime: Boolean): String = buildString {
+    private fun buildAiContextBlock(includeVisualRuntime: Boolean, query: String? = null): String = buildString {
         val pinned = customInstruction.value.trim()
         if (pinned.isNotBlank()) {
             append("\n[User Custom Instruction]\n$pinned\n")
         }
         if (isPluginEnabled("tool://auto-brain")) {
-            append(gemini.buildBrainInjection(brainItems.value))
+            append(gemini.buildBrainInjection(brainItems.value, query))
         }
         if (includeVisualRuntime && VisualLexiconEngine.terms.isNotEmpty()) {
             append(VisualLexiconEngine.formatRuntimeContextForAi(visualTier.value, activeTags()))
@@ -719,7 +719,8 @@ class ForgeViewModel(
                         ProjectKind.GAME,
                         ProjectKind.MULTIMEDIA,
                         ProjectKind.VIDEO_STORYBOARD
-                    )
+                    ),
+                    query = clean
                 )
                 val instruction = when (kind) {
                     ProjectKind.WEB_APP, ProjectKind.GAME ->
@@ -832,7 +833,7 @@ class ForgeViewModel(
                     attachmentLabel = attachmentLabel
                 )
 
-                val sysRole = _selectedRole.value.systemPrompt + buildAiContextBlock(includeVisualRuntime = false)
+                val sysRole = _selectedRole.value.systemPrompt + buildAiContextBlock(includeVisualRuntime = false, query = promptText)
 
                 var mime: String? = null
                 if (attachmentUri != null) {
@@ -988,7 +989,7 @@ class ForgeViewModel(
         viewModelScope.launch {
             _webGenState.value = GenState.Loading
             try {
-                val brainCtx = buildAiContextBlock(includeVisualRuntime = true)
+                val brainCtx = buildAiContextBlock(includeVisualRuntime = true, query = clean)
                 val kind = if (isGame) ProjectKind.GAME else ProjectKind.WEB_APP
                 val instructions = if (isGame) {
                     "Generate a complete playable single-file HTML5 Canvas mobile game with touch controls, score counter, restart button, smooth 60fps loop optimized for low-entry 720p Android GPUs, and polished dark neon aesthetics. Output valid HTML only.$brainCtx"
@@ -1194,7 +1195,7 @@ class ForgeViewModel(
                     tier = visualTier.value,
                     budgetChars = 900
                 )
-                val ctxBlock = buildAiContextBlock(includeVisualRuntime = true)
+                val ctxBlock = buildAiContextBlock(includeVisualRuntime = true, query = clean)
                 val instruction = "Create a cinematic frame-by-frame video storyboard formatted for $aspectRatio video. " +
                     "Include 5 shots with Duration, Camera Motion, Lighting, On-Screen Action, Narration, and an Image Generation Prompt for each frame. " +
                     "Apply QEngine visual direction (900-char prompt budget): ${visual.prompt}. Avoid: ${visual.negativePrompt}.$ctxBlock"
@@ -1278,7 +1279,7 @@ class ForgeViewModel(
         viewModelScope.launch {
             _codexAiState.value = GenState.Loading
             try {
-                val ctx = buildAiContextBlock(includeVisualRuntime = true)
+                val ctx = buildAiContextBlock(includeVisualRuntime = true, query = clean)
                 val fullPrompt = """
                     User request: $clean
                     Current file (${_codexTitle.value}):
@@ -1305,7 +1306,7 @@ class ForgeViewModel(
         viewModelScope.launch {
             _codexAiState.value = GenState.Loading
             try {
-                val ctx = buildAiContextBlock(includeVisualRuntime = action == "QENGINE" || action == "REFACTOR")
+                val ctx = buildAiContextBlock(includeVisualRuntime = action == "QENGINE" || action == "REFACTOR", query = "$action $code")
                 val prompt = when (action) {
                     "REFACTOR" -> "Refactor and optimize this code for cleaner mobile performance and polish. Return ONLY the updated complete file:$ctx\n\n$code"
                     "QENGINE" -> "Apply QEngine Visual Lexicon v2 optimizations for ${visualTier.value.label} mobile hardware (reduce overdraw, avoid blur filters, prefer CSS transforms, cap particles, keep smooth 60fps). Return ONLY the optimized complete file:$ctx\n\n$code"
@@ -1431,7 +1432,7 @@ class ForgeViewModel(
             try {
                 var currentInput = cleanInput
                 val stepLogs = StringBuilder()
-                val ctx = buildAiContextBlock(includeVisualRuntime = true)
+                val ctx = buildAiContextBlock(includeVisualRuntime = true, query = cleanInput)
 
                 skills.forEachIndexed { idx, skill ->
                     val stepLabel = "Step ${idx + 1}/${skills.size}: ${skill.title}"
