@@ -166,13 +166,15 @@ class ForgeViewModel(
 
         /** Collision-resistant device-vault slot derived from the stable connector document ID. */
         fun providerCredentialId(connectorId: String): String {
-            val normalized = connectorId.lowercase()
-                .replace(Regex("[^a-z0-9_]+"), "_")
-                .trim('_')
-            require(normalized.isNotBlank() && normalized.length <= 110) {
-                "Connector ID cannot be used as a provider credential ID."
+            require(connectorId.isNotBlank() && connectorId.length <= 120) {
+                "A valid connector ID is required for provider credential isolation."
             }
-            return "provider_$normalized"
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(connectorId.toByteArray(Charsets.UTF_8))
+            val suffix = digest.joinToString("") { byte ->
+                (byte.toInt() and 0xff).toString(16).padStart(2, '0')
+            }
+            return "provider_$suffix"
         }
 
         fun provideFactory(context: Context, userId: String): ViewModelProvider.Factory =
