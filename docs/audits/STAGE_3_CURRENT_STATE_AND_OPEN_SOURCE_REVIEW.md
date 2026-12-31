@@ -1298,3 +1298,9 @@ No external source, native binary, model weights, asset pack, package, plugin ma
 - Validation: add Robolectric assertions against the debug variant's merged `ApplicationInfo` and `R.xml.backup_rules` / `R.xml.data_extraction_rules`; then run fresh exact-source Android and Security CI.
 - Current Android CI #277 attempt 4 is still validating source SHA `0b340bf01b746b09ef45c1411ddce8891375b1eb`; do not interrupt that run with a source push. The proposed source fix remains pending and Issue #1 stays open.
 - References: Android Auto Backup defaults and exclusion-path semantics (https://developer.android.com/identity/data/autobackup); Firebase App Check debug provider security warning (https://firebase.google.com/docs/app-check/android/debug-provider).
+
+
+## Runtime memory-budget scope clarification — 2026-12-31
+- Static source review of `WorldRuntimeFoundation.kt` confirms `EngineMemoryLedger` is a synchronized logical reservation/accounting ledger. Its source comment explicitly states that owners must release reservations and automatic LRU eviction / real resource-lifetime management are future work. Tests prove reservation arithmetic, per-pool caps, negative-value rejection and over-release rejection; they do **not** prove that actual textures, audio buffers, scene assets or other runtime allocations are tracked, evicted or released.
+- Keep current claims limited to the logical budget policy and low-RAM worker/queue/simulation settings. Do not describe this as an implemented allocator, automatic leak prevention or OOM guarantee.
+- Outstanding implementation/acceptance is to inventory every resource-owning path and bind a bounded lease/reservation to actual allocation + deterministic release on success, failure, cancellation, screen navigation and lifecycle/process teardown; measure heap/GC/jank/thermal pressure on the physical itel A70. Avoid implementing a parallel manager until call sites and ownership are mapped.
