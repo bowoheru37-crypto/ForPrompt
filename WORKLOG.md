@@ -1313,3 +1313,11 @@ The canonical ledger now consistently defines the six allowed current task statu
 - Exact test SHA `077f81a86b9586279da403e17d8696c2908dadce`, Android CI run `53011767388`, unit report artifact `18347944839` downloaded and parsed.
 - Aggregate JUnit: 26 suites, 167 tests, 0 failures/errors/skips. Both new DNS-rebinding and IPv4-mapped IPv6 loopback tests are present and PASS.
 - Firestore emulator, full-history Gitleaks, Kotlin/XML SAST, dependency-lock reproducibility and OSV have completed SUCCESS. API24/API25 instrumentation and the main Android job's lint/build/API35/Maestro sequence remain in progress. FP-12 stays IN-PROGRESS pending full exact-head CI and remaining NAT64/redirect-chain coverage.
+
+
+## 2027-01-01 — FP-01/FP-04 checkpoint after FP-12 documentation sync
+
+- Latest integration HEAD: `4e19f0f2aa1f4798c659a708d2741a6fa63c9809`; main: `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; live compare: 566 ahead / 0 behind, merge base main.
+- Exact FP-12 test SHA `077f81a86b9586279da403e17d8696c2908dadce` is 8 commits behind current integration HEAD; changed paths after the test SHA are documentation only: WORKLOG, FP-12 coverage report, canonical LEDGER, README and Stage 3 audit. No app/test/workflow/dependency changes after test SHA.
+- Android run `53011767388` remains IN-PROGRESS. Unit JUnit is 167/167 with both new FP-12 tests passing; lint, Firestore, Gitleaks, Kotlin/XML SAST, lock validation and OSV succeeded. API24/API25 and main Android job remain in progress.
+- README and Stage 3 now contain the superseding FP-12 validation checkpoint. Issue #1 remains OPEN; no open PRs or main promotion.
