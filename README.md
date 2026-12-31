@@ -294,3 +294,7 @@ These are foundations, not a complete physics solver, scheduler, allocator, rend
 
 ### CI correction — provider routing (2026-12-31)
 Android CI #245 found a Kotlin return-type mismatch at the new provider transport boundary (`Result<String>` vs declared `String`). The boundary now unwraps the cancellation-preserving result with `getOrThrow()` in commit `8ec19837e91380c8aac007143a599edccab43db2`. Android CI #246 and Security CI #82 are queued on that exact SHA; no new PASS is claimed yet.
+
+
+### Test-runner reconciliation — 2026-12-31
+The provider protocol test suite now uses `RobolectricTestRunner` explicitly because it exercises Android `org.json` classes (commit `e78a905098aa906d88513561073b823674f25f33`). Android CI #246 was superseded/cancelled while its unit-test step was running and is not counted as a pass or failure. Android CI #247 and Security CI #83 are queued on exact test/source SHA `e78a905098aa906d88513561073b823674f25f33`; validation remains pending.
