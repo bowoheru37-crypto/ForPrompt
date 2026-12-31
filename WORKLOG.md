@@ -983,3 +983,19 @@ No external source, native binary, model weights, asset pack, package, plugin ma
 - The existing `BackupPolicyTest` now verifies the debug app backup flag is disabled and the whole SharedPreferences domain is excluded from legacy backup, Android 12+ cloud backup, and device transfer. Existing clone/Room policies remain asserted.
 - Source fix and focused tests are one atomic integration commit. Android CI and Security CI on the resulting exact commit are pending; no completion claim is made until both finish successfully.
 - Remaining independent gates: ViewModel-level behavior for 100k input preservation; physical itel A70 telemetry; full Maestro journeys; live Firebase/App Check/account-switch/offline replay; expanded DNS/archive/vault adversarial matrices; manual SAST/backup/Room/WebView review; license/provenance/dead-code audit; production signing and branch protection.
+
+
+## Regression coverage restoration — 2026-12-31
+- The preceding exact source commit `7e13d42d31478d4da9bae8d06c419486726610e1` passed Android CI #278 and Security CI #114 in full:
+  - Unit/Robolectric: **155 tests; 0 failures, 0 errors, 0 skipped**.
+  - API24 and API25: **10/10 tests each**; API35: **10/10** by final job log; no failed/skipped instrumented tests.
+  - Android lint, debug APK assembly/upload, release signing fail-closed guard, Firestore rules emulator passed.
+  - Security: Gitleaks, MobSFScan, dependency-lock reproducibility and OSV passed.
+- Comparison against legacy test classes showed several tests had been consolidated, but specific assertions were missing. The follow-up atomic change restores only the missing behavior in canonical existing suites:
+  1. Archive entry compression-ratio boundary uses quotient/remainder arithmetic, preventing integer truncation at fractional limits.
+  2. WAT assembler deduplicates identical function signatures, parses signed/unsigned decimal and hexadecimal i32 constants, and rejects unsupported parameter/result/local/block types, invalid constants, blank exports and malformed nesting. Regression coverage includes WAT/WASM headers and JS/WASM input limits.
+  3. Firestore model update maps must not mutate `userId` or `createdAt`; Connector kind is immutable.
+  4. Gemini music-score JSON parsing is isolated as a deterministic test seam, filters invalid/non-finite frequencies, clamps bpm/frequencies, caps note count, and restores safe defaults for whitespace fields.
+  5. Visual Lexicon blank-scene prompt formatting, low-tier and tight character budget are tested again.
+- The older duplicate test classes were not copied back. New assertions were added to `ForgeCoreUnitTest`, `GitHubRepoClonerPolicyTest`, `GeminiServicePromptSafetyTest`, and the existing Robolectric suite; no new test harness or module was introduced.
+- The follow-up commit and all tests require a fresh exact-HEAD Android and Security workflow before acceptance. Issue #1 remains open until the remaining live/device/governance gates are proven.

@@ -56,6 +56,18 @@ class GitHubRepoClonerPolicyTest {
     }
 
     @Test
+    fun archiveCompressionRatioUsesExactBoundaryAndAvoidsIntegerTruncation() {
+        assertFalse(archiveEntryExceedsCompressionRatio(50L, 1L, 50L))
+        assertTrue(archiveEntryExceedsCompressionRatio(51L, 1L, 50L))
+        assertTrue(archiveEntryExceedsCompressionRatio(101L, 2L, 50L))
+        assertFalse(archiveEntryExceedsCompressionRatio(0L, 1L, 50L))
+        assertFalse(archiveEntryExceedsCompressionRatio(100L, 0L, 50L))
+        assertThrows(IllegalArgumentException::class.java) {
+            archiveEntryExceedsCompressionRatio(100L, 1L, 0L)
+        }
+    }
+
+    @Test
     fun acceptsArchiveWithinEntryAndPathComplexityBudgets() {
         assertTrue(isWithinArchiveExtractionBudget(1, 1))
         assertTrue(

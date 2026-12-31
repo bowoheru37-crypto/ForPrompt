@@ -31,6 +31,18 @@ import java.util.zip.ZipInputStream
 private const val MIN_ARCHIVE_FREE_SPACE_BYTES = 8L * 1024L * 1024L
 private const val MAX_ARCHIVE_COMPRESSION_RATIO = 1_000L
 
+internal fun archiveEntryExceedsCompressionRatio(
+    uncompressedBytes: Long,
+    compressedBytes: Long,
+    maxRatio: Long = MAX_ARCHIVE_COMPRESSION_RATIO
+): Boolean {
+    require(maxRatio > 0L) { "Maximum archive compression ratio must be positive." }
+    if (uncompressedBytes <= 0L || compressedBytes <= 0L) return false
+    val quotient = uncompressedBytes / compressedBytes
+    val remainder = uncompressedBytes % compressedBytes
+    return quotient > maxRatio || (quotient == maxRatio && remainder > 0L)
+}
+
 internal const val MAX_ARCHIVE_ENTRY_COUNT = 1_500
 internal const val MAX_ARCHIVE_PATH_SEGMENTS = 6_000L
 
@@ -201,9 +213,7 @@ class GitHubRepoCloner(private val context: Context) {
                     while (entry != null) {
                         coroutineContext.ensureActive()
                         archiveEntryCount++
-                        if (entry.size > 0L && entry.compressedSize > 0L &&
-                            entry.size / entry.compressedSize > MAX_ARCHIVE_COMPRESSION_RATIO
-                        ) {
+                        if (archiveEntryExceedsCompressionRatio(entry.size, entry.compressedSize)) {
                             throw IllegalStateException("Archive entry compression ratio exceeds the safety limit.")
                         }
                         if (!isWithinArchiveExtractionBudget(archiveEntryCount, archivePathSegments)) {

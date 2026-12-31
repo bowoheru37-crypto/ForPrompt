@@ -272,23 +272,32 @@ class GeminiService {
             ).collect { chunk -> accumulator.append(chunk.text.orEmpty()) }
             accumulator.finish()
         }
+
+        return parseMusicScoreJson(rawJson)
+    }
+
+    /**
+     * Pure provider-output parser so generated JSON is validated independently of
+     * Firebase/network execution and blank fields cannot leak into the UI.
+     */
+    internal fun parseMusicScoreJson(rawJson: String): MusicScoreResult {
         if (rawJson.isBlank()) throw IllegalStateException("Empty composition returned.")
         val cleanedJson = rawJson.trim()
             .removePrefix("```json")
             .removePrefix("```")
             .removeSuffix("```")
             .trim()
-            .let { s ->
-                val start = s.indexOf('{')
-                val end = s.lastIndexOf('}')
-                if (start >= 0 && end > start) s.substring(start, end + 1) else s
+            .let { value ->
+                val first = value.indexOf('{')
+                val last = value.lastIndexOf('}')
+                if (first >= 0 && last > first) value.substring(first, last + 1) else value
             }
         val obj = JSONObject(cleanedJson)
         val arr = obj.optJSONArray("notesHz")
-        val freqs = buildList {
+        val frequencies = buildList {
             if (arr != null) {
-                for (i in 0 until minOf(arr.length(), MAX_MUSIC_NOTES)) {
-                    val frequency = arr.optDouble(i, Double.NaN)
+                for (index in 0 until minOf(arr.length(), MAX_MUSIC_NOTES)) {
+                    val frequency = arr.optDouble(index, Double.NaN)
                     if (frequency.isFinite() && frequency > 0.0) {
                         add(frequency.coerceIn(130.0, 1_047.0))
                     }
@@ -296,14 +305,17 @@ class GeminiService {
             }
             if (isEmpty()) addAll(listOf(261.63, 329.63, 392.0, 523.25, 392.0, 329.63, 293.66, 261.63))
         }
+        fun boundedString(field: String, fallback: String, maximum: Int): String =
+            obj.optString(field, fallback).trim().ifBlank { fallback }.take(maximum)
+
         return MusicScoreResult(
-            title = obj.optString("title", "Studio Sketch").take(120),
-            key = obj.optString("key", "A minor").take(40),
+            title = boundedString("title", "Studio Sketch", 120),
+            key = boundedString("key", "A minor", 40),
             bpm = obj.optInt("bpm", 110).coerceIn(60, 180),
-            mood = obj.optString("mood", "Cinematic").take(80),
-            chords = obj.optString("chords", "Am - F - C - G").take(160),
-            abcNotation = obj.optString("abcNotation", "X:1\nM:4/4\nK:Am\nA c e a | g e c B |").take(4_000),
-            notesHz = freqs
+            mood = boundedString("mood", "Cinematic", 80),
+            chords = boundedString("chords", "Am - F - C - G", 160),
+            abcNotation = boundedString("abcNotation", "X:1\\nM:4/4\\nK:Am\\nA c e a | g e c B |", 4_000),
+            notesHz = frequencies
         )
     }
 

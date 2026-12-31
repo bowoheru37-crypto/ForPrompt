@@ -75,22 +75,30 @@ object WatAssembler {
         out.write(byteArrayOf(0x00, 0x61, 0x73, 0x6D)) // \0asm
         out.write(byteArrayOf(0x01, 0x00, 0x00, 0x00)) // version 1
 
-        // Section 1: Type section (one signature per func for simplicity & reliability)
+        // Section 1: Type section. Identical signatures share one entry.
+        val typeIndexBySignature = linkedMapOf<Pair<List<Byte>, List<Byte>>, Int>()
+        funcs.forEach { function ->
+            val signature = function.params.map { it.second } to function.results
+            typeIndexBySignature.getOrPut(signature) { typeIndexBySignature.size }
+        }
         val typeSec = ByteArrayOutputStream()
-        writeULEB(typeSec, funcs.size)
-        funcs.forEach { f ->
-            typeSec.write(0x60) // func type
-            writeULEB(typeSec, f.params.size)
-            f.params.forEach { typeSec.write(it.second.toInt()) }
-            writeULEB(typeSec, f.results.size)
-            f.results.forEach { typeSec.write(it.toInt()) }
+        writeULEB(typeSec, typeIndexBySignature.size)
+        typeIndexBySignature.keys.forEach { (params, results) ->
+            typeSec.write(0x60)
+            writeULEB(typeSec, params.size)
+            params.forEach { typeSec.write(it.toInt()) }
+            writeULEB(typeSec, results.size)
+            results.forEach { typeSec.write(it.toInt()) }
         }
         writeSection(out, 1, typeSec.toByteArray())
 
-        // Section 3: Function section (map func -> type index)
+        // Section 3: Map each function to its deduplicated type index.
         val funcSec = ByteArrayOutputStream()
         writeULEB(funcSec, funcs.size)
-        funcs.forEach { writeULEB(funcSec, it.index) }
+        funcs.forEach { function ->
+            val signature = function.params.map { it.second } to function.results
+            writeULEB(funcSec, typeIndexBySignature.getValue(signature))
+        }
         writeSection(out, 3, funcSec.toByteArray())
 
         // Section 7: Export section
@@ -147,26 +155,47 @@ object WatAssembler {
             if (item is SExpr.ListNode) {
                 val h = (item.items.firstOrNull() as? SExpr.Atom)?.text
                 when (h) {
-                    "export" -> exportName = (item.items.getOrNull(1) as? SExpr.Atom)?.text?.trim('"')
+                    "export" -> {
+                        exportName = (item.items.getOrNull(1) as? SExpr.Atom)?.text?.trim('"')
+                        require(!exportName.isNullOrBlank()) { "WAT export names must not be blank." }
+                    }
                     "param" -> {
                         val rest = item.items.drop(1).mapNotNull { (it as? SExpr.Atom)?.text }
-                        if (rest.firstOrNull()?.startsWith("$") == true) {
-                            params.add(rest[0] to I32)
-                        } else {
-                            rest.forEach { if (it == "i32") params.add(null to I32) }
+                        var cursor = 0
+                        while (cursor < rest.size) {
+                            val name = rest[cursor]
+                            if (name.startsWith("$")) {
+                                require(rest.getOrNull(cursor + 1) == "i32") { "Only i32 parameters are supported." }
+                                params.add(name to I32)
+                                cursor += 2
+                            } else {
+                                require(name == "i32") { "Only i32 parameters are supported." }
+                                params.add(null to I32)
+                                cursor++
+                            }
                         }
                     }
                     "result" -> {
-                        item.items.drop(1).forEach {
-                            if ((it as? SExpr.Atom)?.text == "i32") results.add(I32)
+                        val resultTypes = item.items.drop(1).mapNotNull { (it as? SExpr.Atom)?.text }
+                        require(resultTypes.size <= 1 && resultTypes.all { it == "i32" }) {
+                            "Only zero or one i32 result is supported."
                         }
+                        if (resultTypes.isNotEmpty()) results.add(I32)
                     }
                     "local" -> {
                         val rest = item.items.drop(1).mapNotNull { (it as? SExpr.Atom)?.text }
-                        if (rest.firstOrNull()?.startsWith("$") == true) {
-                            locals.add(rest[0] to I32)
-                        } else {
-                            rest.forEach { if (it == "i32") locals.add(null to I32) }
+                        var cursor = 0
+                        while (cursor < rest.size) {
+                            val name = rest[cursor]
+                            if (name.startsWith("$")) {
+                                require(rest.getOrNull(cursor + 1) == "i32") { "Only i32 locals are supported." }
+                                locals.add(name to I32)
+                                cursor += 2
+                            } else {
+                                require(name == "i32") { "Only i32 locals are supported." }
+                                locals.add(null to I32)
+                                cursor++
+                            }
                         }
                     }
                     else -> body.add(item)
@@ -201,7 +230,7 @@ object WatAssembler {
             when (op) {
                 "i32.const" -> {
                     out.write(0x41)
-                    writeSLEB(out, atoms.getOrElse(++i) { "0" }.toIntOrNull() ?: 0)
+                    writeSLEB(out, parseI32Literal(atoms.getOrElse(++i) { "0" }))
                 }
                 "local.get" -> {
                     val ref = atoms.getOrElse(++i) { "0" }
@@ -292,6 +321,21 @@ object WatAssembler {
         return out.toByteArray()
     }
 
+    private fun parseI32Literal(raw: String): Int {
+        val token = raw.replace("_", "")
+        val negative = token.startsWith("-")
+        val unsignedToken = token.removePrefix("-").removePrefix("+")
+        val radix = if (unsignedToken.startsWith("0x", ignoreCase = true)) 16 else 10
+        val digits = if (radix == 16) unsignedToken.substring(2) else unsignedToken
+        require(digits.isNotEmpty()) { "Invalid i32 constant: '$raw'." }
+        val magnitude = digits.toLong(radix)
+        val signedValue = if (negative) -magnitude else magnitude
+        require(signedValue in Int.MIN_VALUE.toLong()..0xFFFF_FFFFL) {
+            "i32 constant is outside the signed/unsigned 32-bit range: '$raw'."
+        }
+        return signedValue.toInt()
+    }
+
     private fun resolveLabel(ref: String, stack: ArrayDeque<String?>): Int {
         ref.toIntOrNull()?.let { return it }
         val idx = stack.indexOfFirst { it == ref }
@@ -308,7 +352,9 @@ object WatAssembler {
                     // Folded S-expression (i32.add (local.get 0) (local.get 1))
                     val head = (n.items.firstOrNull() as? SExpr.Atom)?.text ?: return@forEach
                     if (head == "result") {
-                        result.addAll(listOf("(", "result", (n.items.getOrNull(1) as? SExpr.Atom)?.text ?: "i32", ")"))
+                        val resultType = (n.items.getOrNull(1) as? SExpr.Atom)?.text ?: "i32"
+                        require(resultType == "i32") { "Only i32 block results are supported." }
+                        result.addAll(listOf("(", "result", resultType, ")"))
                     } else if (head in setOf("i32.const", "local.get", "local.set", "local.tee", "call", "br", "br_if")) {
                         result.add(head)
                         n.items.drop(1).forEach { result.addAll(flattenBody(listOf(it))) }

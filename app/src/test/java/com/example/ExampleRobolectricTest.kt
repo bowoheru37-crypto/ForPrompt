@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.runtime.ExecutionMode
 import com.example.data.runtime.PolyglotRuntimeEngine
 import com.example.data.runtime.RuntimeLanguage
+import com.example.data.visual.VisualLexiconEngine
+import com.example.data.visual.VisualTier
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,6 +17,23 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class ExampleRobolectricTest {
+
+
+  @Test
+  fun visualLexiconBlankSceneHasNoLeadingCommaAndRespectsTightBudget() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    VisualLexiconEngine.ensureLoaded(context)
+    assertTrue("Lexicon assets must load non-empty terms", VisualLexiconEngine.terms.isNotEmpty())
+    val selection = VisualLexiconEngine.selectVisualTerms(
+      scene = "   ",
+      tags = listOf("night"),
+      tier = VisualTier.POTATO,
+      budgetChars = 140
+    )
+    assertTrue("Blank scene must not start with comma", !selection.prompt.startsWith(","))
+    assertTrue("Prompt should stay within display budget", selection.prompt.length <= 180)
+    assertTrue("Negative prompt must include baseline", selection.negativePrompt.contains("flat colors"))
+  }
 
   @Test
   fun `read string from context`() {

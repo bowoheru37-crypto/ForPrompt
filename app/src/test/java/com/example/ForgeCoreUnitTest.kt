@@ -248,4 +248,67 @@ class ForgeCoreUnitTest {
             assertTrue("Template ${tpl.id} code empty", tpl.code.isNotBlank())
         }
     }
+
+    @Test
+    fun watAssemblerDeduplicatesTypesAndSupportsSignedHexLiterals() {
+        val wat = """
+            (module
+              (func (export "add") (param i32 i32) (result i32)
+                (i32.add (local.get 0) (local.get 1)))
+              (func (export "sub") (param i32 i32) (result i32)
+                (i32.sub (local.get 0) (local.get 1)))
+              (func (export "magic") (result i32) (i32.const 0x10))
+              (func (export "negative") (result i32) (i32.const -0x04))
+            )
+        """.trimIndent()
+        val bytes = com.example.data.runtime.WatAssembler.assemble(wat).getOrThrow()
+        assertTrue(bytes.copyOfRange(0, 8).contentEquals(byteArrayOf(0, 0x61, 0x73, 0x6D, 1, 0, 0, 0)))
+        assertEquals(1, bytes[8].toInt())
+        assertEquals(2, bytes[10].toInt())
+    }
+
+    @Test
+    fun watAssemblerRejectsUnsupportedTypesInvalidLiteralsExportsAndNesting() {
+        assertTrue(com.example.data.runtime.WatAssembler.assemble("""(module (func (export "f") (param f32) (result f32) (i32.const 1)))""").isFailure)
+        assertTrue(com.example.data.runtime.WatAssembler.assemble("""(module (func (export "f") (result i32) (i32.const abc)))""").isFailure)
+        assertTrue(com.example.data.runtime.WatAssembler.assemble("""(module (func (export "  ") (result i32) (i32.const 0)))""").isFailure)
+        assertTrue(com.example.data.runtime.WatAssembler.assemble("""(module (func (export "f") (result i32) (i32.const 1) if (result f64) (i32.const 1) else (i32.const 2) end))""").isFailure)
+        val deep = "(".repeat(80) + "module" + ")".repeat(80)
+        assertTrue(com.example.data.runtime.WatAssembler.assemble(deep).isFailure)
+        assertTrue(com.example.data.runtime.WatAssembler.assemble("""(module (func (export "f") (result i32) (i32.const 0))) extra""").isFailure)
+    }
+
+    @Test
+    fun wasmAndJsSandboxValidatorsEnforceBinaryAndInputBudgets() {
+        val validator = com.example.data.runtime.JsWasmSandboxRunner
+        val valid = com.example.data.runtime.WatAssembler.assemble("""(module (func (export "ok") (result i32) (i32.const 42)))""").getOrThrow()
+        assertTrue(validator.validateWasmBinary(valid).isSuccess)
+        assertTrue(validator.validateWasmBinary(ByteArray(0)).isFailure)
+        assertTrue(validator.validateWasmBinary(byteArrayOf(0, 1, 2)).isFailure)
+        assertTrue(validator.validateWasmBinary(byteArrayOf(0x7F, 0x45, 0x4C, 0x46, 1, 0, 0, 0)).isFailure)
+        assertTrue(validator.validateWasmBinary(byteArrayOf(0, 0x61, 0x73, 0x6D, 2, 0, 0, 0)).isFailure)
+        assertTrue(validator.validateWasmBinary(ByteArray(validator.MAX_WASM_BYTES + 1)).isFailure)
+        assertTrue(validator.validateJsInputs("console.log(1)", "", "").isSuccess)
+        assertTrue(validator.validateJsInputs("x".repeat(validator.MAX_CODE_CHARS + 1), "", "").isFailure)
+        assertTrue(validator.validateJsInputs("1", "x".repeat(validator.MAX_STDIN_CHARS + 1), "").isFailure)
+        assertTrue(validator.validateJsInputs("1", "", "x".repeat(validator.MAX_PROBE_CHARS + 1)).isFailure)
+    }
+
+    @Test
+    fun firestoreUpdateMapsPreserveOwnerAndCreationTimestampInvariants() {
+        val maps = listOf(
+            com.example.data.ForgeProject(userId = "owner").toUpdateMap(),
+            com.example.data.ChatMessage(userId = "owner").toUpdateMap(),
+            com.example.data.BrainItem(userId = "owner").toUpdateMap(),
+            com.example.data.ConnectorItem(userId = "owner", kind = "PLUGIN").toUpdateMap(),
+            com.example.data.DeployRecord(userId = "owner").toUpdateMap()
+        )
+        maps.forEach { map ->
+            assertTrue(!map.containsKey("userId"))
+            assertTrue(!map.containsKey("createdAt"))
+            assertTrue(map.containsKey("updatedAt"))
+        }
+        assertTrue(!maps[3].containsKey("kind"))
+    }
+
 }
