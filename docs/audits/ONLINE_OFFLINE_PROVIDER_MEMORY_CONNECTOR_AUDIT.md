@@ -172,3 +172,7 @@ The provider protocol test class now runs with the project's existing Robolectri
 - New connector IDs are generated independently and the vault slot is SHA-256(exact connector ID), while existing account-scoped AES-GCM vault encryption remains the canonical storage mechanism.
 - Migration from legacy name slots is fail-closed when multiple provider records may reference that same slot. A durable owner-scoped collision marker survives restart and vault rotation; users must re-enter/rotate per profile rather than having a legacy secret guessed or reassigned. Instrumented tests cover persistence and owner isolation.
 - Text provider routing remains implemented for bounded supported workflows; media/Search limitations and current exact-source CI evidence are in [WORKLOG.md](../../WORKLOG.md).
+
+
+### Latest provider validation correction — 2026-12-31
+Android #264 found two Kotlin infix-pair precedence compile errors in provider secret cleanup. Parentheses were added around both Boolean operands before `to` in commit `5e189086551ca21a7e6d92542ffff9f157feddf7`. Android #265 and Security #101 are now validating the corrected source. Security #100 passed OSV and all security/dependency gates on prior SHA `5cbed66...`.
