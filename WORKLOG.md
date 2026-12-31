@@ -1194,3 +1194,9 @@ The canonical ledger now consistently defines the six allowed current task statu
 - On the same run, static secret/permission policy, lint, debug APK assembly, release signing fail-closed guard, Firestore emulator, Gitleaks, MobSFScan/SAST, npm/Gradle lock reproducibility and OSV all passed. Debug APK artifact `18345561922` is 32,195,769 bytes (debug only).
 - API24 job `164110700693` failed one Hub instrumentation test. Log proves the test scrolls to the Sync card after returning, then fails to scroll back to the next destination card before clicking `open_brain_screen_card`. This is a test sequence defect introduced by FP-22, not yet evidence of an app navigation defect. API25 and API35/Maestro remain in progress at this checkpoint.
 - FP-22 remains IN-PROGRESS. Next minimal correction: call `performScrollToNode(hasTestTag(cardTag))` on `hub_content_list` before each destination click. Do not remove destination assertions or relax the test.
+
+
+## API24/API25 Hub instrumentation failure classification — 2026-12-31
+
+- Exact-source Android CI run `53002080752`, SHA `94f06d4b7abdb7d9b1531065a9cbc5798986a967`: both API24 job `164110700693` and API25 job `164110699906` failed the same one test, `hubManagerDestinationsOpenAndReturnWithoutFirebaseConfiguration`, at `open_brain_screen_card`. Logs show the test had scrolled to the Sync card after the previous destination and then attempted the next card without scrolling back. No app navigation defect is established.
+- FP-22 remains IN-PROGRESS. The minimal correction is to scroll `hub_content_list` to each `cardTag` before its click. Preserve all five destination checks and return-to-Hub checks. API35/Maestro and final Android job conclusion are still pending.
