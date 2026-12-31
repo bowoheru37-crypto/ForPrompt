@@ -1179,3 +1179,10 @@ The canonical ledger now consistently defines the six allowed current task statu
 - Verified container starts at `/` with no ForPrompt checkout and no `./gradlew`; `ANDROID_HOME` is unset and no Android SDK path is present. Installed runtime is OpenJDK 21.0.12 rather than JDK 17.
 - Executed the exact baseline commands `./gradlew --no-daemon :app:testDebugUnitTest`, `./gradlew --no-daemon :app:lintDebug`, and `./gradlew --no-daemon :app:assembleDebug`. Each returned exit code 127 with `bash: ./gradlew: No such file or directory`. All three local results are UNVERIFIED, not FAIL and not PASS. Remote GitHub Actions remains the available build/test environment.
 - Documentation branch HEAD at this checkpoint: `a2ec2f50c11cf115c2724edcc4c47769be000ff6`; Android CI source/test SHA is `94f06d4b7abdb7d9b1531065a9cbc5798986a967`.
+
+
+## P0 Brain retrieval relevance gap — 2026-12-31
+
+- Added stable ledger task FP-23 after searching existing IDs; no duplicate ID existed. Existing `BrainContextBuilder` is bounded, sanitized and injection-framed, but it selects the first 12 enabled entries in supplied list order and does not receive the current prompt. Existing tests cover framing, deduplication, malformed/disabled entries and size budgets, not relevance ordering.
+- FP-23 is OPEN. Proposed minimal implementation: deterministic bounded lexical ranking using the current user query, stable tie order, fallback to existing order when no tokens match, and prompt propagation through existing call sites. Preserve owner-scoped Room data flow, untrusted JSON framing and existing method/constructor compatibility; no dependency or semantic-model call.
+- No source code changed in this audit checkpoint. Implement only after the current exact-head CI result is known, then add focused tests and update ledger/WORKLOG before the next batch.
