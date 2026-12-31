@@ -51,3 +51,11 @@ No production policy code changed. Android CI run `53011767388` is running on th
 - Aggregate JUnit: 26 suites, 167 tests, 0 failures, 0 errors, 0 skipped.
 - Both added testcases are present and pass: `rejectsDnsRebindingWhenASecondLookupReturnsPrivateAddress` and `rejectsIpv4MappedIpv6LoopbackAddress`.
 - API24/API25 instrumented jobs and the remaining Android/API35/Maestro steps are still in progress; exact full-run acceptance is not yet complete. FP-12 remains IN-PROGRESS. NAT64/translation-range and redirect-chain integration gaps remain.
+
+
+## Superseding platform-validation correction — 2027-01-01
+
+- Android CI run `53011767388` completed SUCCESS on test SHA `077f81a86b9586279da403e17d8696c2908dadce`.
+- API24 retry job `164187888326` completed SUCCESS. Artifact `18355121257` was downloaded and its JUnit XML inspected: 10 tests, 0 failures, 0 errors, 0 skipped.
+- API25, API35, unit/Robolectric, Maestro, lint/build, Firestore emulator, Gitleaks, Kotlin/XML SAST, dependency-lock validation and OSV also passed in the same run. The two FP-12 unit regressions remain verified (unit report `18347944839`, 167/167).
+- The earlier in-progress API24/full-run notes above are historical and superseded. FP-12 remains IN-PROGRESS only for explicit NAT64/translation-range regression cases and redirect-chain integration proving that every redirect hop is rejected or revalidated. No production endpoint policy change was made in this test batch.
