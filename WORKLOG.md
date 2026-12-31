@@ -1240,3 +1240,12 @@ The canonical ledger now consistently defines the six allowed current task statu
 - Reconciled branch HEAD is `64ccc2133b809cf775255a5c09dd70c17f513bc0`; compare to tested source/test SHA reports four commits ahead and only `WORKLOG.md` and `docs/audits/LEDGER.md` changed. `main` remains `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; integration is 534 ahead / 0 behind. Issue #1 remains the only open issue; no PRs are open.
 - FP-01 remains IN-PROGRESS. Residual: API25 rerun required to distinguish transient emulator/ADB instability from a repeatable CI setup defect; API35/Maestro and overall workflow conclusion remain pending. No device, live Firebase or release governance acceptance is implied.
 - Next: inspect completion of run `53006703169` and its Maestro report; for the next OPEN scope, take FP-02 API24/API25/API35 and artifact acceptance, with API25 transport failure as its first unresolved criterion.
+
+
+## 2027-01-01 — FP-01 documentation checkpoint correction
+
+- The latest live ref before this correction was `c2b52354f25a6aff6bc3e4820c63e7b261432280`; `compare_commits(main, integration)` returned 538 ahead / 0 behind, merge base `ffe58302e0efd9139029c04d5ac4bb5ade87f076`. This corrects the earlier interim checkpoint value recorded before the two follow-up doc writes.
+- Exact source/test run `53006703169` remains IN_PROGRESS on `1e44b60016b58ed18bf22bbf5241fca8de7b44c2`. API24 SUCCESS; API25 FAILURE before JUnit execution due emulator console / ADB remote-shell failure and UTP split-APK install failure; primary Android/API35 instrumentation and Maestro still IN_PROGRESS. API25 report artifact `18347478346` exists but contains no valid connected-test XML according to Gradle's log.
+- Unit/Robolectric, lint, debug APK assembly, POSIX install guard, signing fail-closed, Firestore emulator, Gitleaks, SAST, dependency lock validation and OSV steps in the primary workflow have completed SUCCESS. Full workflow is not green because API25 failed and API35/Maestro are incomplete.
+- Compare from tested source/test SHA `1e44b60016b58ed18bf22bbf5241fca8de7b44c2` to the pre-correction integration ref confirms only the two documentation paths `WORKLOG.md` and `docs/audits/LEDGER.md` changed; source, tests, workflow and dependency files remain unchanged after the CI SHA.
+- The previous worklog checkpoint `64ccc213...` is historical; use the live ref query rather than treating any SHA embedded in a prior log entry as the current branch ref.
