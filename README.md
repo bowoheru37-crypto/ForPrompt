@@ -312,3 +312,7 @@ Android CI #264 found an operator-precedence compile error in two Boolean Pair e
 
 ### Exact-source security validation — 2026-12-31
 Security CI #101 passed on source SHA `5e189086551ca21a7e6d92542ffff9f157feddf7`: npm/Gradle lock reproducibility, Firestore rules, full-history Gitleaks, MobSFScan/SAST and OSV all succeeded. Android CI #265 is still running unit/Robolectric; lint, APK, signing guard and API 35 instrumentation have not completed yet. See [WORKLOG](WORKLOG.md) and [Issue #1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1).
+
+
+### Android unit/Robolectric result — 2026-12-31
+Android CI #265 has completed the unit/Robolectric task with **154 tests, 0 failures, 0 errors, 0 skipped** (25 suites), including ProviderChatProtocolTest 5/5 and ProviderCredentialIdTest 3/3. Android lint is still running; APK, signing guard and API 35 instrumented tests remain pending. Security CI #101 is fully PASS on the same source SHA.
