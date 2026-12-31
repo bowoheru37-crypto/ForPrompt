@@ -188,3 +188,15 @@ Android CI #265's JUnit XML artifact confirms 154/154 unit/Robolectric tests pas
 
 ### Android validation checkpoint — 2026-12-31
 The provider routing and credential-isolation source SHA `5e189086551ca21a7e6d92542ffff9f157feddf7` has 154/154 unit/Robolectric passes, lint pass, debug APK assembly/upload pass and fail-closed release signing pass. Security CI #101 is fully green including OSV. Android #265's sole active remaining step is API 35 instrumented testing; do not report full Android PASS until that finishes. See [WORKLOG.md](../../WORKLOG.md).
+
+
+## FP-23 implementation checkpoint — 2027-01-01
+
+- Scope: prompt-relevant retrieval of enabled, owner-scoped Brain context without a new dependency, provider request, or model call.
+- `BrainContextBuilder.build(items, query)` now normalizes and tokenizes a bounded query (2,000 characters / 48 terms), examines at most 256 eligible distinct enabled entries, and applies deterministic lexical overlap weights: title ×4, tags ×3, category ×2, content ×1. Equal scores preserve original list order; a query with no usable tokens preserves the original order.
+- The existing output safety contract remains: at most 12 entries and 4,800 total characters, normalized bounded fields, JSON escaping, disabled/blank/malformed row exclusion, and explicit untrusted-data framing. Candidate scan, query and output are bounded for low-memory devices. This is deterministic lexical ranking, not semantic/vector retrieval and not a claim of model-quality relevance.
+- `GeminiService.buildBrainInjection` accepts an optional query; `ForgeViewModel.buildAiContextBlock` passes the active user prompt from unified forge, chat, web/game, storyboard, Codex generation/refactor and skill-pipeline call sites. No new provider request or external service was added.
+- Regression tests added for relevant-entry ordering, stable tie ordering, and stable original order for queries without usable terms. Existing budget, injection framing, normalization and model-catalog tests remain intact.
+- Source commits: `a8167e2a343fffdf406b3840fb7b5529df2667b3`, `bdef41809798647dcdb0e37943650c39f5d38ad8`, `b2dc77a0a5c616e5e96cb7f68d0fb1dce3255bac`, `eb6a8ebc40f2ce3894b40c30117f6ae279996d02`; tests: `e55f37c40c0c5a8a57b9b18b245769999f2cd5fa`, corrected assertions `d05e7302120e7674997cacb25e72a126eeddf9e0`.
+- Exact-head Android CI `53035654075` and Security `53035654120` are queued/in progress at this checkpoint. The implementation is **COMMITTED_PENDING_CI**, not DONE-VERIFIED, until unit/Robolectric, Android build/lint, API24/25/35, Maestro and security jobs conclude and relevant reports are inspected.
+- Remaining limitations: candidate relevance is limited to the first 256 eligible entries in the existing Room list order; no stemming, synonym expansion, embeddings or personalized feedback loop. Revisit only with measured retrieval misses or acceptance evidence.
