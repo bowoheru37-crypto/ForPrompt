@@ -113,8 +113,10 @@ fun ProvidersScreen(
                 ForgeCard(modifier = Modifier.widthIn(max = 760.dp)) {
                     Text("Generation routing", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "AI generation currently uses Firebase AI Logic and requires a configured Firebase app plus internet access. " +
-                            "Custom provider profiles can be saved and connection-tested, but selecting one does not route generation to it yet.",
+                        "Text-only generation in Studio, Chat, Web/Game, Codex, Skills, and runtime code fixes routes to the selected enabled OpenAI-compatible profile. " +
+                            "External calls use bounded chat-completions requests and return a completed response (not token streaming). " +
+                            "Attachments, image generation, audio/video analysis, music composition, and Search-grounded mode require Firebase AI Logic. " +
+                            "Provider credentials remain in the device-local encrypted vault; redirects are disabled.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -337,7 +339,7 @@ fun ProvidersScreen(
                             if (isActive) {
                                 Icon(
                                     imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = "Selected provider profile; not an active generation route",
+                                    contentDescription = "Selected profile for supported text generation and text chat",
                                     tint = MaterialTheme.colorScheme.tertiary,
                                     modifier = Modifier.size(22.dp)
                                 )
