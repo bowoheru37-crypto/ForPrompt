@@ -1101,3 +1101,10 @@ Keep Issue #1 open. Next priority: obtain a fresh exact-source Android CI run an
 - Five Maestro journeys now contain named screenshot checkpoints. Firestore test output is uploaded separately.
 - Exact-head Android run 52959488126 and standalone security run 52959488154 were queued at this documentation checkpoint. The Android run contains the reusable security-audit jobs; the standalone run may be superseded by the shared security concurrency group. Verify the Android run's nested security jobs and evidence-bundle artifact before acceptance.
 - No test or screenshot pass is claimed until the exact source commit's jobs and artifact contents are inspected. Physical itel A70, live Firebase Auth/App Check, residual adversarial archive/vault/DNS, full license/provenance, dead-code, signing and branch-protection gates remain open.
+
+
+## Maestro source-fixture correction — 2026-12-31
+
+The archived failure screenshot from Maestro artifact 18325908423 showed the test was launched with the default HTML document, which had no inline JavaScript. The probe input alone cannot make an empty extracted HTML script executable; the application correctly returned an error. This is a test-fixture defect distinct from the previously fixed missing output panel.
+
+Follow-up source commit 279a60086666a4d761cbf98080abe69f4c8c10ac updates the Codex sandbox journey to place a valid inline script in the editor, execute the probe, scroll to the output panel, assert the expected value, and capture the screenshot. The prior Android run 52959488126 was superseded before completion and is not accepted. The new Android run 52959791817 is pending on this exact test commit; security run 52959791865 is also pending/cancelled subject to the reusable security job in the Android run. Do not mark FP-02/FP-03/FP-05/FP-06 complete until exact-head CI and evidence-bundle contents are inspected.

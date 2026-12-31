@@ -94,3 +94,12 @@ repository owner's explicit authorization and required evidence.
 | Exact source validation | PENDING | Android CI run 52959488126 targets f91a598dba832e80de051f4e8c176e9891a88431. Nested reusable security jobs and evidence-bundle job must pass. |
 | Device/live acceptance | OPEN | Physical itel A70 profiling and configured non-production Firebase Auth/App Check E2E remain outside hosted emulator proof. |
 | Final security/release audit | OPEN | Remaining adversarial archive/vault/DNS cases, complete license/provenance, dead-code review, production signing and branch protection remain open. |
+
+
+## 2026-12-31 — Maestro source-fixture correction
+
+| Scope | Status | Evidence / next action |
+|---|---|---|
+| Root-cause confirmation | DONE_ANALYSIS | Screenshot and command trace in prior Maestro artifact 18325908423 show default HTML had no inline JS; probe alone could not execute. Application correctly returned an empty-source error. |
+| Test-fixture correction | COMMITTED_PENDING_CI | Commit 279a60086666a4d761cbf98080abe69f4c8c10ac inserts a valid inline script into the Codex editor, runs the probe, scrolls to output, asserts 42 and captures screenshot. |
+| Current acceptance run | PENDING | Android run 52959791817 targets 279a60086666a4d761cbf98080abe69f4c8c10ac. Previous run 52959488126 was superseded before completion and is not accepted. Inspect nested security jobs and evidence-bundle artifact. |
