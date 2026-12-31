@@ -2,6 +2,8 @@
 
 ## Superseding diagnostics checkpoint — 2026-12-31 19:38 WIB
 
+- Runbook: [docs/runbooks/ON_DEVICE_DIAGNOSTICS.md](../runbooks/ON_DEVICE_DIAGNOSTICS.md).
+
 - Candidate source/test SHA: `5e9c0f0376bd8ff66bd4233579ce85208d9211f7`.
 - Integration branch is 501 ahead / 0 behind main; main HEAD `ffe58302e0efd9139029c04d5ac4bb5ade87f076` remains unchanged.
 - Android CI #298 / run 52965882829 is in progress on the exact candidate SHA. Static secret/permission policy, Gitleaks, MobSFScan/SAST and Firestore emulator checks have passed. Unit/Robolectric, API24/API25 instrumentation, lint, APK assembly, dependency lock/OSV and API35/Maestro are not yet accepted.

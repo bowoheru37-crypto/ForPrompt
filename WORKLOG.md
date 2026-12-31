@@ -2,6 +2,8 @@
 
 ## Superseding checkpoint — 2026-12-31 19:38 WIB
 
+- Operator instructions and evidence interpretation: [On-device Diagnostics Runbook](docs/runbooks/ON_DEVICE_DIAGNOSTICS.md).
+
 - Integration source/test candidate: `5e9c0f0376bd8ff66bd4233579ce85208d9211f7`; branch: `integration/forprompt-comprehensive-audit`.
 - Main remains `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; compare is 501 ahead / 0 behind, merge base is main. No promotion or merge.
 - One-tap Hub diagnostics UI and `OnDeviceDiagnostics` export service were added in commits `25ef734` and `0a7167d`; the Robolectric archive verification test was added in `5e9c0f0`.
