@@ -1299,3 +1299,10 @@ The canonical ledger now consistently defines the six allowed current task statu
 - Recursive tree at source SHA `1e44b60016b58ed18bf22bbf5241fca8de7b44c2`: 167 tracked files, 78 Kotlin, 15 XML. Seven duplicate-basename groups were inventoried. Root/app Gradle files, debug/main manifests, backup resources and mipmap density variants have distinct roles and/or blob identities; no deletion is justified.
 - Two Visual Lexicon Markdown assets share exact blob SHA `f93b841bb0251d8f5567c6bb23439e492a2a081e` and size 25,098 bytes, confirming identical content. Exact-path GitHub code search returned `incomplete_results=true`; this is not accepted as a complete no-reference proof. Both paths are retained pending complete source/config/dynamic-loader/history reference analysis.
 - Added `docs/audits/FP-07-DEAD-CODE-DUPLICATE-INVENTORY.md` and updated the canonical ledger. No file was deleted, renamed or merged. FP-07 remains IN-PROGRESS.
+
+
+## 2027-01-01 — FP-12 DNS rebinding and IPv4-mapped IPv6 regression tests
+
+- Added two tests to `RemoteEndpointPolicyTest.kt` only: a deterministic DNS provider returns a public address on first lookup and a private address on the second, and a constructed IPv4-mapped IPv6 loopback address is rejected by guarded DNS. Production `RemoteEndpointPolicy.kt` was not changed.
+- Test commit: `077f81a86b9586279da403e17d8696c2908dadce`. Exact-source Android CI run `53011767388` started on this commit; at this checkpoint API24/API25, main Android unit/lint/build/API35/Maestro, Firestore and dependency/SAST jobs are in progress; full-history Gitleaks completed SUCCESS.
+- FP-12 is IN-PROGRESS. The new tests are not verified until the exact-head JUnit report and full CI conclusion are inspected. No merge or main promotion.
