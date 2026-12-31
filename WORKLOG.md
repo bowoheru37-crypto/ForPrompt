@@ -882,3 +882,12 @@ No external source, native binary, model weights, asset pack, package, plugin ma
 - GenQ has no root license/notice file in the inspected tree. T3d-Engine, LiteMber and Mungil-Engine-v also did not expose a root license file in the inspected recursive trees. DevMber does expose an Apache-2.0 root LICENSE. Before copying any repository source, its project-wide license and per-component provenance must be resolved.
 - External candidates verified: llama.cpp MIT; Godot MIT; `tensai-app/llama.kt` Apache-2.0; Hugging Face Diffusers Apache-2.0; Wan2.2 repository/models Apache-2.0; ComfyUI GPL-3.0; FFmpeg contains LGPLv2.1 and GPLv2 license texts, so effective obligations depend on the exact build/configuration and enabled components. These are reference/adoption data, not authorization to bundle prebuilt artifacts.
 - No source or binary from these repositories was copied into ForPrompt.
+
+
+## 2026-12-31 — Security CI #113 exact-source PASS; Android CI #277 running
+- Security CI #113 [run 52883514747](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52883514747) completed **SUCCESS** on exact source SHA `0b340bf01b746b09ef45c1411ddce8891375b1eb`.
+- All four Security jobs passed: full-history Gitleaks, Android Kotlin/XML MobSFScan baseline and task-hijacking triage, npm + Firestore + Gradle lock reproducibility, and OSV scan.
+- Android CI #277 [run 52883514385](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52883514385) on the same SHA remains **IN PROGRESS**. Firestore rules emulator passed. API 24 and API 25 emulator jobs completed setup and ephemeral debug-keystore creation and are still running instrumented tests. Android build/unit/Robolectric is still running; lint/APK/signing/API35 remain pending behind that task. No final Android PASS is claimed.
+- The three latest commits after the validated source SHA modify only README, WORKLOG and Stage 3 audit. Git compare from source SHA to current branch reports only those three existing Markdown files; zero added files.
+- Source test scope: engine over-limit input behavior is covered by the existing Robolectric test method. The later UI/ViewModel import and aggregate generator/Skills guards compile under Android CI but do not yet have dedicated ViewModel-level behavioral assertions; those remain subject to CI and follow-up UI journey validation.
+- Keep Issue #1 open; do not promote to main pending completion of Android CI and physical/live acceptance.
