@@ -1285,3 +1285,10 @@ The canonical ledger now consistently defines the six allowed current task statu
 - Rechecked the live integration ref after the FP-06 audit update: `f19b09089ba79b29b418ae79c7442ff08704691c`; main remains `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; compare 549 ahead / 0 behind, merge base main.
 - Compared tested source/test SHA `1e44b60016b58ed18bf22bbf5241fca8de7b44c2` to current integration HEAD: 17 commits ahead / 0 behind. Changed paths are documentation only: README.md, WORKLOG.md, FP-06 link audit, canonical LEDGER and Stage 3 audit. No application, test, workflow or dependency path changed after the green exact-source run.
 - Open pull requests: 0. Issue #1 remains OPEN. No main merge or branch deletion.
+
+
+## 2027-01-01 — FP-09 fuzzy package license evidence
+
+- Re-fetched the ForPrompt npm lock and upstream `mattyork/fuzzy` README. The lock entry for `fuzzy@0.1.3` pins the official npm tarball and SHA-512 integrity but omits a structured license field.
+- Upstream README at commit `d3b7887ebe0be837afe92fa050f5748f3a30d6c5` explicitly declares MIT. This resolves the package's declared license evidence; it does not alter the lockfile and is not legal advice. The npm package page also displays no structured license metadata, so the discrepancy is retained.
+- Updated `docs/audits/FP-09-DEPENDENCY-LICENSE-PROVENANCE.md` and the canonical ledger. FP-09 remains OPEN because the 547 Gradle coordinates still lack a complete authoritative POM/module license/source inventory and compatibility review.
