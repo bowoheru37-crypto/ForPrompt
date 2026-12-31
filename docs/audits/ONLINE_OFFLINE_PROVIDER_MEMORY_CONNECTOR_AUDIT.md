@@ -180,3 +180,7 @@ Android #264 found two Kotlin infix-pair precedence compile errors in provider s
 
 ### Exact-source security acceptance — 2026-12-31
 Security CI #101 passed on source SHA `5e189086551ca21a7e6d92542ffff9f157feddf7`, including Gitleaks, MobSFScan/SAST, reproducible npm/Gradle locks, Firestore emulator and OSV. Android #265 remains in unit/Robolectric; do not mark implementation fully accepted until Android lint, APK/signing guard and API 35 instrumentation complete. Detailed evidence: [WORKLOG.md](../../WORKLOG.md).
+
+
+### Provider regression test results — 2026-12-31
+Android CI #265's JUnit XML artifact confirms 154/154 unit/Robolectric tests passed (0 failures/errors/skips), including provider chat protocol 5/5 and connector credential-ID isolation 3/3. Lint and API 35 instrumentation remain pending. Security CI #101 passed all gates including OSV on the same source SHA.
