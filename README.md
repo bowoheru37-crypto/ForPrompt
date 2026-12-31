@@ -298,3 +298,9 @@ Android CI #245 found a Kotlin return-type mismatch at the new provider transpor
 
 ### Test-runner reconciliation — 2026-12-31
 The provider protocol test suite now uses `RobolectricTestRunner` explicitly because it exercises Android `org.json` classes (commit `e78a905098aa906d88513561073b823674f25f33`). Android CI #246 was superseded/cancelled while its unit-test step was running and is not counted as a pass or failure. Android CI #247 and Security CI #83 are queued on exact test/source SHA `e78a905098aa906d88513561073b823674f25f33`; validation remains pending.
+
+
+### Security hardening and dependency remediation — 2026-12-31
+- Custom-provider credentials now use SHA-256 slots derived from stable connector IDs rather than normalized display names. Owner-scoped persistent collision markers prevent ambiguous legacy name-derived keys from being silently reassigned; instrumented coverage verifies persistence and account isolation.
+- npm override and committed lockfile now resolve `glob@15.0.20`, `minimatch@11.0.31`, and `path-scurry@4.1.8`. The lock was generated with Node 24 and `npm ci` passed in the temporary refresh workflow; that workflow has been removed after importing the lockfile.
+- Android CI #263 and Security CI #99 are validating exact source SHA `57dad03284cc3ed9283094f272a96dc2f3facc78`; results are pending. Do not infer PASS until both workflows complete.
