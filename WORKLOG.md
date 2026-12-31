@@ -1153,3 +1153,10 @@ The sandbox panel must be opened before editing the Codex HTML fixture and befor
 - API24/API25 baseline logs showed two failures each because the `Offline Cache & Cloud Sync` card was below the initial LazyColumn viewport; the app text is present in HubScreen, but the test never scrolled to it. The test now targets stable `hub_content_list` and `hub_sync_card` semantics tags and calls `performScrollToNode(hasTestTag("hub_sync_card"))` before the same visible-text assertion. No assertion was removed or weakened.
 - Changed `HubScreen.kt` only to add semantics tags; changed `ExampleInstrumentedTest.kt` to scroll before checking. Commits: `5603951c76fdaaf8e9b7b491a2925eb05d4d48a1`, `94f06d4b7abdb7d9b1531065a9cbc5798986a967`.
 - FP-21 remains IN-PROGRESS for structural JSON validation; FP-22 is IN-PROGRESS for Hub API24/API25 instrumentation. The combined exact-head workflow was not returned by GitHub run lookup at this checkpoint; no pass is claimed. Next action is inspect current-head CI and reports before further edits.
+
+
+## P0 backup-policy gate disposition — 2026-12-31
+
+- FP-08 is now explicitly BLOCKED-EXTERNAL, not an implementation defect that can be safely closed by changing defaults without owner approval. The debug variant disables backup and excludes all SharedPreferences; release/main keeps `allowBackup=true`, excludes provider vault, cloned repositories and Room DB/sidecars from cloud backup, and allows Room device transfer under the existing policy.
+- Updated `docs/audits/FP-08-MOBSF-MANUAL-TRIAGE.md` with exact owner actions: full release data-path inventory; build and inspect merged release manifest/resources; choose disable-all or selective-backup policy; add release merged-manifest regression coverage; execute non-production backup/restore; rerun exact-head Android/security CI; attach evidence to Issue #1.
+- Updated canonical `docs/audits/LEDGER.md` FP-08 status to BLOCKED-EXTERNAL. No manifest, backup XML, data store, or user-data behavior was changed. Required owner decision and evidence remain outstanding.
