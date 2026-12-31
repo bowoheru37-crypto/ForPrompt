@@ -33,3 +33,13 @@ GitHubRepoClonerPolicyTest currently covers:
 ## Next action
 
 Add only focused regression tests for DNS rebinding, IPv4-mapped IPv6 and translation ranges after the currently running Android workflow finishes. Do not change RemoteEndpointPolicy or GitHub archive logic unless a test fails. For redirect-chain integration, use an existing HTTP test seam if present; otherwise keep it OPEN rather than introducing a broad client refactor. Record exact SHA, run ID, test count and result.
+
+
+## 2027-01-01 regression tests added — CI pending
+
+Two JVM tests were added to `RemoteEndpointPolicyTest.kt` in test commit `077f81a86b9586279da403e17d8696c2908dadce`:
+
+- `rejectsDnsRebindingWhenASecondLookupReturnsPrivateAddress` uses a deterministic DNS stub that returns a public address on the first call and a private address on the second. It asserts that each lookup is revalidated and the second result is rejected.
+- `rejectsIpv4MappedIpv6LoopbackAddress` constructs an IPv4-mapped IPv6 loopback address and asserts guarded DNS rejects it.
+
+No production policy code changed. Android CI run `53011767388` is running on the exact test commit. These two tests are NOT yet verified; inspect JUnit and full CI before changing status. Remaining gaps include explicit NAT64/translation-range cases and redirect-chain integration proving each hop is revalidated.
