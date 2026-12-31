@@ -1467,3 +1467,12 @@ This README/Stage3 checkpoint is a snapshot of the source validation SHA and liv
 - Run `53011767388` remains IN-PROGRESS; standalone Security run `53011767191` was cancelled, but security jobs embedded in the Android run passed. Do not report the whole workflow as green yet.
 - FP-12 remains IN-PROGRESS for NAT64/translation-range and redirect-chain integration tests. FP-18/19/20 remain BLOCKED-EXTERNAL. FP-08 remains BLOCKED-EXTERNAL pending owner backup-policy decision. Other open gates are recorded in the canonical `docs/audits/LEDGER.md` and `WORKLOG.md`.
 - No main promotion or history/branch/file deletion. Issue #1 remains OPEN.
+
+
+## Superseding checkpoint — 2027-01-01 (API24 retry / FP-23)
+
+- Android run `53011767388` completed SUCCESS. API24 retry job `164187888326` and downloaded report artifact `18355121257` were inspected; JUnit XML confirms 10 tests, 0 failures/errors/skips. Earlier in-progress API24 checkpoint above is historical and superseded.
+- FP-23 deterministic bounded Brain relevance ranking has been implemented and committed on the integration branch. Current prompt is passed into Brain context assembly from unified forge, chat, web/game, storyboard, Codex and skill-pipeline entry points. Query/candidate/output bounds and untrusted-data framing remain enforced; regression tests cover relevance order, stable ties and no-token fallback.
+- Exact-head Android CI `53035654075` and standalone Security workflow `53035654120` were triggered for FP-23. Android run remains IN-PROGRESS; standalone Security run was cancelled by workflow concurrency. The embedded security jobs in Android CI are the acceptance evidence; completed so far: Firestore emulator, Gitleaks and Kotlin/XML SAST. Unit/build, API24/25 and dependency lock jobs remain pending/in progress. FP-23 is not accepted until the Android workflow and artifacts are fully inspected.
+- The four commits after FP-23 test SHA `d05e7302120e7674997cacb25e72a126eeddf9e0` change only README, WORKLOG and audit Markdown. No application, test, workflow or dependency path changed after the tested SHA.
+- Main remains unchanged. Issue #1 remains OPEN; no PR, merge, release or branch deletion. Physical itel A70, live Firebase, owner backup-policy and production signing/governance gates remain external.
