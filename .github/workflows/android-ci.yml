@@ -139,20 +139,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      # app/build.gradle.kts intentionally uses the AI Studio debugConfig signing setup.
-      # Each matrix job has an isolated workspace, so create its own non-production keystore.
-      - name: Generate ephemeral debug keystore
-        run: |
-          keytool -genkeypair -v \
-            -keystore debug.keystore \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname 'CN=Android Debug,O=Android,C=US'
-
       - name: Enable KVM for Android emulator
         run: |
           if [ -e /dev/kvm ]; then
@@ -208,6 +194,20 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      # app/build.gradle.kts intentionally uses the AI Studio debugConfig signing setup.
+      # Each matrix job has an isolated workspace, so create its own non-production keystore.
+      - name: Generate ephemeral debug keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname 'CN=Android Debug,O=Android,C=US'
 
       - name: Enable KVM for Android emulator
         run: |
