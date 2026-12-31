@@ -65,6 +65,40 @@ class SecureKeyStoreInstrumentedTest {
             assertTrue(store.removeKey(providerId))
         }
     }
+
+    @Test
+    fun legacyCredentialAmbiguityMarkerPersistsAndIsolatedByWorkspaceOwner() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val ownerA = SecureKeyStore(context, "vault-legacy-marker-owner-a")
+        val ownerB = SecureKeyStore(context, "vault-legacy-marker-owner-b")
+        val markerId = "legacy_collision_shared_profile_name"
+
+        assertTrue(ownerA.clearLegacyCredentialAmbiguous(markerId))
+        assertTrue(ownerB.clearLegacyCredentialAmbiguous(markerId))
+        try {
+            assertFalse(ownerA.isLegacyCredentialAmbiguous(markerId))
+            assertFalse(ownerB.isLegacyCredentialAmbiguous(markerId))
+
+            assertTrue(ownerA.markLegacyCredentialAmbiguous(markerId))
+            assertTrue(ownerA.isLegacyCredentialAmbiguous(markerId))
+            assertFalse(
+                "A different workspace must not inherit another owner's migration guard.",
+                ownerB.isLegacyCredentialAmbiguous(markerId)
+            )
+
+            val reloadedOwnerA = SecureKeyStore(context, "vault-legacy-marker-owner-a")
+            assertTrue(
+                "The ambiguity marker must persist across SecureKeyStore instances.",
+                reloadedOwnerA.isLegacyCredentialAmbiguous(markerId)
+            )
+            assertTrue(reloadedOwnerA.clearLegacyCredentialAmbiguous(markerId))
+            assertFalse(ownerA.isLegacyCredentialAmbiguous(markerId))
+        } finally {
+            ownerA.clearLegacyCredentialAmbiguous(markerId)
+            ownerB.clearLegacyCredentialAmbiguous(markerId)
+        }
+    }
+
     @Test
     fun rotatingAnOwnersVaultKeyPreservesWorkspaceIsolation() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
