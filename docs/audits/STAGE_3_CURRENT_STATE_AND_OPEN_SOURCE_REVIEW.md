@@ -1215,3 +1215,21 @@ No external source, native binary, model weights, asset pack, package, plugin ma
 - The three latest commits after the validated source SHA modify only README, WORKLOG and Stage 3 audit. Git compare from source SHA to current branch reports only those three existing Markdown files; zero added files.
 - Source test scope: engine over-limit input behavior is covered by the existing Robolectric test method. The later UI/ViewModel import and aggregate generator/Skills guards compile under Android CI but do not yet have dedicated ViewModel-level behavioral assertions; those remain subject to CI and follow-up UI journey validation.
 - Keep Issue #1 open; do not promote to main pending completion of Android CI and physical/live acceptance.
+
+
+## Live recheck — API 25 retry and Android build/unit (2026-12-31)
+
+**Branch reconciliation:** `integration/forprompt-comprehensive-audit` is 415 commits ahead / 0 behind `main`; merge base/main HEAD `ffe58302e0efd9139029c04d5ac4bb5ade87f076`. Only main and the integration branch were returned by branch inventory. No open PRs; Issue #1 remains open. Main was not modified.
+
+**CI evidence for source SHA `0b340bf01b746b09ef45c1411ddce8891375b1eb`:**
+- Security #113 / run 52883514747: **PASS** (Gitleaks, MobSFScan baseline/triage, npm + Firestore + Gradle lock reproducibility, OSV).
+- Android #277 / run 52883514385: **IN PROGRESS**, not a full pass.
+- Firestore emulator: PASS.
+- API 24 retry: PASS.
+- API 25 initial attempt: FAIL during emulator APK installation (`ShellCommandUnresponsiveException`, `InstallException: Failed to install-write all apks`), with ADB/emulator-console errors and no recorded application assertion failure.
+- API 25 retry job 163832357548: **IN PROGRESS** at this checkpoint.
+- Android build/unit/Robolectric job 163832359754: **CANCELLED**; lint, APK, release-signing guard and API35 steps were skipped. GitHub rejected an immediate job rerun with HTTP 403 because the workflow run is still active. A successful unit/build retry is therefore not yet available.
+
+**Triage decision:** treat the first API25 result as an emulator/ADB infrastructure failure pending clean retry, not as proven app incompatibility. Do not weaken tests or security settings to obtain a green result. Once the active API25 job finishes, retry the cancelled Android build/unit job; inspect any new failure logs and fix only reproducible root causes. The workflow is not accepted until API25 and all Android build/unit/lint/APK/signing/API35 and Firestore jobs pass on the source SHA being promoted.
+
+**Promotion:** keep Issue #1 open; no main merge, force-push, history rewrite, branch deletion or source deletion. Hosted emulator CI does not prove physical itel A70 performance or live Firebase acceptance.
