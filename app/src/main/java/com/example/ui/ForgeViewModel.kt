@@ -1204,6 +1204,10 @@ class ForgeViewModel(
 
     // --- Codex Editor ---
     fun loadProjectIntoCodex(project: CachedProjectEntity) {
+        if (project.code.length > 100_000) {
+            _toastMessage.value = "Project source exceeds the 100,000 character Codex editor limit. The current draft was preserved."
+            return
+        }
         _selectedProjectId.value = project.id
         _codexTitle.value = project.title
         _codexCode.value = project.code
@@ -1548,6 +1552,10 @@ class ForgeViewModel(
     }
 
     fun importFileIntoCodex(fileName: String, content: String) {
+        if (content.length > 100_000) {
+            _toastMessage.value = "Imported source exceeds the 100,000 character Codex editor limit. The current draft was preserved."
+            return
+        }
         _selectedProjectId.value = null
         _codexTitle.value = fileName.ifBlank { "imported.html" }
         _codexCode.value = content
@@ -1567,6 +1575,10 @@ class ForgeViewModel(
     }
 
     fun openTextInCodex(title: String, text: String, language: String = "markdown") {
+        if (text.length > 100_000) {
+            _toastMessage.value = "Text exceeds the 100,000 character Codex editor limit. The current draft was preserved."
+            return
+        }
         _selectedProjectId.value = null
         _codexTitle.value = if (language == "html" && !title.endsWith(".html")) "$title.html" else title
         _codexCode.value = text
@@ -1961,6 +1973,10 @@ class ForgeViewModel(
     }
 
     fun openClonedFileInCodex(relativePath: String, content: String) {
+        if (content.length > 100_000) {
+            _toastMessage.value = "Cloned source exceeds the 100,000 character Codex editor limit. The current draft was preserved."
+            return
+        }
         _previewedRepoFile.value = null
         _selectedProjectId.value = null
         _codexTitle.value = relativePath.substringAfterLast("/")
