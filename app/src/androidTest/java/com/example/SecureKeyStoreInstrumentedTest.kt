@@ -117,6 +117,8 @@ class SecureKeyStoreInstrumentedTest {
 
             assertTrue(ownerA.rotateKey())
             assertTrue(originalAlias != ownerA.activeVaultKeyAlias())
+            // Immediate repeated rotations must not reuse a timestamp-derived alias.
+            assertTrue(ownerA.rotateKey())
             assertEquals(secretA, ownerA.getKey(providerId))
             assertEquals(secretB, ownerB.getKey(providerId))
             assertEquals(secretA, SecureKeyStore(context, "vault-rotation-owner-a").getKey(providerId))
