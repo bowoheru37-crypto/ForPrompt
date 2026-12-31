@@ -174,8 +174,8 @@ class GeminiService {
         return withTimeout(FALLBACK_BUDGET_MS) { call(backup) }
     }
 
-    fun buildBrainInjection(items: List<CachedBrainItemEntity>): String =
-        BrainContextBuilder.build(items)
+    fun buildBrainInjection(items: List<CachedBrainItemEntity>, query: String? = null): String =
+        BrainContextBuilder.build(items, query)
 
     suspend fun streamConversation(
         mode: AiMode,
