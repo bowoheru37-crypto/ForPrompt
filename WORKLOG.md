@@ -816,3 +816,16 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 - Live non-production Firebase/Auth/App Check/Firestore, account-switch and offline replay.
 - Full Maestro journeys, expanded network/archive/vault adversarial matrix, manual SAST/license/provenance review, and branch protection/required status checks.
 - Wan2.2 remains a hosted-provider feasibility item, not a local mobile integration.
+
+
+## 2026-12-31 — Exact-HEAD update after Codex import guards
+
+- Follow-up source audit found additional direct Codex state writers for workspace project open, local file import, external text open and cloned-repository file open. Each existing entry point now rejects content above 100,000 characters before replacing the active draft, preserving the previous editor state.
+- No new class, constructor, function, constant, variable declaration, source file, module or test method was added. Existing methods, existing UI callbacks, the existing Robolectric test method and the existing workflow were amended.
+- Current source/test SHA: `69859c2ffe291512bf8dddab23b8216fd2ded9c0`.
+- API 24/25 workflow root cause: #268 failed because each matrix job lacked the existing debug signing configuration's ephemeral `debug.keystore`. The existing workflow now generates a separate temporary, non-production key inside each API24/API25 job. The previous run's failure is not counted as platform incompatibility.
+- Current exact-HEAD Android CI #276: https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52882789450 — pending.
+- Current exact-HEAD Security CI #112: https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52882789655 — queued.
+- Android CI #275 and Security CI #111 on prior SHA `02507192ee1ef39b91de9f1ba1a943a23082fc8a` were superseded/cancelled by the additional source guard and are not exact-HEAD PASS evidence.
+- Branch reconciliation: `integration/forprompt-comprehensive-audit` is **393 ahead / 0 behind** `main`; main remains `ffe58302e0efd9139029c04d5ac4bb5ade87f076`. Only the two expected branches exist, Issue #1 is the sole open issue and there are no open PRs. Both branches remain unprotected; required checks/rulesets are still not configured.
+- Remaining: exact-HEAD CI; physical itel A70 performance/thermal/GC/ANR/OOM/lifecycle; live Firebase/account switching/offline replay; full Maestro; adversarial network/archive/vault matrix; residual manual SAST/license/provenance/dead-code review; production identity/signing and branch governance.
