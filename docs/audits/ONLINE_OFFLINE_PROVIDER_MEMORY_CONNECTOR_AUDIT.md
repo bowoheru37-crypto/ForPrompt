@@ -165,3 +165,10 @@ Android CI #245 found a compile-time return-type mismatch (`Result<String>` retu
 
 ### Provider protocol tests — 2026-12-31
 The provider protocol test class now runs with the project's existing Robolectric runner so Android JSON APIs are exercised with Android implementations rather than SDK stubs. Exact-source Android CI #247 and Security CI #83 on `e78a905098aa906d88513561073b823674f25f33` are in progress; the earlier #246/#82 attempts were superseded before completion.
+
+
+### Superseding provider credential lifecycle audit — 2026-12-31
+- Provider secrets previously mapped to normalized names. Multiple display names could normalize to the same key ID, creating within-owner credential-slot aliasing.
+- New connector IDs are generated independently and the vault slot is SHA-256(exact connector ID), while existing account-scoped AES-GCM vault encryption remains the canonical storage mechanism.
+- Migration from legacy name slots is fail-closed when multiple provider records may reference that same slot. A durable owner-scoped collision marker survives restart and vault rotation; users must re-enter/rotate per profile rather than having a legacy secret guessed or reassigned. Instrumented tests cover persistence and owner isolation.
+- Text provider routing remains implemented for bounded supported workflows; media/Search limitations and current exact-source CI evidence are in [WORKLOG.md](../../WORKLOG.md).
