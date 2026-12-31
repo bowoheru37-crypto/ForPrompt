@@ -537,3 +537,12 @@ This README/Stage3 checkpoint is a snapshot of the source validation SHA and liv
 - The latest branch HEAD is a documentation-only descendant of the tested source SHA; current comparison shows only WORKLOG and FP-12 audit/ledger documentation changed after the test commit. Exact final CI acceptance remains pending until all jobs conclude and reports are inspected.
 - FP-02/FP-03 remain DONE-VERIFIED on prior green run `53006703169`. FP-12 is IN-PROGRESS: new unit tests pass, but API24/API25/API35 and overall run acceptance are not yet closed; NAT64/translation-range and redirect-chain gaps remain.
 - Physical itel A70 telemetry, live non-production Firebase acceptance, release identity/signing/governance and the other open audit gates remain outstanding. Hosted CI does not prove these external gates.
+
+
+## Latest audit and QA checkpoint — 2027-01-01
+
+The active audit branch is `integration/forprompt-comprehensive-audit`; live Git comparison reports 568 commits ahead and 0 behind `main` (merge base `ffe58302e0efd9139029c04d5ac4bb5ade87f076`). No production promotion has occurred. See [WORKLOG](WORKLOG.md), [canonical acceptance ledger](docs/audits/LEDGER.md), and [Stage 3 audit](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md) for evidence and remaining gates.
+
+Exact-source Android CI run [53011767388](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/53011767388) on test commit `077f81a86b9586279da403e17d8696c2908dadce` has passed unit/Robolectric (167/167), lint/build, release-signing fail-closed, API35, API25, Firestore emulator, Maestro (5/5), full-history Gitleaks, Kotlin/XML SAST, dependency lock reproducibility and OSV. Debug APK artifact `18348089814` is 32,195,898 bytes; Maestro evidence artifact `18350500214` contains the completed 5/5 flow run.
+
+API24's first attempt failed before test execution during split-APK installation after ADB/emulator errors. The failure is classified as runner infrastructure, not an application assertion. The API24 retry is running; the overall workflow is not yet accepted as fully green. Physical itel A70 profiling, live non-production Firebase acceptance, release/governance and other open audit gates remain outstanding. Issue #1 remains OPEN; do not merge this branch into `main` until all mandatory gates are evidenced and the owner authorizes promotion.
