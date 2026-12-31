@@ -552,6 +552,11 @@ class ForgeViewModel(
             keyStore.getKey(scopedId)?.let { return@withContext it }
 
             val legacyId = providerKeyId(provider.name)
+            if (keyStore.isLegacyCredentialAmbiguous(legacyId)) {
+                throw IllegalStateException(
+                    "This legacy credential slot was previously shared by multiple provider profiles. Rotate/re-enter a separate key for this profile before use."
+                )
+            }
             val ambiguousLegacyOwner = connectors.value.any { other ->
                 other.id != provider.id &&
                     other.userId == userId &&
@@ -561,6 +566,7 @@ class ForgeViewModel(
                     keyStore.getKey(providerCredentialId(other.id)) == null
             }
             if (ambiguousLegacyOwner) {
+                keyStore.markLegacyCredentialAmbiguous(legacyId)
                 throw IllegalStateException(
                     "This legacy credential slot is shared by multiple provider profiles. Rotate/re-enter a key separately for each profile before using it."
                 )
@@ -600,7 +606,10 @@ class ForgeViewModel(
     ): Boolean {
         if (hasOtherLegacyProviderCredentialConsumer(provider)) return true
         return withContext(Dispatchers.IO) {
-            keyStore.removeKey(providerKeyId(provider.name))
+            val legacyId = providerKeyId(provider.name)
+            val removed = keyStore.removeKey(legacyId)
+            val markerCleared = keyStore.clearLegacyCredentialAmbiguous(legacyId)
+            removed && markerCleared
         }
     }
 
@@ -1714,9 +1723,12 @@ class ForgeViewModel(
                 keyStore.getKey(scopedId) != null to (keyStore.getKey(legacyId) != null)
             }
             val anotherLegacyConsumer = hasOtherLegacyProviderCredentialConsumer(item)
-            if (!hasScopedKey && hasLegacyKey && anotherLegacyConsumer) {
+            val legacyMarkedAmbiguous = withContext(Dispatchers.IO) {
+                keyStore.isLegacyCredentialAmbiguous(legacyId)
+            }
+            if (!hasScopedKey && hasLegacyKey && (anotherLegacyConsumer || legacyMarkedAmbiguous)) {
                 _toastMessage.value =
-                    "This legacy key slot is shared by multiple provider profiles. Rotate each profile's key separately before removing one."
+                    "This legacy key slot is ambiguous across provider profiles. Rotate each profile's key separately before removing one."
                 return@launch
             }
             val scopedRemoved = withContext(Dispatchers.IO) { keyStore.removeKey(scopedId) }
@@ -1800,7 +1812,12 @@ class ForgeViewModel(
                 val (hasScopedKey, hasLegacyKey) = withContext(Dispatchers.IO) {
                     keyStore.getKey(scopedId) != null to (keyStore.getKey(legacyId) != null)
                 }
-                if (!hasScopedKey && hasLegacyKey && hasOtherLegacyProviderCredentialConsumer(item)) {
+                val legacyMarkedAmbiguous = withContext(Dispatchers.IO) {
+                    keyStore.isLegacyCredentialAmbiguous(legacyId)
+                }
+                if (!hasScopedKey && hasLegacyKey &&
+                    (hasOtherLegacyProviderCredentialConsumer(item) || legacyMarkedAmbiguous)
+                ) {
                     _toastMessage.value =
                         "This provider shares an ambiguous legacy key slot. Rotate/re-enter a separate key for each profile before deleting it."
                     return@launch
