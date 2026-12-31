@@ -665,28 +665,22 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 
 ## 2026-12-31 — P0 custom-provider text routing implementation checkpoint
 
-### Branch and baseline
-- Implementation source snapshot: `c3396f5321ed93e0c8553940e02d363c3688eeb7` on `integration/forprompt-comprehensive-audit`.
-- At the source snapshot, integration was **315 ahead / 0 behind** `main`; merge base was `ffe58302e0efd9139029c04d5ac4bb5ade87f076`. Main was not changed.
-- Two branches remain; both report `protected=false`. Issue #1 remains the only open issue; no open PRs.
+### Source implementation
+- Source SHA under validation: `c3396f5321ed93e0c8553940e02d363c3688eeb7` on `integration/forprompt-comprehensive-audit`.
+- Added a bounded OpenAI-compatible `/chat/completions` adapter with model/role validation, 24-message limit, 96,000-character aggregate input budget, fixed 4,096 output-token cap, 1 MiB response byte cap, 65,536-character extracted response cap and bounded request/read/call timeouts.
+- Remote endpoints use HTTPS parsing and guarded public-address DNS; local Ollama is restricted to `localhost:11434/v1` and loopback DNS. Redirects stay disabled; coroutine cancellation cancels the OkHttp call.
+- The ViewModel validates selected connector kind, enabled state, model ID and workspace owner UID; provider keys are read from the owner-scoped Android Keystore vault and transmitted only as Bearer authorization to the selected provider. No silent Firebase failover occurs when an explicitly selected custom provider fails.
+- Text routes: unified Studio forge, text-only Chat, Web/Game, TTS script, storyboard text, Codex generate/refine, Skills pipeline and runtime code fix. Saved model metadata reflects the selected provider model.
+- Search mode and chat attachments are rejected for custom providers. Image generation, audio/video analysis, music and other multimodal paths remain Firebase AI Logic. External completion is currently non-streaming; the UI explains this and discloses outbound prompt/recent-history data transfer and endpoint privacy responsibility.
+- Disabling/deleting the active provider resets preference to Firebase AI Logic.
 
-### Implemented — custom-provider text generation
-- `IntegrationsClient.completeProviderChat` now sends OpenAI-compatible `/chat/completions` requests with bounded request and response handling, validated roles/model IDs, bounded message count and aggregate input, a fixed output-token cap, and parsed assistant text.
-- Remote provider endpoints continue through HTTPS-only/public-address DNS policy; local Ollama is restricted to `localhost:11434/v1` and the loopback-only DNS client. Redirects remain disabled. Dedicated bounded call/read timeouts apply to the completion call.
-- `ForgeViewModel` validates selected provider connector kind, enabled state, owner UID and model ID before use. API credentials are loaded only from the owner-scoped Android Keystore vault and are sent only to the selected endpoint in the Authorization header. No credential is written into Firestore or logged.
-- Text-only paths now route through the selected provider: Studio/one-prompt forge, Chat, Web/Game, TTS script, storyboard text, Codex generation/refinement, Skills pipeline and runtime code-fix. The actual model ID is recorded with saved text projects/chat messages.
-- Provider failures do not silently switch to Firebase. Selecting Search mode or sending media attachments while a custom provider is active is explicitly rejected; image generation, multimedia analysis, music composition and other multimodal features remain on Firebase AI Logic. External completions currently return a completed response rather than token-by-token streaming.
-- Disabling or deleting the active provider resets routing to Firebase AI Logic. Provider UI disclosures now explain supported scope and that prompts/recent chat history are sent to the selected endpoint; users should review that endpoint's privacy and retention terms.
+### Test and CI status
+- Added `ProviderChatProtocolTest.kt` with five test methods covering request schema/roles, invalid input, message/input bounds, string/content-part response parsing, and missing/empty/oversized output rejection.
+- Android CI #245 [run 52873354471](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52873354471) is **in progress** on exact source SHA `c3396f5321ed93e0c8553940e02d363c3688eeb7`. Firestore security-rules job passed; Android build/unit/Robolectric/lint/instrumentation job had not yet completed at this checkpoint.
+- Security CI #81 [run 52873354783](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52873354783) remained **pending** at this checkpoint. Do not claim the new implementation passed until both workflows complete successfully on the exact implementation SHA.
+- Previous fully green baseline remains Android #237 and Security #73 on the earlier exact source SHA `93a82a5396ce53d4ae7c60c4a357a633b7fc08df`; it does not validate these provider changes.
 
-### Regression coverage and CI status
-- Added `app/src/test/java/com/example/data/network/ProviderChatProtocolTest.kt` for request shape/roles, disabled streaming, invalid model/role/blank input, message-count/input budgets, response parsing and missing/empty/oversized response rejection.
-- Android CI #245: [run 52873354471](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52873354471), source SHA `c3396f5321ed93e0c8553940e02d363c3688eeb7`. Status at this checkpoint: **in progress**.
-- Security CI #81: [run 52873354783](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52873354783), same source SHA. Status at this checkpoint: **pending**.
-- Do not count the new implementation as validated until both exact-source workflows complete successfully. Older CI success on `93a82a5...` remains valid only for that earlier source snapshot.
-
-### Acceptance still open
-- Live provider contract tests against supported provider/free-tier accounts, credential rejection/rotation and rate-limit behavior.
-- Firebase multimodal/search flows and account switching/offline behavior on configured non-production Firebase.
-- Physical itel A70 performance/thermal/RAM/GC/jank/process-death telemetry; API 24/25 and Maestro journeys; expanded DNS/SSRF/metadata/archive/vault adversarial matrix; manual SAST/license/provenance review; production identity/signing and branch protection/required checks.
-
-**Disposition:** P0 provider routing implementation is committed on the integration branch, but exact-source CI and real provider/device acceptance remain pending. Keep Issue #1 open. Do not promote to `main` until all required evidence is recorded and explicit owner authorization is present. No force-push, history rewrite, branch deletion, source-file deletion or main promotion was performed.
+### Repository governance and remaining gates
+- At the source snapshot, integration was 315 ahead / 0 behind main, merge base main SHA `ffe58302e0efd9139029c04d5ac4bb5ade87f076`. Main unchanged. Both branches unprotected. Issue #1 only open; no open PRs.
+- Still open: live account/provider-contract tests, rate-limit/error handling and credential lifecycle; physical itel A70 profiling; API 24/25 + Maestro; configured live Firebase/account switching/offline replay; full DNS/SSRF/archive/vault adversarial matrix; manual SAST/license/provenance and final dead-code/architecture review; production identity/signing and required checks.
+- Keep Issue #1 open and do not promote to main until exact-source CI and remaining acceptance evidence pass and repository-owner authorization is explicit.
