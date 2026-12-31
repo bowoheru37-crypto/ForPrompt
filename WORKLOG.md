@@ -875,3 +875,10 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 
 ### Adoption outcome
 No external source, native binary, model weights, asset pack, package, plugin manifest or submodule was added. The references inform future provider/adapter choices only; ForPrompt continues to use its existing Room/Brain, provider gateway, PolyglotRuntimeEngine and generation owners.
+
+
+### License-scope clarification — 2026-12-31
+- MungilEngine has no root-level `LICENSE` file in the inspected root. However, its tree includes third-party license records `licenses/llama.cpp-MIT.txt` and `docs/licenses/OPEN_GENERATIVE_AI_MIT.txt`. These establish the licenses for those named third-party components only; they do not establish a repository-wide MungilEngine project license.
+- GenQ has no root license/notice file in the inspected tree. T3d-Engine, LiteMber and Mungil-Engine-v also did not expose a root license file in the inspected recursive trees. DevMber does expose an Apache-2.0 root LICENSE. Before copying any repository source, its project-wide license and per-component provenance must be resolved.
+- External candidates verified: llama.cpp MIT; Godot MIT; `tensai-app/llama.kt` Apache-2.0; Hugging Face Diffusers Apache-2.0; Wan2.2 repository/models Apache-2.0; ComfyUI GPL-3.0; FFmpeg contains LGPLv2.1 and GPLv2 license texts, so effective obligations depend on the exact build/configuration and enabled components. These are reference/adoption data, not authorization to bundle prebuilt artifacts.
+- No source or binary from these repositories was copied into ForPrompt.
