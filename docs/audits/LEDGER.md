@@ -181,3 +181,15 @@ repository owner's explicit authorization and required evidence.
 |---|---|---|
 | Sandbox visibility ordering | COMMITTED_PENDING_CI | Commit 9c7a9a67fd30c631639a1196ab4aa986b2b75ab0 opens the sandbox before editing the HTML fixture and returning to the probe field. |
 | Exact-head test | PENDING | Android run 52959999528 and security run 52959999474 target the corrected commit. Previous run 52959791817 used the earlier fixture ordering and is not accepted. |
+
+
+## Superseding exact-source checkpoint — 2027-01-01 (FP-12 / CI 53011767388)
+
+- Live branch comparison: integration is 568 ahead / 0 behind main; merge base and main HEAD `ffe58302e0efd9139029c04d5ac4bb5ade87f076`. Branch inventory: main + integration only. Open PRs: 0. Issue #1 remains OPEN.
+- Exact test/source SHA: `077f81a86b9586279da403e17d8696c2908dadce`. Android CI run `53011767388` is still IN-PROGRESS while API24 retry job `164187888326` runs.
+- FP-12: the two new test cases are **DONE-VERIFIED** at the unit-test level. JUnit artifact `18347944839`: 26 suites, 167 tests, 0 failures/errors/skips; DNS rebinding and IPv4-mapped IPv6 loopback tests both PASS. FP-12 overall remains IN-PROGRESS because NAT64/translation-range and redirect-chain integration coverage are open.
+- FP-01 / FP-02: exact-source build/lint/unit job PASS; unit 167/167; debug APK artifact `18348089814` (32,195,898 bytes); release signing fail-closed guard PASS; API35 instrumentation PASS; Maestro 5/5 PASS (artifact `18350500214`); API25 instrumentation PASS; Firestore emulator PASS. Embedded full-history Gitleaks, lock reproducibility, Kotlin/XML SAST and OSV jobs PASS.
+- API24: first attempt failed before tests ran while installing the split APK; logs show ADB daemon/emulator console errors, `ShellCommandUnresponsiveException`, and `InstallException: Failed to install-write all apks`. Classified as infrastructure/runner failure, not an app assertion failure. Failed job was re-run without source changes; retry job `164187888326` is IN-PROGRESS. API24 must remain OPEN until retry completion and report inspection.
+- Standalone Security run `53011767191` was cancelled by concurrency and is not counted. The security subjobs inside Android run `53011767388` passed.
+- No production code changed in the FP-12 test commit. No main merge, history rewrite, force-push, branch/file deletion or release. No local Android SDK or physical device is attached to this execution workspace.
+- Remaining external/system gates: physical itel A70 telemetry; live non-production Firebase/Auth/App Check/account isolation; owner backup-policy decision; archive rollback/disk-full/ZIP-bomb/concurrency; vault key-loss/deletion/restore; complete Gradle license provenance; final dead-code/reference review; production identity/signing and branch protection. Do not close Issue #1 or promote to main.
