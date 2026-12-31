@@ -1,5 +1,13 @@
 # ForPrompt Issue #1 — Canonical Gate Ledger
 
+## Phase 0 source-marker inventory completion — 2026-12-31
+
+- Recursive Git tree at source/test SHA `94f06d4b7abdb7d9b1531065a9cbc5798986a967`: 167 tracked files. The Kotlin production and test/instrumentation paths were fetched and scanned: 78 Kotlin files, 0 occurrences of TODO/FIXME/XXX/HACK markers. This is a marker scan only; it does not prove all code is reachable or free of defects.
+- Production code is grouped under core, data (AI, deploy, game, GitHub, IO, local DB, network, repository, runtime, visual), diagnostics and UI/screens/theme. Test suites cover Room/sync, Firestore mappings and rules, bounded IO/archive, DNS/SSRF, runtime budgets, audio, provider protocol/credential isolation, diagnostics and backup policy.
+- Duplicate/dead-code disposition: no source or asset deletion is justified by filename similarity. Existing duplicate Visual Lexicon Markdown assets and stale-path source-text candidate remain retained until complete reference/provenance proof. No broad extraction/refactor or constructor/API removal performed.
+- Live docs HEAD after this inventory is `0f2282500475e35d6e3ae388d70c130067913c64`; code validation remains scoped to source/test SHA `94f06d4b7abdb7d9b1531065a9cbc5798986a967`. Local `git status` remains UNVERIFIED because no local checkout is attached to this execution environment.
+
+
 ## Superseding checkpoint — Hub instrumentation correction — 2026-12-31
 
 - Current integration HEAD: `94f06d4b7abdb7d9b1531065a9cbc5798986a967`; main remains `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; integration 511 ahead / 0 behind; merge base main. No main promotion.
