@@ -4,10 +4,11 @@ name: Codex Sandboxed JS Debugger
 - launchApp
 - tapOn:
     id: "nav_codex"
-- scrollUntilVisible:
-    element:
-      id: "codex_js_sandbox_toggle"
-    direction: RIGHT
+- swipe:
+    start: 90%, 18%
+    end: 10%, 18%
+- assertVisible:
+    id: "codex_js_sandbox_toggle"
 - tapOn:
     id: "codex_js_sandbox_toggle"
 - scrollUntilVisible:
