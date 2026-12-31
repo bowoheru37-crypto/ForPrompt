@@ -1,5 +1,16 @@
 # ForPrompt Issue #1 — Canonical Gate Ledger
 
+## Local workspace baseline execution result — 2026-12-31
+
+- Local container inspection: current directory `/`; no repository checkout, no `./gradlew`, no Android SDK / `ANDROID_HOME`; installed JDK is OpenJDK 21.0.12, not required JDK 17.
+- Executed exact requested commands; each returned exit 127 with `bash: ./gradlew: No such file or directory`:
+  - `./gradlew --no-daemon :app:testDebugUnitTest` — UNVERIFIED (not executed; wrapper absent).
+  - `./gradlew --no-daemon :app:lintDebug` — UNVERIFIED (not executed; wrapper absent).
+  - `./gradlew --no-daemon :app:assembleDebug` — UNVERIFIED (not executed; wrapper absent).
+- This is an execution-environment limitation, not an application test failure. Use remote exact-SHA GitHub Actions evidence for Android validation; do not infer local results.
+- Current documentation branch HEAD at this update: `a2ec2f50c11cf115c2724edcc4c47769be000ff6`; application/test validation remains tied to source/test SHA `94f06d4b7abdb7d9b1531065a9cbc5798986a967`.
+
+
 ## Phase 0 source-marker inventory completion — 2026-12-31
 
 - Recursive Git tree at source/test SHA `94f06d4b7abdb7d9b1531065a9cbc5798986a967`: 167 tracked files. The Kotlin production and test/instrumentation paths were fetched and scanned: 78 Kotlin files, 0 occurrences of TODO/FIXME/XXX/HACK markers. This is a marker scan only; it does not prove all code is reachable or free of defects.
