@@ -739,6 +739,10 @@ class ForgeViewModel(
                     DeployTemplates.extractHtmlBlock(result)
                 } else result
 
+                if (finalCode.length > 100_000) {
+                    _studioGenState.value = GenState.Error("Generated source exceeds the 100,000 character Codex/Workspace limit. The result was not saved or opened in Codex.")
+                    return@launch
+                }
                 val title = clean.take(40).replace(Regex("[^A-Za-z0-9 ]"), "").trim().ifBlank { kind.label }
                 val lang = if (kind == ProjectKind.WEB_APP || kind == ProjectKind.GAME) "html" else "markdown"
                 val saveRes = repository.saveProject(
@@ -985,6 +989,10 @@ class ForgeViewModel(
                     _webGenState.value = GenState.Streaming(partial)
                 }
                 val html = DeployTemplates.extractHtmlBlock(raw)
+                if (html.length > 100_000) {
+                    _webGenState.value = GenState.Error("Generated HTML exceeds the 100,000 character Codex/Workspace limit. The result was not saved or opened in Codex.")
+                    return@launch
+                }
                 val title = clean.take(40).replace(Regex("[^A-Za-z0-9 ]"), "").trim().ifBlank { kind.label }
                 val res = repository.saveProject(
                     title = title,
@@ -1399,6 +1407,10 @@ class ForgeViewModel(
             _toastMessage.value = "Enter a task input for the pipeline"
             return
         }
+        if (cleanInput.length > 100_000) {
+            _toastMessage.value = "Pipeline input exceeds the 100,000 character safety limit."
+            return
+        }
         viewModelScope.launch {
             _skillRunState.value = GenState.Loading
             try {
@@ -1419,6 +1431,11 @@ class ForgeViewModel(
                     }
                     if (out.isBlank()) {
                         throw IllegalStateException("Step ${idx + 1} (${skill.title}) returned empty output.")
+                    }
+                    if (out.length > 100_000 ||
+                        stepLogs.length + out.length + skill.title.length + 32 > 100_000
+                    ) {
+                        throw IllegalStateException("Skill pipeline output exceeds the 100,000 character Workspace/Codex limit. The previous project was preserved.")
                     }
                     stepLogs.append("### Step ${idx + 1}: ${skill.title}\n").append(out).append("\n\n")
                     currentInput = out
