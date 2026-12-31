@@ -308,7 +308,7 @@ fun ProvidersScreen(
                     }
                     LaunchedEffect(p.id, p.name, p.hasKey, isRevealed) {
                         keyDisplay = if (p.hasKey) {
-                            viewModel.loadProviderKeyDisplay(p.name, isRevealed)
+                            viewModel.loadProviderKeyDisplay(p, isRevealed)
                         } else {
                             "No key saved"
                         }
