@@ -176,3 +176,7 @@ The provider protocol test class now runs with the project's existing Robolectri
 
 ### Latest provider validation correction — 2026-12-31
 Android #264 found two Kotlin infix-pair precedence compile errors in provider secret cleanup. Parentheses were added around both Boolean operands before `to` in commit `5e189086551ca21a7e6d92542ffff9f157feddf7`. Android #265 and Security #101 are now validating the corrected source. Security #100 passed OSV and all security/dependency gates on prior SHA `5cbed66...`.
+
+
+### Exact-source security acceptance — 2026-12-31
+Security CI #101 passed on source SHA `5e189086551ca21a7e6d92542ffff9f157feddf7`, including Gitleaks, MobSFScan/SAST, reproducible npm/Gradle locks, Firestore emulator and OSV. Android #265 remains in unit/Robolectric; do not mark implementation fully accepted until Android lint, APK/signing guard and API 35 instrumentation complete. Detailed evidence: [WORKLOG.md](../../WORKLOG.md).
