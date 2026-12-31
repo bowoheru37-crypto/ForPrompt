@@ -1016,3 +1016,7 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 ### Provider routing — superseding CI status, 2026-12-31
 - The first exact-source compile exposed a `Result<String>` / `String` return-type mismatch. It was corrected in `8ec19837e91380c8aac007143a599edccab43db2` at the API boundary.
 - Android CI #246 and Security CI #82 are queued for the corrected SHA. The previous #245 Android attempt failed before tests and must not be counted as a pass. See [WORKLOG.md](../../WORKLOG.md).
+
+
+### Test-runner and latest CI pointer — 2026-12-31
+`ProviderChatProtocolTest` now explicitly uses Robolectric. Latest exact test/source SHA: `e78a905098aa906d88513561073b823674f25f33`; Android CI #247 and Security CI #83 are in progress. See [WORKLOG.md](../../WORKLOG.md) for current job details. Do not promote to main while validation remains open.
