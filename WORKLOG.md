@@ -1218,3 +1218,14 @@ The canonical ledger now consistently defines the six allowed current task statu
 - Exact-head Android CI run `53006703169` is QUEUED for the new commit. Workflow command to validate Maestro is `maestro test --format junit --output app/build/reports/maestro/maestro.xml --test-output-dir app/build/reports/maestro/output .maestro/`. Result is pending; FP-03 remains IN-PROGRESS. The earlier run's unit/lint/build/API24/API25/security successes do not validate this new commit.
 - Residual risk: the Maestro assertion fix still needs exact-head CI confirmation. No physical itel A70 or live Firebase evidence is implied.
 - Next batch: complete FP-02 exact-head CI verification for run `53006703169`; inspect the Codex flow and full job/artifacts before changing any application code.
+
+
+## 2027-01-01 — FP-01 live repository and workflow reconciliation
+
+- Reconciled GitHub refs directly: `main=ffe58302e0efd9139029c04d5ac4bb5ade87f076`; `integration/forprompt-comprehensive-audit=b3488f3a7d5b4125d474184ead6dc1dba8605b4b`. `compare_commits(main, integration)` reports 534 ahead / 0 behind; merge base is main HEAD. Main was not changed.
+- Inventory rechecked: repository default branch is `main`; the integration branch exists; no open PRs; Issue #1 is the sole open issue and remains OPEN. No issue or PR was closed.
+- Exact source/test CI run `53006703169` validates `1e44b60016b58ed18bf22bbf5241fca8de7b44c2`. Current branch HEAD is two commits later. `compare_commits(1e44b60016b58ed18bf22bbf5241fca8de7b44c2, b3488f3a7d5b4125d474184ead6dc1dba8605b4b)` confirms the only intervening files are `WORKLOG.md` and `docs/audits/LEDGER.md`; no app, test, workflow, or dependency file changed after the tested source/test SHA.
+- Live job evidence: Firestore emulator, API24, full-history secret scan, Kotlin/XML SAST, dependency-lock validation and OSV completed SUCCESS. API25 and the primary Android job (including API35 instrumentation and Maestro) remain IN_PROGRESS. Current artifacts include unit/Robolectric report `18347560586`, API24 report `18348235032`, debug APK `18347775972`; the run has not completed and these artifacts alone do not establish full acceptance.
+- FP-01 changed OPEN → IN-PROGRESS. FP-02 and FP-03 remain unverified/in progress pending the final API25/API35/Maestro result and artifact inspection. The canonical ledger is `docs/audits/LEDGER.md`; the requested `docs/audits/RECONCILIATION_LEDGER.md` is absent, so no duplicate ledger was created.
+- Residual: full workflow conclusion, Maestro screenshots/report, and final API25/API35 results are pending. Physical itel A70, live Firebase, and release governance remain outside hosted CI proof.
+- Next: complete run `53006703169` on source/test SHA `1e44b60016b58ed18bf22bbf5241fca8de7b44c2`; inspect the API25/API35 results and Maestro report before changing FP-02/FP-03 status.
