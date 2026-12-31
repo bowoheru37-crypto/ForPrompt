@@ -1090,3 +1090,14 @@ Keep Issue #1 open. Next priority: obtain a fresh exact-source Android CI run an
 - Added task-specific audit/runbook docs: FP-08, FP-10, FP-11, FP-15, FP-16, FP-17 reports and FP-18, FP-19, FP-20 runbooks. FP-D01..FP-D10 remain protected from reimplementation.
 - No source application change was made in the docs-only commits after the source SHA. Main unchanged; no merge, force-push, history rewrite, deletion or GitHub settings change.
 - Issue #1 remains OPEN. Next priority: obtain final API35/Maestro result, then synchronize Issue #1 and all current documentation. Physical device, live Firebase and production release gates remain BLOCKED_EXTERNAL.
+
+
+## One-click QA/evidence pipeline — implementation checkpoint 2026-12-31
+
+- Integration source commit: f91a598dba832e80de051f4e8c176e9891a88431. main remains ffe58302e0efd9139029c04d5ac4bb5ade87f076; integration was 493 ahead / 0 behind.
+- Previous Android run 52955197233 failed one Maestro flow because CodexScreen did not render the completed JavaScript ExecutionResult. Unit/Robolectric (164), lint, debug APK assembly, release signing guard, Firestore 5/5, API24 10/10 and API25 10/10 passed; four of five Maestro flows passed.
+- CodexScreen now renders bounded stdout/stderr/compiler output; Maestro checks both the output tag and expected 42. This is a functional UI fix, not a test relaxation.
+- Android CI calls the canonical security workflow as a reusable job and runs an always-executed evidence collector. The intended single manual workflow dispatch includes Android, API24/25, Firestore, Gitleaks, MobSFScan, OSV and evidence packaging. The evidence bundle is designed to contain available APKs, reports, screenshots/recordings, HTML/Markdown/JSON and SHA-256 checksums.
+- Five Maestro journeys now contain named screenshot checkpoints. Firestore test output is uploaded separately.
+- Exact-head Android run 52959488126 and standalone security run 52959488154 were queued at this documentation checkpoint. The Android run contains the reusable security-audit jobs; the standalone run may be superseded by the shared security concurrency group. Verify the Android run's nested security jobs and evidence-bundle artifact before acceptance.
+- No test or screenshot pass is claimed until the exact source commit's jobs and artifact contents are inspected. Physical itel A70, live Firebase Auth/App Check, residual adversarial archive/vault/DNS, full license/provenance, dead-code, signing and branch-protection gates remain open.

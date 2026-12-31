@@ -81,3 +81,16 @@ repository owner's explicit authorization and required evidence.
 - Added task-specific audit/runbook docs: FP-08, FP-10, FP-11, FP-15, FP-16, FP-17 reports and FP-18, FP-19, FP-20 runbooks. FP-D01..FP-D10 remain protected from reimplementation.
 - No source application change was made in the docs-only commits after the source SHA. Main unchanged; no merge, force-push, history rewrite, deletion or GitHub settings change.
 - Issue #1 remains OPEN. Next priority: obtain final API35/Maestro result, then synchronize Issue #1 and all current documentation. Physical device, live Firebase and production release gates remain BLOCKED_EXTERNAL.
+
+
+## 2026-12-31 — consolidated one-click QA checkpoint
+
+| Scope | Status | Evidence / acceptance condition |
+|---|---|---|
+| Android output visibility | FIX_COMMITTED_PENDING_CI | Commit f91a598d adds a bounded Codex result panel and stable output tags after Maestro reproduced missing stdout rendering. |
+| One-click QA orchestration | COMMITTED_PENDING_CI | Android CI invokes the canonical security workflow and keeps Android/API24/API25/Firestore/security jobs under one manual dispatch. |
+| Evidence report and archive | COMMITTED_PENDING_CI | Always-run evidence job writes JSON manifest, Markdown summary, HTML screenshot index and SHA-256 inventory, then uploads the collected artifacts. Verify job completion and inspect artifact contents. |
+| Screenshot coverage | COMMITTED_PENDING_CI | Five Maestro flows include named screenshot checkpoints. Verify all expected image files exist in the bundle; missing screenshots are not accepted. |
+| Exact source validation | PENDING | Android CI run 52959488126 targets f91a598dba832e80de051f4e8c176e9891a88431. Nested reusable security jobs and evidence-bundle job must pass. |
+| Device/live acceptance | OPEN | Physical itel A70 profiling and configured non-production Firebase Auth/App Check E2E remain outside hosted emulator proof. |
+| Final security/release audit | OPEN | Remaining adversarial archive/vault/DNS cases, complete license/provenance, dead-code review, production signing and branch protection remain open. |

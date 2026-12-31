@@ -43,6 +43,14 @@ npm run test:rules
 
 The test project is the local demo project `demo-forprompt`; no production Firebase credentials or network services are used. Release builds require externally supplied `KEYSTORE_PATH`, `STORE_PASSWORD`, and `KEY_PASSWORD`; `KEY_ALIAS` is optional and defaults to `upload`. The build fails closed when release signing is not configured. No signing keystore or password is stored in the repository.
 
+## One-click debug APK, full QA and evidence bundle
+
+Open [Android CI](https://github.com/bowoheru37-crypto/ForPrompt/actions/workflows/android-ci.yml), select integration/forprompt-comprehensive-audit, and choose **Run workflow**. One dispatch builds the debug APK and runs unit/Robolectric, lint, API 35 instrumentation, API 24/25 compatibility, Maestro UI journeys, Firestore emulator rules, Gitleaks, MobSFScan and OSV dependency checks.
+
+Download the forprompt-complete-qa-evidence artifact from the same run. It is designed to include available APKs, test reports, Maestro screenshots/recordings, Markdown and HTML summaries, a JSON manifest and SHA-256 checksums. Evidence collection runs even if a test job fails; failed/skipped results remain visible.
+
+Five Maestro journeys capture screenshots at navigation, JS sandbox output, offline Brain persistence, theme/Create tabs and Codex persistence checkpoints. Hosted emulator evidence does not replace physical itel A70 profiling or live Firebase Auth/App Check acceptance. The debug APK is not a production-signed release.
+
 ## Firebase configuration
 
 No production `google-services.json` is committed. Supply a Firebase configuration file through a trusted local or CI provisioning process when a runtime Firebase project is required. Never commit service-account credentials, production secrets, provider API keys, keystores, or signing passwords.
