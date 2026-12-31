@@ -97,6 +97,53 @@ class GeminiServicePromptSafetyTest {
 
 
     @Test
+    fun brainInjectionRanksPromptRelevantEntriesAheadOfUnrelatedEntries() {
+        val injected = service.buildBrainInjection(
+            listOf(
+                item("general", "General notes", "weather and calendar reminders", enabled = true),
+                item("room", "Room migration", "Kotlin schema migration and database versioning", enabled = true),
+                item("network", "Network notes", "HTTP retry and DNS resolution", enabled = true)
+            ),
+            query = "How should Kotlin Room migration be tested?"
+        )
+
+        val roomIndex = injected.indexOf("\\"title\\":\\"Room migration\\"")
+        val generalIndex = injected.indexOf("\\"title\\":\\"General notes\\"")
+        assertTrue("Relevant Room entry should be included", roomIndex >= 0)
+        assertTrue("Relevant entry should rank before unrelated entry", roomIndex < generalIndex)
+    }
+
+    @Test
+    fun brainInjectionKeepsOriginalOrderForEqualRelevanceScores() {
+        val injected = service.buildBrainInjection(
+            listOf(
+                item("first", "Room notes", "first stable entry", enabled = true),
+                item("second", "Room notes", "second stable entry", enabled = true)
+            ),
+            query = "Room"
+        )
+
+        val firstIndex = injected.indexOf("\\"title\\":\\"Room notes\\"")
+        val secondContentIndex = injected.indexOf("second stable entry")
+        assertTrue(firstIndex >= 0)
+        assertTrue(secondContentIndex > firstIndex)
+        assertTrue(injected.indexOf("first stable entry") < secondContentIndex)
+    }
+
+    @Test
+    fun brainInjectionPreservesOriginalOrderWhenQueryHasNoMatchingTerms() {
+        val injected = service.buildBrainInjection(
+            listOf(
+                item("first", "First entry", "alpha content", enabled = true),
+                item("second", "Second entry", "beta content", enabled = true)
+            ),
+            query = "!!!"
+        )
+
+        assertTrue(injected.indexOf("First entry") < injected.indexOf("Second entry"))
+    }
+
+    @Test
     fun aiModeBadgesUseCanonicalFirstPartyModelIdentifiers() {
         assertEquals(AiModelCatalog.GEMINI_FLASH_LITE, AiMode.FAST.modelBadge)
         assertEquals(AiModelCatalog.GEMINI_HYDROGEN, AiMode.BALANCED.modelBadge)
