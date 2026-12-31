@@ -684,3 +684,11 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 - At the source snapshot, integration was 315 ahead / 0 behind main, merge base main SHA `ffe58302e0efd9139029c04d5ac4bb5ade87f076`. Main unchanged. Both branches unprotected. Issue #1 only open; no open PRs.
 - Still open: live account/provider-contract tests, rate-limit/error handling and credential lifecycle; physical itel A70 profiling; API 24/25 + Maestro; configured live Firebase/account switching/offline replay; full DNS/SSRF/archive/vault adversarial matrix; manual SAST/license/provenance and final dead-code/architecture review; production identity/signing and required checks.
 - Keep Issue #1 open and do not promote to main until exact-source CI and remaining acceptance evidence pass and repository-owner authorization is explicit.
+
+
+## 2026-12-31 — Exact-source CI failure triage and correction
+- Android CI #245 [run 52873354471](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52873354471) failed during `:app:compileDebugKotlin`, before unit tests, lint or instrumented tests. The exact compiler diagnostic was at `IntegrationsClient.kt:275`: expected `String`, actual `Result<String>`.
+- Root cause: `runCatchingPreservingCancellation` returns `Result<T>`; `completeProviderChat` declares `String`. This was a compile-time contract mismatch, not a test assertion or runtime defect.
+- Correction commit: `8ec19837e91380c8aac007143a599edccab43db2` adds `.getOrThrow()` at the completion function boundary. The helper's cancellation-preserving behavior is retained, and failures are rethrown rather than silently converted to content.
+- Android CI #246 [run 52873761654](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52873761654) and Security CI #82 [run 52873762068](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52873762068) were queued on exact corrected SHA `8ec19837e91380c8aac007143a599edccab43db2`. Validation remains pending until both finish.
+- Firestore rules emulator job in #245 passed. Android's later lint/build/APK/signing/instrumentation steps were skipped after compilation failed. No unit-test pass is claimed for #245.
