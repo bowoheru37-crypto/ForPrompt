@@ -1333,3 +1333,17 @@ The canonical ledger now consistently defines the six allowed current task statu
 - Full standalone Security workflow run `53011767191` was cancelled by workflow concurrency; do not count it as a separate pass. The security jobs embedded in Android run `53011767388` completed successfully.
 - No local Android SDK/device is attached to this execution workspace. Physical itel A70 telemetry, live non-production Firebase, release identity/signing/governance, backup-policy owner decision, archive/vault failure matrices, complete Gradle license provenance and final dead-code/reference audit remain open or externally blocked.
 - Next action: inspect API24 retry and artifact; update the acceptance ledger only with the final result. Keep Issue #1 OPEN and do not promote to main.
+
+
+## 2027-01-01 — FP-23 bounded prompt-relevant Brain retrieval implementation
+
+- Selected FP-23 as the highest-priority code-workable open item from the canonical ledger. No DONE-VERIFIED FP-D01..FP-D10 or FP-02/03 work was reimplemented.
+- Implemented deterministic lexical ranking in `BrainContextBuilder`: bounded query (2,000 chars / 48 terms), bounded scan of 256 eligible distinct enabled entries, weighted title/tags/category/content overlap (4/3/2/1), stable original-order ties, and original-order fallback for queries without usable terms.
+- Preserved 12-entry / 4,800-character context budgets, JSON escaping, normalization, disabled/blank filtering and untrusted-data framing. No dependency, provider request or extra model call.
+- Passed the active query from ForgeViewModel into Brain context assembly for unified forge, chat, web/game, storyboard, Codex generation/refactor and skill-pipeline paths.
+- Added three regression tests: relevant-entry ranking, deterministic equal-score ordering, and no-token fallback ordering. Corrected JSON title assertions to match the serialized JSON string.
+- Source commits: `a8167e2a343fffdf406b3840fb7b5529df2667b3`, `bdef41809798647dcdb0e37943650c39f5d38ad8`, `b2dc77a0a5c616e5e96cb7f68d0fb1dce3255bac`, `eb6a8ebc40f2ce3894b40c30117f6ae279996d02`; test commits `e55f37c40c0c5a8a57b9b18b245769999f2cd5fa`, `d05e7302120e7674997cacb25e72a126eeddf9e0`.
+- Exact-head Android CI run `53035654075` and Security run `53035654120` are in progress; no source acceptance claim until all jobs and reports pass. FP-23 status: COMMITTED_PENDING_CI.
+- Additional completed verification: API24 retry from run `53011767388` succeeded; job `164187888326` ran 10 tests. Downloaded artifact `18355121257` and inspected JUnit XML: 10 tests, 0 failures, 0 errors, 0 skipped. Overall run `53011767388` completed SUCCESS. This supersedes the earlier API24-in-progress checkpoint in prior log entries; those historical snapshots are retained as history.
+- FP-12's two DNS regression tests remain verified on SHA `077f81a86b9586279da403e17d8696c2908dadce` (unit report `18347944839`, 167/167), and exact-source CI run `53011767388` is SUCCESS. NAT64/translation-range and redirect-chain integration coverage remain open.
+- No main promotion, merge, force-push, history rewrite, branch deletion, source deletion, GitHub settings change or release. Issue #1 remains OPEN. Physical itel A70, live non-production Firebase, owner backup-policy decision and production signing/governance remain external gates.
