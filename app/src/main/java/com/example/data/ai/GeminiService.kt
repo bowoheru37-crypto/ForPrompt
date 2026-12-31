@@ -314,7 +314,7 @@ class GeminiService {
             bpm = obj.optInt("bpm", 110).coerceIn(60, 180),
             mood = boundedString("mood", "Cinematic", 80),
             chords = boundedString("chords", "Am - F - C - G", 160),
-            abcNotation = boundedString("abcNotation", "X:1\\nM:4/4\\nK:Am\\nA c e a | g e c B |", 4_000),
+            abcNotation = boundedString("abcNotation", "X:1\nM:4/4\nK:Am\nA c e a | g e c B |", 4_000),
             notesHz = frequencies
         )
     }

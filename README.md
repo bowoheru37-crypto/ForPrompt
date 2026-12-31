@@ -419,3 +419,13 @@ See [WORKLOG](WORKLOG.md), [Stage 3 audit](docs/audits/STAGE_3_CURRENT_STATE_AND
 
 ### Test coverage follow-up — 2026-12-31
 The integration test suite now restores focused regression cases for ZIP compression-ratio precision, WAT/WASM validation and signature deduplication, immutable Firestore update fields, pure Gemini music-score parsing and Visual Lexicon blank-scene formatting. The prior baseline was fully green on Android CI #278 / Security CI #114; the follow-up commit is pending exact-source validation.
+
+
+## Fail-fast sandbox validation seam — 2026-12-31
+- The coverage-restoration commit introduced tests for WASM header/size and JavaScript source/stdin/probe bounds. Source inspection found those budgets were private inline checks, not a reusable validator API. This follow-up exposes only the existing constants as `internal`, adds pure `validateWasmBinary` and `validateJsInputs` contract helpers, and makes runtime execution consume those same helpers. This removes test/runtime divergence and rejects malformed WASM before constructing a WebView.
+- WASM checks now validate 8-byte minimum size, 4 MiB maximum, exact magic and version-1 header. JS guard messages and the established 64 KiB/16 KiB/4 KiB bounds remain unchanged.
+- Corrected the music-score ABC default to use actual newline characters; added a regression assertion so the fallback is display/notation-ready.
+- Android CI #279 / run `52924424587` and Security CI #115 / run `52924424928` were started on parent source `46ec478397653c49e77ec09665c29f41eaf68757`. They are superseded by this follow-up atomic source commit; do not accept the intermediate run as validation of the final HEAD. Fresh exact-head CI is required.
+
+### Fail-fast sandbox validation — 2026-12-31
+JavaScript and WebAssembly resource budgets now have shared internal validators used by runtime execution and unit tests. Invalid WASM magic/version/size is rejected before WebView allocation. ABC notation fallback output now contains real line breaks. Exact-head Android and Security CI are pending.

@@ -999,3 +999,10 @@ No external source, native binary, model weights, asset pack, package, plugin ma
   5. Visual Lexicon blank-scene prompt formatting, low-tier and tight character budget are tested again.
 - The older duplicate test classes were not copied back. New assertions were added to `ForgeCoreUnitTest`, `GitHubRepoClonerPolicyTest`, `GeminiServicePromptSafetyTest`, and the existing Robolectric suite; no new test harness or module was introduced.
 - The follow-up commit and all tests require a fresh exact-HEAD Android and Security workflow before acceptance. Issue #1 remains open until the remaining live/device/governance gates are proven.
+
+
+## Fail-fast sandbox validation seam — 2026-12-31
+- The coverage-restoration commit introduced tests for WASM header/size and JavaScript source/stdin/probe bounds. Source inspection found those budgets were private inline checks, not a reusable validator API. This follow-up exposes only the existing constants as `internal`, adds pure `validateWasmBinary` and `validateJsInputs` contract helpers, and makes runtime execution consume those same helpers. This removes test/runtime divergence and rejects malformed WASM before constructing a WebView.
+- WASM checks now validate 8-byte minimum size, 4 MiB maximum, exact magic and version-1 header. JS guard messages and the established 64 KiB/16 KiB/4 KiB bounds remain unchanged.
+- Corrected the music-score ABC default to use actual newline characters; added a regression assertion so the fallback is display/notation-ready.
+- Android CI #279 / run `52924424587` and Security CI #115 / run `52924424928` were started on parent source `46ec478397653c49e77ec09665c29f41eaf68757`. They are superseded by this follow-up atomic source commit; do not accept the intermediate run as validation of the final HEAD. Fresh exact-head CI is required.

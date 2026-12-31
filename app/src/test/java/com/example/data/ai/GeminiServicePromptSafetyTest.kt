@@ -118,6 +118,7 @@ class GeminiServicePromptSafetyTest {
         assertEquals("Dreamy", score.mood)
         assertEquals("Am - F - C - G", score.chords)
         assertTrue(score.abcNotation.startsWith("X:1"))
+        assertTrue("ABC fallback must contain real line breaks", score.abcNotation.contains("\n"))
         assertEquals(listOf(130.0, 440.0, 1_047.0), score.notesHz)
     }
 

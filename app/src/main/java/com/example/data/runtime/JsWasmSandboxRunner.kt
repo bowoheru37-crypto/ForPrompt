@@ -54,10 +54,10 @@ class JsWasmSandboxRunner(private val appContext: Context) {
     companion object {
         private const val MAX_HTML_CHARS = 512 * 1024
         private const val MAX_WASM_HTML_CHARS = 6 * 1024 * 1024
-        private const val MAX_WASM_BYTES = 4 * 1024 * 1024
-        private const val MAX_NODE_SOURCE_CHARS = 64 * 1024
-        private const val MAX_NODE_STDIN_CHARS = 16 * 1024
-        private const val MAX_NODE_PROBE_CHARS = 4 * 1024
+        internal const val MAX_WASM_BYTES = 4 * 1024 * 1024
+        internal const val MAX_NODE_SOURCE_CHARS = 64 * 1024
+        internal const val MAX_NODE_STDIN_CHARS = 16 * 1024
+        internal const val MAX_NODE_PROBE_CHARS = 4 * 1024
         private const val MAX_LOG_ENTRIES = 250
         private const val MAX_LOG_BYTES = 48_000
         private const val MAX_TIMERS = 16
@@ -159,6 +159,30 @@ class JsWasmSandboxRunner(private val appContext: Context) {
                 }.joinToString("\n\n")
             }
         }
+
+        internal fun validateJsInputs(code: String, stdin: String, probeExpr: String): Result<Unit> = runCatching {
+            require(code.length <= MAX_NODE_SOURCE_CHARS) {
+                "Node.js source exceeds the 64 KiB on-device execution limit."
+            }
+            require(stdin.length <= MAX_NODE_STDIN_CHARS) {
+                "Node.js stdin exceeds the 16 KiB on-device execution limit."
+            }
+            require(probeExpr.length <= MAX_NODE_PROBE_CHARS) {
+                "Node.js probe exceeds the 4 KiB on-device execution limit."
+            }
+        }
+
+        internal fun validateWasmBinary(wasmBytes: ByteArray): Result<Unit> = runCatching {
+            require(wasmBytes.size in 8..MAX_WASM_BYTES) {
+                "WASM binary must be between 8 bytes and 4 MiB."
+            }
+            require(wasmBytes.copyOfRange(0, 4).contentEquals(byteArrayOf(0, 0x61, 0x73, 0x6D))) {
+                "WASM binary magic header is invalid."
+            }
+            require(wasmBytes.copyOfRange(4, 8).contentEquals(byteArrayOf(1, 0, 0, 0))) {
+                "Unsupported WebAssembly binary version."
+            }
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
@@ -167,15 +191,7 @@ class JsWasmSandboxRunner(private val appContext: Context) {
         stdin: String = "",
         probeExpr: String = ""
     ): ExecutionResult {
-        val inputLimitMessage = when {
-            code.length > MAX_NODE_SOURCE_CHARS ->
-                "Node.js source exceeds the 64 KiB on-device execution limit."
-            stdin.length > MAX_NODE_STDIN_CHARS ->
-                "Node.js stdin exceeds the 16 KiB on-device execution limit."
-            probeExpr.length > MAX_NODE_PROBE_CHARS ->
-                "Node.js probe exceeds the 4 KiB on-device execution limit."
-            else -> null
-        }
+        val inputLimitMessage = validateJsInputs(code, stdin, probeExpr).exceptionOrNull()?.message
         if (inputLimitMessage != null) {
             return ExecutionResult(
                 language = RuntimeLanguage.NODE_JS,
@@ -537,13 +553,14 @@ class JsWasmSandboxRunner(private val appContext: Context) {
 
     @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
     suspend fun runWasmBytes(wasmBytes: ByteArray): ExecutionResult {
-        if (wasmBytes.isEmpty() || wasmBytes.size > MAX_WASM_BYTES) {
+        val invalidWasmMessage = validateWasmBinary(wasmBytes).exceptionOrNull()?.message
+        if (invalidWasmMessage != null) {
             return ExecutionResult(
                 language = RuntimeLanguage.WASM,
                 modeUsed = "ON-DEVICE",
                 compilerName = "Chromium WebAssembly Engine",
                 stdout = "",
-                stderr = "WASM binary must be between 1 byte and 4 MiB.",
+                stderr = invalidWasmMessage,
                 exitCode = 1,
                 elapsedMs = 0L,
                 ok = false
