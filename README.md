@@ -447,3 +447,29 @@ JavaScript and WebAssembly resource budgets now have shared internal validators 
 - API25 emulator job in the same run failed during Gradle plugin resolution before tests: plugin `org.jetbrains.kotlin.plugin.compose:2.4.21` could not be resolved from Google/Maven/Plugin Portal. The identical source/plugin successfully passed API25 in Android CI #278; treat as transient dependency-resolution until retry evidence. No plugin version was changed or dependency check bypassed.
 - API24 job status was still in progress at time of this patch; preserve its eventual result. Firestore rules passed; Security CI #118 passed Gitleaks, MobSFScan, lock reproducibility and OSV.
 - This source correction is test-only and documentation-only; fresh Android/Security workflows on the new exact HEAD are required. Do not accept #282 as green.
+
+
+## Current audit disposition — 2026-12-31 (supersedes earlier status snapshots)
+
+The dated branch counts and workflow checkpoints earlier in this README are
+historical records. Do not use them as the live repository state. For live
+branch HEAD and ahead/behind counts, read the integration branch ref and
+WORKLOG.md; a README commit necessarily changes the branch HEAD it describes,
+so embedding its own resulting commit SHA would be self-referential.
+
+Latest source-validation target inspected in this audit:
+- Source SHA: ca5ae4f8b33968c39cddb6b4385648683dfb7393.
+- Android CI run 52942955779: FAILURE. Unit/Robolectric, lint, debug APK,
+  release signing guard, Firestore emulator and API24 passed. API25/API35
+  emulator installation failed with ADB offline / split-APK installation
+  errors; Maestro could not launch because the application package was not
+  installed. A retry attempt was cancelled; no active retry remains.
+- Security CI run 52942955926: SUCCESS on the same source SHA, including
+  Gitleaks, MobSFScan, lock reproducibility, Firestore emulator and OSV.
+- Issue #1 remains OPEN. No merge or production promotion is authorized.
+- The canonical gate ledger is docs/audits/LEDGER.md. See
+  [WORKLOG](WORKLOG.md), [Stage 3 audit](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md)
+  and [Issue #1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1).
+
+This is not a zero-defect claim and does not establish physical itel A70,
+live Firebase, production signing or branch-governance acceptance.
