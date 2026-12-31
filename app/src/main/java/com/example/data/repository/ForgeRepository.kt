@@ -734,6 +734,12 @@ class ForgeRepository(
         }
     }
 
+    // Firebase document IDs are opaque identifiers. Keep explicit caller-supplied IDs
+    // constrained to Firestore-safe ASCII so they can also namespace local credentials.
+    private companion object {
+        val CONNECTOR_ID_PATTERN = Regex("[A-Za-z0-9_-]{1,120}")
+    }
+
     // --- Connectors (Providers, Plugins, GitHub Repos — no raw secrets in Firestore!) ---
 
     suspend fun saveConnector(
@@ -744,9 +750,17 @@ class ForgeRepository(
         modelId: String,
         description: String,
         enabled: Boolean = true,
-        hasKey: Boolean = false
+        hasKey: Boolean = false,
+        newId: String? = null
     ): Result<String> {
-        val id = existingId?.takeIf { it.isNotBlank() } ?: newDocId()
+        require(existingId.isNullOrBlank() || newId.isNullOrBlank()) {
+            "A connector cannot be updated and assigned a new ID in the same operation."
+        }
+        val requestedNewId = newId?.trim()?.takeIf { it.isNotEmpty() }
+        require(requestedNewId == null || CONNECTOR_ID_PATTERN.matches(requestedNewId)) {
+            "Connector ID contains unsupported characters."
+        }
+        val id = existingId?.takeIf { it.isNotBlank() } ?: requestedNewId ?: newDocId()
         val entity = CachedConnectorEntity(
             id = id,
             userId = userId,
