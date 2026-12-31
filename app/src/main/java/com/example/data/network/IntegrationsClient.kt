@@ -24,6 +24,71 @@ import okhttp3.ResponseBody
  * 2. OpenAI-compatible external AI provider connection testing & chat calls
  * 3. Plugin webhook trigger execution
  */
+data class ProviderChatMessage(val role: String, val content: String)
+
+/** Pure request/response contract for OpenAI-compatible chat-completions APIs. */
+internal object ProviderChatProtocol {
+    const val MAX_MESSAGES = 24
+    const val MAX_INPUT_CHARS = 96_000
+    const val MAX_OUTPUT_CHARS = 65_536
+    private val allowedRoles = setOf("system", "user", "assistant")
+
+    fun buildRequestBody(modelId: String, messages: List<ProviderChatMessage>): String {
+        val model = modelId.trim()
+        require(model.isNotEmpty() && model.length <= 120 && model.none(Char::isISOControl)) {
+            "Enter a valid provider model ID."
+        }
+        require(messages.isNotEmpty() && messages.size <= MAX_MESSAGES) {
+            "Provider chat must contain between 1 and $MAX_MESSAGES messages."
+        }
+        val totalChars = messages.sumOf { it.content.length.toLong() }
+        require(totalChars <= MAX_INPUT_CHARS) {
+            "Provider prompt exceeds the $MAX_INPUT_CHARS-character safety limit."
+        }
+
+        val encodedMessages = JSONArray()
+        messages.forEach { message ->
+            require(message.role in allowedRoles) { "Unsupported provider chat role." }
+            require(message.content.isNotBlank()) { "Provider chat messages cannot be blank." }
+            encodedMessages.put(
+                JSONObject()
+                    .put("role", message.role)
+                    .put("content", message.content)
+            )
+        }
+        return JSONObject()
+            .put("model", model)
+            .put("messages", encodedMessages)
+            .put("stream", false)
+            .put("max_tokens", 4096)
+            .toString()
+    }
+
+    fun extractAssistantContent(responseJson: String): String {
+        val root = JSONObject(responseJson)
+        val choice = root.optJSONArray("choices")?.optJSONObject(0)
+            ?: throw IllegalStateException("Provider response did not include a chat completion.")
+        val message = choice.optJSONObject("message")
+            ?: throw IllegalStateException("Provider response did not include an assistant message.")
+        val rawContent = message.opt("content")
+        val content = when (rawContent) {
+            is String -> rawContent
+            is JSONArray -> buildString {
+                for (index in 0 until rawContent.length()) {
+                    val part = rawContent.optJSONObject(index) ?: continue
+                    if (part.optString("type") == "text") append(part.optString("text"))
+                }
+            }
+            else -> ""
+        }.trim()
+        require(content.isNotEmpty()) { "Provider returned an empty assistant response." }
+        require(content.length <= MAX_OUTPUT_CHARS) {
+            "Provider response exceeds the $MAX_OUTPUT_CHARS-character safety limit."
+        }
+        return content
+    }
+}
+
 class IntegrationsClient {
 
     private companion object {
@@ -31,6 +96,7 @@ class IntegrationsClient {
         const val MAX_GITHUB_TREE_BYTES = 2 * 1024 * 1024
         const val MAX_GITHUB_CONTENTS_BYTES = 512 * 1024
         const val MAX_PROVIDER_MODELS_BYTES = 256 * 1024
+        const val MAX_PROVIDER_COMPLETION_BYTES = 1024 * 1024
     }
 
     private val client = OkHttpClient.Builder()
@@ -47,6 +113,16 @@ class IntegrationsClient {
         .followRedirects(false)
         .followSslRedirects(false)
         .dns(RemoteEndpointPolicy.guardedLoopbackDns())
+        .build()
+
+    private val providerGenerationClient = client.newBuilder()
+        .readTimeout(45, TimeUnit.SECONDS)
+        .callTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    private val localOllamaGenerationClient = localOllamaClient.newBuilder()
+        .readTimeout(60, TimeUnit.SECONDS)
+        .callTimeout(90, TimeUnit.SECONDS)
         .build()
 
     suspend fun fetchGitHubRepo(input: String): Result<GitHubRepoInfo> = withContext(Dispatchers.IO) {
@@ -181,6 +257,62 @@ class IntegrationsClient {
             throw cancelled
         } catch (error: Exception) {
             Result.failure(error)
+        }
+    }
+
+    /**
+     * Executes a bounded, non-streaming OpenAI-compatible chat completion.
+     * Remote HTTPS endpoints and the explicitly restricted device-local Ollama endpoint
+     * use separate DNS policies and clients; redirects remain disabled.
+     */
+    suspend fun completeProviderChat(
+        baseUrl: String,
+        modelId: String,
+        apiKey: String?,
+        messages: List<ProviderChatMessage>,
+        onComplete: (String) -> Unit = {}
+    ): String = withContext(Dispatchers.IO) {
+        runCatchingPreservingCancellation {
+            val cleanBase = if (baseUrl.trim().startsWith("http://", ignoreCase = true)) {
+                RemoteEndpointPolicy.parseLocalOllamaUrl(baseUrl)
+            } else {
+                RemoteEndpointPolicy.parseHttpsUrl(baseUrl)
+            }
+            val requestClient = if (cleanBase.isHttps) {
+                providerGenerationClient
+            } else {
+                localOllamaGenerationClient
+            }
+            val completionUrl = cleanBase.newBuilder()
+                .addPathSegment("chat")
+                .addPathSegment("completions")
+                .build()
+            val requestBody = ProviderChatProtocol.buildRequestBody(modelId, messages)
+                .toRequestBody("application/json; charset=utf-8".toMediaType())
+            val requestBuilder = Request.Builder()
+                .url(completionUrl)
+                .post(requestBody)
+                .header("Accept", "application/json")
+                .header("User-Agent", "ForgeStudio-Android")
+            val cleanKey = apiKey?.trim().orEmpty()
+            if (cleanKey.isNotEmpty()) {
+                require(cleanKey.length <= 8_192 && cleanKey.none(Char::isISOControl)) {
+                    "Provider credential contains unsupported characters or exceeds the size limit."
+                }
+                requestBuilder.header("Authorization", "Bearer $cleanKey")
+            }
+
+            requestClient.newCall(requestBuilder.build()).awaitResponse().use { response ->
+                val responseText = response.body.readUtf8Bounded(MAX_PROVIDER_COMPLETION_BYTES)
+                if (!response.isSuccessful) {
+                    throw IllegalStateException(
+                        "Provider request failed with HTTP ${response.code}. Verify the model, credential, endpoint, and provider quota."
+                    )
+                }
+                val assistantText = ProviderChatProtocol.extractAssistantContent(responseText)
+                onComplete(assistantText)
+                assistantText
+            }
         }
     }
 
