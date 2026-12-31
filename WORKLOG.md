@@ -1207,3 +1207,14 @@ The canonical ledger now consistently defines the six allowed current task statu
 - API24 and API25 on run `53002080752` both failed the same test because the prior correction scrolled to the Sync card after return, but the next destination card was not brought into view before click.
 - Test-only correction committed as `f2bc37b55f15e5b7d7252564a14c8ef3799b1068`: before every destination tap, the test calls `performScrollToNode(hasTestTag(cardTag))` on `hub_content_list`. It retains all five destination assertions and the return-to-Hub Sync assertion.
 - FP-22 remains IN-PROGRESS until a new exact-source Android run passes API24/API25 and API35/Maestro. The prior run's unit 165/165, lint, debug build, signing guard, Firestore, Gitleaks, SAST, locks and OSV passes are evidence only for SHA `94f06d4...`, not this new correction.
+
+
+## 2027-01-01 — FP-03 Codex Maestro output assertion diagnosis and correction
+
+- The requested path `docs/audits/RECONCILIATION_LEDGER.md` does not exist on the integration branch. The established canonical ledger is `docs/audits/LEDGER.md`; it was updated in place rather than creating a duplicate ledger.
+- Inspected Android CI run `53003462803`, job `164115360910`, artifact `18346687444`. The Maestro report records 4/5 flows passed; `02_codex_js_sandbox.yaml` failed only at standalone text assertion `42`.
+- Extracted the artifact screenshot and screen hierarchy at `output/2026-12-31_170349/Codex Sandboxed JS Debugger/screen-hierarchy/step-022-assertCondition-42.json`. The node tagged `codex_sandbox_output_text` contains exactly the combined text `sandbox-source-ready\n42\n[eval] undefined`; the screenshot visibly renders the value 42. This proves runtime output exists and explains why Maestro cannot match `42` as a separate node.
+- Minimal test-only change committed as `1e44b60016b58ed18bf22bbf5241fca8de7b44c2` in `.maestro/02_codex_js_sandbox.yaml`: HTML fixture sets `window.__forgeSourceExecuted = true`; probe evaluates `window.__forgeSourceExecuted ? 40 + 2 : 0`; assertion targets the complete standalone output `[eval] 42`. No production Kotlin or runtime code changed.
+- Exact-head Android CI run `53006703169` is QUEUED for the new commit. Workflow command to validate Maestro is `maestro test --format junit --output app/build/reports/maestro/maestro.xml --test-output-dir app/build/reports/maestro/output .maestro/`. Result is pending; FP-03 remains IN-PROGRESS. The earlier run's unit/lint/build/API24/API25/security successes do not validate this new commit.
+- Residual risk: the Maestro assertion fix still needs exact-head CI confirmation. No physical itel A70 or live Firebase evidence is implied.
+- Next batch: complete FP-02 exact-head CI verification for run `53006703169`; inspect the Codex flow and full job/artifacts before changing any application code.
