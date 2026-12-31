@@ -189,10 +189,20 @@ jobs:
             # Maestro's appId-only launch requires the application package to be installed.
             app_id="com.aistudio.forgestudio.kvrpzx"
             installed_apk="$(adb shell pm path "$app_id" 2>/dev/null | tr -d '\r' || true)"
-            if ! grep -q '^package:' <<< "$installed_apk"; then
-              adb install -r app/build/outputs/apk/debug/app-debug.apk
-            fi
-            adb shell pm path "$app_id" | tr -d '\r' | grep -q '^package:'
+            case "$installed_apk" in
+              package:*) ;;
+              *)
+                adb install -r app/build/outputs/apk/debug/app-debug.apk
+                ;;
+            esac
+            installed_apk="$(adb shell pm path "$app_id" 2>/dev/null | tr -d '\r' || true)"
+            case "$installed_apk" in
+              package:*) ;;
+              *)
+                echo "Application package $app_id is not installed after the guarded install." >&2
+                exit 1
+                ;;
+            esac
 
             mkdir -p app/build/reports/maestro
             maestro test --format junit --output app/build/reports/maestro/maestro.xml --test-output-dir app/build/reports/maestro/output .maestro/
