@@ -160,8 +160,20 @@ class ForgeViewModel(
         private const val MAX_INLINE_BYTES = 16 * 1024 * 1024
         private val KEY_ID_REGEX = Regex("[^a-z0-9]+")
 
+        /** Legacy key slot used by earlier releases; retained only for guarded migration. */
         fun providerKeyId(name: String): String =
             name.lowercase().replace(KEY_ID_REGEX, "_")
+
+        /** Collision-resistant device-vault slot derived from the stable connector document ID. */
+        fun providerCredentialId(connectorId: String): String {
+            val normalized = connectorId.lowercase()
+                .replace(Regex("[^a-z0-9_]+"), "_")
+                .trim('_')
+            require(normalized.isNotBlank() && normalized.length <= 110) {
+                "Connector ID cannot be used as a provider credential ID."
+            }
+            return "provider_$normalized"
+        }
 
         fun provideFactory(context: Context, userId: String): ViewModelProvider.Factory =
             viewModelFactory {
@@ -522,6 +534,62 @@ class ForgeViewModel(
         }
     }
 
+    /**
+     * Read the connector-scoped secret. Legacy name-derived slots are migrated only when
+     * no other enabled/disabled provider profile without a connector-scoped secret can
+     * still reference that same legacy slot. Ambiguous legacy keys are never guessed.
+     */
+    private suspend fun resolveProviderCredential(provider: CachedConnectorEntity): String? =
+        withContext(Dispatchers.IO) {
+            if (!provider.hasKey) return@withContext null
+
+            val scopedId = providerCredentialId(provider.id)
+            keyStore.getKey(scopedId)?.let { return@withContext it }
+
+            val legacyId = providerKeyId(provider.name)
+            val ambiguousLegacyOwner = connectors.value.any { other ->
+                other.id != provider.id &&
+                    other.userId == userId &&
+                    other.kind == ConnectorKind.PROVIDER.name &&
+                    other.hasKey &&
+                    providerKeyId(other.name) == legacyId &&
+                    keyStore.getKey(providerCredentialId(other.id)) == null
+            }
+            if (ambiguousLegacyOwner) {
+                throw IllegalStateException(
+                    "This legacy credential slot is shared by multiple provider profiles. Rotate/re-enter a key separately for each profile before using it."
+                )
+            }
+
+            val legacyKey = keyStore.getKey(legacyId)
+                ?: throw IllegalStateException(
+                    "The provider credential is missing from this device vault. Re-enter the key in Providers."
+                )
+            if (!keyStore.saveKey(scopedId, legacyKey)) {
+                throw IllegalStateException("The legacy provider key could not be migrated to its isolated vault slot.")
+            }
+            if (!keyStore.removeKey(legacyId)) {
+                keyStore.removeKey(scopedId)
+                throw IllegalStateException("The legacy provider key could not be safely retired after migration.")
+            }
+            legacyKey
+        }
+
+    private suspend fun removeLegacyProviderCredentialIfUnshared(
+        provider: CachedConnectorEntity
+    ): Boolean = withContext(Dispatchers.IO) {
+        val legacyId = providerKeyId(provider.name)
+        val anotherLegacyConsumer = connectors.value.any { other ->
+            other.id != provider.id &&
+                other.userId == userId &&
+                other.kind == ConnectorKind.PROVIDER.name &&
+                other.hasKey &&
+                providerKeyId(other.name) == legacyId &&
+                keyStore.getKey(providerCredentialId(other.id)) == null
+        }
+        if (anotherLegacyConsumer) true else keyStore.removeKey(legacyId)
+    }
+
     private suspend fun resolveActiveExternalProvider(): ActiveExternalProvider? {
         val selectedId = activeProviderId.value
         if (selectedId == "firebase_ai_logic") return null
@@ -538,16 +606,7 @@ class ForgeViewModel(
             "The selected provider has no model ID. Edit the profile before generating."
         }
 
-        val apiKey = if (provider.hasKey) {
-            withContext(Dispatchers.IO) { keyStore.getKey(providerKeyId(provider.name)) }
-        } else {
-            null
-        }
-        if (provider.hasKey && apiKey.isNullOrBlank()) {
-            throw IllegalStateException(
-                "The selected provider credential could not be read from this device vault. Re-enter the key in Providers."
-            )
-        }
+        val apiKey = resolveProviderCredential(provider)
         return ActiveExternalProvider(provider, apiKey)
     }
 
@@ -1517,7 +1576,8 @@ class ForgeViewModel(
         }
 
         val normalizedUrl = safeEndpoint.toString().trimEnd('/')
-        val keyId = providerKeyId(cleanName)
+        val newConnectorId = java.util.UUID.randomUUID().toString().replace("-", "")
+        val keyId = providerCredentialId(newConnectorId)
         val cleanModelId = modelId.trim().take(120)
         val cleanDescription = note.trim().take(1000)
         viewModelScope.launch {
@@ -1525,7 +1585,7 @@ class ForgeViewModel(
                 if (suppliedKey.isNotBlank()) {
                     if (keyStore.saveKey(keyId, suppliedKey)) true else null
                 } else {
-                    keyStore.getKey(keyId) != null
+                    false
                 }
             }
             if (storedKeyState == null) {
@@ -1542,33 +1602,43 @@ class ForgeViewModel(
                     "OpenAI-compatible endpoint · Key encrypted on device"
                 },
                 enabled = true,
-                hasKey = hasStoredKey
+                hasKey = hasStoredKey,
+                newId = newConnectorId
             )
             result.fold(
                 onSuccess = { _toastMessage.value = "Saved provider '$cleanName'" },
                 onFailure = { error ->
+                    if (hasStoredKey) withContext(Dispatchers.IO) { keyStore.removeKey(keyId) }
                     _toastMessage.value = error.localizedMessage
-                        ?: "Provider saved locally; cloud sync is pending."
+                        ?: "Provider could not be saved."
                 }
             )
         }
         return true
     }
 
-    suspend fun loadProviderKeyDisplay(providerName: String, reveal: Boolean): String =
-        withContext(Dispatchers.IO) {
-            val keyId = providerKeyId(providerName)
-            if (reveal) keyStore.getKey(keyId) ?: "No key saved"
-            else keyStore.getMaskedHint(keyId)
+    suspend fun loadProviderKeyDisplay(provider: CachedConnectorEntity, reveal: Boolean): String {
+        return try {
+            val key = resolveProviderCredential(provider) ?: return "No key saved"
+            if (reveal) key
+            else if (key.length <= 6) "••••••"
+            else key.take(4) + "••••" + key.takeLast(3)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (error.message.orEmpty().contains("shared by multiple", ignoreCase = true)) {
+                "Shared legacy slot — rotate this profile's key"
+            } else {
+                "Key unavailable — rotate/re-enter this profile's key"
+            }
         }
+    }
 
     fun testProvider(item: CachedConnectorEntity) {
         viewModelScope.launch {
             _providerTestResult.value = _providerTestResult.value + (item.id to "Testing…")
             try {
-                val apiKey = withContext(Dispatchers.IO) {
-                    keyStore.getKey(providerKeyId(item.name))
-                }
+                val apiKey = resolveProviderCredential(item)
                 val result = integrations.testProviderEndpoint(item.endpointOrRepo, apiKey)
                 val msg = result.getOrElse { it.localizedMessage ?: "Connection failed" }
                 _providerTestResult.value = _providerTestResult.value + (item.id to msg)
@@ -1583,12 +1653,13 @@ class ForgeViewModel(
 
     fun rotateProviderKey(item: CachedConnectorEntity, newKey: String) {
         viewModelScope.launch {
-            val keyId = providerKeyId(item.name)
+            val keyId = providerCredentialId(item.id)
             val saved = withContext(Dispatchers.IO) { keyStore.saveKey(keyId, newKey) }
             if (!saved) {
                 _toastMessage.value = "Key encryption failed; provider was not updated."
                 return@launch
             }
+            removeLegacyProviderCredentialIfUnshared(item)
             val result = repository.saveConnector(
                 existingId = item.id,
                 kind = ConnectorKind.safeParse(item.kind),
@@ -1610,9 +1681,11 @@ class ForgeViewModel(
 
     fun removeProviderKey(item: CachedConnectorEntity) {
         viewModelScope.launch {
-            val removed = withContext(Dispatchers.IO) {
-                keyStore.removeKey(providerKeyId(item.name))
+            val scopedRemoved = withContext(Dispatchers.IO) {
+                keyStore.removeKey(providerCredentialId(item.id))
             }
+            val legacyRemoved = removeLegacyProviderCredentialIfUnshared(item)
+            val removed = scopedRemoved && legacyRemoved
             if (!removed) {
                 _toastMessage.value = "Unable to remove the encrypted provider key."
                 return@launch
@@ -1682,9 +1755,11 @@ class ForgeViewModel(
             val result = repository.deleteConnector(item.id)
             if (result.isSuccess) {
                 val keyRemoved = if (ConnectorKind.safeParse(item.kind) == ConnectorKind.PROVIDER) {
-                    withContext(Dispatchers.IO) {
-                        keyStore.removeKey(providerKeyId(item.name))
+                    val scopedRemoved = withContext(Dispatchers.IO) {
+                        keyStore.removeKey(providerCredentialId(item.id))
                     }
+                    val legacyRemoved = removeLegacyProviderCredentialIfUnshared(item)
+                    scopedRemoved && legacyRemoved
                 } else {
                     true
                 }
