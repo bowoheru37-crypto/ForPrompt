@@ -607,9 +607,9 @@ class ForgeViewModel(
         if (hasOtherLegacyProviderCredentialConsumer(provider)) return true
         return withContext(Dispatchers.IO) {
             val legacyId = providerKeyId(provider.name)
-            val removed = keyStore.removeKey(legacyId)
-            val markerCleared = keyStore.clearLegacyCredentialAmbiguous(legacyId)
-            removed && markerCleared
+            // Never clear the fail-closed marker unless the old secret is confirmed removed.
+            if (!keyStore.removeKey(legacyId)) return@withContext false
+            keyStore.clearLegacyCredentialAmbiguous(legacyId)
         }
     }
 
