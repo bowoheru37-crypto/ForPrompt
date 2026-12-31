@@ -205,3 +205,12 @@ repository owner's explicit authorization and required evidence.
 - FP-21 diagnostics and FP-22 Hub instrumentation corrections remain unaccepted until their exact-head tests are verified in the current CI. Do not infer PASS from previous intermediate source runs.
 - FP-23 limitation is explicit: only the first 256 eligible rows in existing Room list order are ranked; no embeddings, stemming, synonym expansion or feedback learning. This is a bounded local relevance heuristic, not semantic retrieval.
 - External gates remain: FP-08 backup-policy owner decision; FP-18 physical itel A70 telemetry; FP-19 live non-production Firebase/Auth/App Check/account isolation; FP-20 production identity/signing/governance. FP-09, FP-10, FP-11, FP-13..FP-17 and FP-12 remaining security coverage also remain open as recorded above.
+
+
+## Live ref refresh — 2027-01-01 (FP-23 exact-head CI still running)
+
+- Current integration ref after documentation synchronization: `6a177487efeffc58d6c8a0921e3b49e381ec9cea`.
+- `main`: `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; live compare: **584 ahead / 0 behind**, merge base main HEAD. Only two branches (`main`, `integration/forprompt-comprehensive-audit`), 0 open PRs, Issue #1 OPEN.
+- FP-23 tested source SHA `d05e7302120e7674997cacb25e72a126eeddf9e0`; Android run `53035654075` remains IN-PROGRESS. Latest jobs: Firestore PASS, Gitleaks PASS, Kotlin/XML SAST PASS; Android unit/build, API24, API25 and lock/OSV still IN-PROGRESS. Standalone Security run `53035654120` was cancelled by concurrency and is not counted; embedded security jobs are in the Android workflow.
+- Six commits after the tested SHA change only README, WORKLOG and audit Markdown; no source, test, workflow or dependency path changed. FP-23 remains IN-PROGRESS pending complete exact-source evidence.
+- API24 retry from previous FP-12 run `53011767388` is conclusively DONE-VERIFIED: job `164187888326` success; artifact `18355121257` JUnit 10/10, 0 failures/errors/skips. This does not close FP-12's NAT64 and redirect-chain gaps.
