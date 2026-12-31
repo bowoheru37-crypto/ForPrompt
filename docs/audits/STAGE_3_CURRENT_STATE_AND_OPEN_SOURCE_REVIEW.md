@@ -1180,3 +1180,22 @@ Physical itel A70 telemetry and sustained performance; API 24/25 and complete Ma
 - Android CI #277: https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52883514385 — pending; Security CI #113: https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52883514747 — queued.
 - Android CI #276 on previous source SHA `69859c2...` has not completed: API24/API25 jobs were cancelled when new source was pushed; Firestore passed, Android unit/Robolectric was still running. It cannot be counted as final acceptance. Security CI #112 passed on `69859c2...`, but #113 must validate the newest output-cap change.
 - Continue to keep Issue #1 open and do not promote to main pending exact-source CI and external device/live acceptance.
+
+
+## 2026-12-31 — Top external repository shortlist and licensing boundary
+
+### Selected top references by role
+- `ggml-org/llama.cpp` — MIT, portable C/C++ inference engine, GGUF and server mode. Native integration requires ABI/NDK, memory/model lifecycle, native provenance and per-device benchmarking; keep behind a future adapter boundary rather than compile into this Android app now.
+- `tensai-app/llama.kt` — Apache-2.0 Kotlin/JNI Android binding for llama.cpp. Verified requirement mismatch: NDK r27+, JDK21, minSdk29, arm64-v8a; ForPrompt remains minSdk24/JDK17. Best Android-native GGUF candidate for a separately approved compatibility spike, not a dependency in current branch.
+- `huggingface/diffusers` — Apache-2.0 Python diffusion pipelines. Suited to server-side or workstation inference, not bundled Android runtime.
+- `Wan-Video/Wan2.2` — README/LICENSE state Apache-2.0; model cards/examples specify high GPU VRAM requirements (TI2V-5B 24 GB with offload and A14B 80 GB). Server-hosted model provider candidate; it is not itself a production REST provider endpoint.
+- `Comfy-Org/ComfyUI` — GPL-3.0 workflow server with node graph and API routes. Useful as a user-hosted generation orchestrator; GPL copyleft and its Python/runtime dependencies mean do not copy or embed into APK without a separate distribution/license analysis.
+- `godotengine/godot` — MIT game engine reference for 2D/3D runtime/export. Embedding it creates a separate native engine/build/lifecycle and large binary/ABI surface; keep QEngine/Godot exports separate from ForPrompt core unless a distinct product-level integration is approved.
+- `FFmpeg/FFmpeg` — multimedia codec and filter libraries; repository contains LGPLv2.1 and GPLv2 license texts, and actual license depends on configure/build options and enabled codecs. Do not bundle a prebuilt FFmpeg binary until the exact build configuration, codec patent restrictions, notices and LGPL/GPL obligations are recorded. Prefer Android platform MediaCodec for native media paths when it meets the use case.
+
+### MungilEngine security status — exact issue scope
+- MungilEngine issue #110 is explicitly **OPEN / PARTIAL / PRODUCTION RELEASE HOLD**. Its latest issue text records outstanding deployed OAuth/Redis validation across independent processes, multi-replica revocation, one-time code exchange, refresh replay/family revocation, Google state consumption, signing-key rotation, outage fail-closed behavior, tenant/resource authorization negatives, CSRF/Origin, WAF/bot/DDoS, billing caps and authenticated production health. Vercel Security Checkpoint 429 prevented application-handler verification in the recorded checkpoint. This is a separate MungilEngine blocker; it does not certify or invalidate ForPrompt's own security CI.
+- No MungilEngine source is copied into ForPrompt due the open production security hold and unresolved source licensing in the inspected repository tree.
+
+### Adoption outcome
+No external source, native binary, model weights, asset pack, package, plugin manifest or submodule was added. The references inform future provider/adapter choices only; ForPrompt continues to use its existing Room/Brain, provider gateway, PolyglotRuntimeEngine and generation owners.
