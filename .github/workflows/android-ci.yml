@@ -184,6 +184,16 @@ jobs:
           script: |
             set -euo pipefail
             ./gradlew --no-daemon :app:connectedDebugAndroidTest
+
+            # Instrumentation cleanup can leave the target APK absent on some emulator images.
+            # Maestro's appId-only launch requires the application package to be installed.
+            app_id="com.aistudio.forgestudio.kvrpzx"
+            installed_apk="$(adb shell pm path "$app_id" 2>/dev/null | tr -d '\r' || true)"
+            if ! grep -q '^package:' <<< "$installed_apk"; then
+              adb install -r app/build/outputs/apk/debug/app-debug.apk
+            fi
+            adb shell pm path "$app_id" | tr -d '\r' | grep -q '^package:'
+
             mkdir -p app/build/reports/maestro
             maestro test --format junit --output app/build/reports/maestro/maestro.xml --test-output-dir app/build/reports/maestro/output .maestro/
 
