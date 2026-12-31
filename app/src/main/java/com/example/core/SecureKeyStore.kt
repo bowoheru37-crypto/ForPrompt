@@ -306,6 +306,31 @@ class SecureKeyStore(context: Context, ownerId: String) {
         editor.commit()
     }
 
+    /**
+     * Persist a per-owner migration guard when multiple legacy provider profiles map to
+     * the same name-derived credential slot. This flag survives app restarts and vault
+     * key rotations so one profile cannot silently inherit another profile's old secret.
+     */
+    fun markLegacyCredentialAmbiguous(providerId: String): Boolean = synchronized(vaultLock) {
+        val flagKey = legacyCollisionStorageKey(providerId) ?: return@synchronized false
+        prefs.edit().putBoolean(flagKey, true).commit()
+    }
+
+    fun isLegacyCredentialAmbiguous(providerId: String): Boolean = synchronized(vaultLock) {
+        val flagKey = legacyCollisionStorageKey(providerId) ?: return@synchronized false
+        prefs.getBoolean(flagKey, false)
+    }
+
+    fun clearLegacyCredentialAmbiguous(providerId: String): Boolean = synchronized(vaultLock) {
+        val flagKey = legacyCollisionStorageKey(providerId) ?: return@synchronized false
+        prefs.edit().remove(flagKey).commit()
+    }
+
+    private fun legacyCollisionStorageKey(providerId: String): String? {
+        if (!PROVIDER_ID_PATTERN.matches(providerId)) return null
+        return "legacy_collision_" + ownerNamespace + "_" + providerId
+    }
+
     fun getMaskedHint(providerId: String): String {
         val value = getKey(providerId) ?: return "No key saved"
         return if (value.length <= 6) "••••••" else value.take(4) + "••••" + value.takeLast(3)
