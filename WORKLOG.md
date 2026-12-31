@@ -1292,3 +1292,10 @@ The canonical ledger now consistently defines the six allowed current task statu
 - Re-fetched the ForPrompt npm lock and upstream `mattyork/fuzzy` README. The lock entry for `fuzzy@0.1.3` pins the official npm tarball and SHA-512 integrity but omits a structured license field.
 - Upstream README at commit `d3b7887ebe0be837afe92fa050f5748f3a30d6c5` explicitly declares MIT. This resolves the package's declared license evidence; it does not alter the lockfile and is not legal advice. The npm package page also displays no structured license metadata, so the discrepancy is retained.
 - Updated `docs/audits/FP-09-DEPENDENCY-LICENSE-PROVENANCE.md` and the canonical ledger. FP-09 remains OPEN because the 547 Gradle coordinates still lack a complete authoritative POM/module license/source inventory and compatibility review.
+
+
+## 2027-01-01 — FP-07 duplicate basename and exact-blob inventory
+
+- Recursive tree at source SHA `1e44b60016b58ed18bf22bbf5241fca8de7b44c2`: 167 tracked files, 78 Kotlin, 15 XML. Seven duplicate-basename groups were inventoried. Root/app Gradle files, debug/main manifests, backup resources and mipmap density variants have distinct roles and/or blob identities; no deletion is justified.
+- Two Visual Lexicon Markdown assets share exact blob SHA `f93b841bb0251d8f5567c6bb23439e492a2a081e` and size 25,098 bytes, confirming identical content. Exact-path GitHub code search returned `incomplete_results=true`; this is not accepted as a complete no-reference proof. Both paths are retained pending complete source/config/dynamic-loader/history reference analysis.
+- Added `docs/audits/FP-07-DEAD-CODE-DUPLICATE-INVENTORY.md` and updated the canonical ledger. No file was deleted, renamed or merged. FP-07 remains IN-PROGRESS.
