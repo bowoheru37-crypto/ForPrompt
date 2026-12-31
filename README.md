@@ -546,3 +546,11 @@ The active audit branch is `integration/forprompt-comprehensive-audit`; live Git
 Exact-source Android CI run [53011767388](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/53011767388) on test commit `077f81a86b9586279da403e17d8696c2908dadce` has passed unit/Robolectric (167/167), lint/build, release-signing fail-closed, API35, API25, Firestore emulator, Maestro (5/5), full-history Gitleaks, Kotlin/XML SAST, dependency lock reproducibility and OSV. Debug APK artifact `18348089814` is 32,195,898 bytes; Maestro evidence artifact `18350500214` contains the completed 5/5 flow run.
 
 API24's first attempt failed before test execution during split-APK installation after ADB/emulator errors. The failure is classified as runner infrastructure, not an application assertion. The API24 retry is running; the overall workflow is not yet accepted as fully green. Physical itel A70 profiling, live non-production Firebase acceptance, release/governance and other open audit gates remain outstanding. Issue #1 remains OPEN; do not merge this branch into `main` until all mandatory gates are evidenced and the owner authorizes promotion.
+
+
+## Latest audit delta — 2027-01-01
+
+- API24 retry from Android CI [53011767388](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/53011767388) completed successfully. Its inspected JUnit artifact `18355121257` records 10 tests, 0 failures/errors/skips. This supersedes the earlier API24 retry-in-progress note.
+- FP-23 deterministic Brain relevance ranking is implemented on `integration/forprompt-comprehensive-audit`: bounded query/candidate scoring, stable ties, preserved 12-item/4,800-character limits and untrusted-data framing; active prompt passed from generation call sites. Three regression tests were added.
+- Exact-source Android CI [53035654075](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/53035654075) and Security [53035654120](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/53035654120) are pending/in progress for FP-23. Do not treat FP-23 as accepted until all exact-head jobs and reports pass.
+- See [WORKLOG](WORKLOG.md), [acceptance ledger](docs/audits/LEDGER.md), and [online/offline Brain audit](docs/audits/ONLINE_OFFLINE_PROVIDER_MEMORY_CONNECTOR_AUDIT.md) for the detailed evidence and remaining work. Main is unchanged; Issue #1 remains OPEN.
