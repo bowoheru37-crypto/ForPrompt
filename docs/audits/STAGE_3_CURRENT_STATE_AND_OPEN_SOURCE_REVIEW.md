@@ -1354,3 +1354,48 @@ No external source, native binary, model weights, asset pack, package, plugin ma
 - API25 emulator job in the same run failed during Gradle plugin resolution before tests: plugin `org.jetbrains.kotlin.plugin.compose:2.4.21` could not be resolved from Google/Maven/Plugin Portal. The identical source/plugin successfully passed API25 in Android CI #278; treat as transient dependency-resolution until retry evidence. No plugin version was changed or dependency check bypassed.
 - API24 job status was still in progress at time of this patch; preserve its eventual result. Firestore rules passed; Security CI #118 passed Gitleaks, MobSFScan, lock reproducibility and OSV.
 - This source correction is test-only and documentation-only; fresh Android/Security workflows on the new exact HEAD are required. Do not accept #282 as green.
+
+
+## Superseding live audit checkpoint — 2026-12-31 17:11 WIB
+
+This checkpoint supersedes prior live branch counts and pending-run statements.
+Historical run records remain preserved and scoped to their original SHAs.
+
+- Live branch at this documentation checkpoint: integration HEAD
+  a566ccd732edbb49e0ce6910f935a628da9da431; main
+  ffe58302e0efd9139029c04d5ac4bb5ade87f076; compare 441 ahead / 0 behind;
+  merge base = main. Main is unchanged.
+- Issue #1 remains OPEN. Live PR search returned no open pull requests.
+- Current source-validation SHA: ca5ae4f8b33968c39cddb6b4385648683dfb7393.
+- Android CI run 52942955779 failed. Unit/Robolectric, lint, debug APK,
+  release signing fail-closed guard, Firestore emulator and API24 passed.
+  API25 and API35 jobs failed at emulator/ADB split-APK installation:
+  device offline, ShellCommandUnresponsiveException and failed install-write.
+  Maestro 5/5 flows could not launch because the application package was
+  not installed. No application assertion failure was identified in these
+  failed emulator jobs.
+- Security CI run 52942955926 succeeded on the same source SHA:
+  Gitleaks, MobSFScan, dependency lock reproducibility, Firestore emulator
+  and OSV passed.
+- A failed-job rerun request was accepted initially, but the workflow attempt
+  became CANCELLED. Individual rerun requests then returned HTTP 403 because
+  the jobs were no longer in the current attempt. No active retry exists.
+  Obtain a fresh exact-source run through an authorized push/dispatch path;
+  do not treat the cancelled retry as validation.
+- The authenticated GitHub connection reports admin and push permission.
+  The current execution workspace is not a local Git clone and has no local
+  Android SDK/emulator. No local build, source edit, or device test is claimed.
+- Physical itel A70 telemetry, live non-production Firebase/App Check,
+  production signing, and branch protection/required checks remain unverified.
+  The prior branch-protection read returned HTTP 403; no GitHub settings were
+  changed.
+- Canonical gate ledger: docs/audits/LEDGER.md. FP-D01 through FP-D10 remain
+  protected from reimplementation. FP-01 through FP-20 dispositions and
+  owners/next actions are recorded there.
+- README's older dated status blocks are explicitly historical; this current
+  source/CI disposition is now recorded in its superseding section.
+
+Disposition: keep Issue #1 open. No source remediation is justified by the
+current emulator-install failure alone. Next priority is a fresh exact-source
+Android CI run and final per-job evidence. No merge, deletion, force-push,
+history rewrite, or risk acceptance was performed.
