@@ -2,12 +2,14 @@ package com.example
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.ai.GeminiService
 import com.example.data.runtime.ExecutionMode
 import com.example.data.runtime.PolyglotRuntimeEngine
 import com.example.data.runtime.RuntimeLanguage
 import com.example.data.visual.VisualLexiconEngine
 import com.example.data.visual.VisualTier
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,6 +35,43 @@ class ExampleRobolectricTest {
     assertTrue("Blank scene must not start with comma", !selection.prompt.startsWith(","))
     assertTrue("Prompt should stay within display budget", selection.prompt.length <= 180)
     assertTrue("Negative prompt must include baseline", selection.negativePrompt.contains("flat colors"))
+  }
+
+
+  @Test
+  fun musicScoreParserFillsBlankFieldsFiltersInvalidFrequenciesAndClampsBounds() {
+    val score = GeminiService().parseMusicScoreJson(
+      """
+        ```json
+        {
+          "title": "   ",
+          "key": "",
+          "bpm": 999,
+          "mood": "Dreamy",
+          "chords": "",
+          "abcNotation": "",
+          "notesHz": [50, "bad", 440, 2000]
+        }
+        ```
+      """.trimIndent()
+    )
+    assertEquals("Studio Sketch", score.title)
+    assertEquals("A minor", score.key)
+    assertEquals(180, score.bpm)
+    assertEquals("Dreamy", score.mood)
+    assertEquals("Am - F - C - G", score.chords)
+    assertTrue(score.abcNotation.startsWith("X:1"))
+    assertTrue(score.abcNotation.contains("\\n"))
+    assertEquals(listOf(130.0, 440.0, 1_047.0), score.notesHz)
+  }
+
+  @Test
+  fun musicScoreParserCapsNotesAndFallsBackWhenNoValidFrequencyExists() {
+    val service = GeminiService()
+    val rawNotes = (1..80).joinToString(",") { "440" }
+    assertEquals(64, service.parseMusicScoreJson("{\\"notesHz\\":[$rawNotes]}").notesHz.size)
+    val fallback = service.parseMusicScoreJson("{\\"notesHz\\":[\\"NaN\\",\\"Infinity\\",0,-1]}")
+    assertEquals(8, fallback.notesHz.size)
   }
 
   @Test

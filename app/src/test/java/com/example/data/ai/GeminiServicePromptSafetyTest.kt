@@ -97,40 +97,6 @@ class GeminiServicePromptSafetyTest {
 
 
     @Test
-    fun parseMusicScoreJsonFillsBlankFieldsFiltersInvalidFrequenciesAndClampsBounds() {
-        val raw = """
-            ```json
-            {
-              "title": "   ",
-              "key": "",
-              "bpm": 999,
-              "mood": "Dreamy",
-              "chords": "",
-              "abcNotation": "",
-              "notesHz": [50, "bad", 440, 2000]
-            }
-            ```
-        """.trimIndent()
-        val score = service.parseMusicScoreJson(raw)
-        assertEquals("Studio Sketch", score.title)
-        assertEquals("A minor", score.key)
-        assertEquals(180, score.bpm)
-        assertEquals("Dreamy", score.mood)
-        assertEquals("Am - F - C - G", score.chords)
-        assertTrue(score.abcNotation.startsWith("X:1"))
-        assertTrue("ABC fallback must contain real line breaks", score.abcNotation.contains("\n"))
-        assertEquals(listOf(130.0, 440.0, 1_047.0), score.notesHz)
-    }
-
-    @Test
-    fun parseMusicScoreJsonCapsNotesAndFallsBackWhenNoValidFrequencyExists() {
-        val rawNotes = (1..80).joinToString(",") { "440" }
-        assertEquals(64, service.parseMusicScoreJson("{\"notesHz\":[$rawNotes]}").notesHz.size)
-        val fallback = service.parseMusicScoreJson("{\"notesHz\":[\"NaN\",\"Infinity\",0,-1]}")
-        assertEquals(8, fallback.notesHz.size)
-    }
-
-    @Test
     fun aiModeBadgesUseCanonicalFirstPartyModelIdentifiers() {
         assertEquals(AiModelCatalog.GEMINI_FLASH_LITE, AiMode.FAST.modelBadge)
         assertEquals(AiModelCatalog.GEMINI_HYDROGEN, AiMode.BALANCED.modelBadge)

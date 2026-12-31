@@ -1011,3 +1011,9 @@ No external source, native binary, model weights, asset pack, package, plugin ma
 ## Follow-up static compile correction — 2026-12-31
 - A source-level review immediately after commit `4257d4fd80a4bfad39210367a78f894a970f7f8f` found four residual references to the previous local alias `validator` in the new WASM/JS validator test. The alias had been removed while converting to the shared static API. These references are now fully qualified to the actual `JsWasmSandboxRunner` companion object. No runtime logic or resource thresholds changed.
 - Android CI #280 / run `52924943816` and Security CI #116 / run `52924944313` were started on the intermediate SHA `4257d4fd...`; these are not the final validation target and must be retained as history. Fresh exact-head Android/Security workflows will validate the correction.
+
+
+## JUnit runner correction for Android JSON parser regressions — 2026-12-31
+- Android CI #281 / run `52925163383` compiled and executed **163 tests**, but two new music parser tests failed with the exact runtime error: `Method optJSONArray in org.json.JSONObject not mocked`. This is an Android framework stub restriction because the tests were placed in the plain JUnit runner, not a production parser defect.
+- Moved these two tests into the existing `ExampleRobolectricTest` suite (`@RunWith(RobolectricTestRunner::class)`, SDK 35), which runs the same Android `org.json` implementation used by production. Removed the duplicated parser tests from the JVM-only `GeminiServicePromptSafetyTest`; production parser code is unchanged.
+- No new test class, dependency, runner or harness was added. Fresh Android/Security CI is required on this new exact commit. The failed JUnit report and run #281 are retained as history.
