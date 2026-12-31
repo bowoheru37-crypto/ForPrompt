@@ -1048,3 +1048,38 @@ Android CI #265 has 154 unit/Robolectric tests passed with zero failures, errors
 - Android #265 source SHA `5e189086551ca21a7e6d92542ffff9f157feddf7`: 154 unit/Robolectric tests PASS, lint PASS, debug APK build/upload PASS, release-signing fail-closed PASS, emulator setup PASS.
 - API 35 instrumented tests remain IN PROGRESS and must not be counted as passed yet.
 - Security #101 is fully PASS on the same source SHA including OSV. See [WORKLOG.md](../../WORKLOG.md).
+
+
+## 2026-12-31 — GenQ reference audit and ForPrompt compatibility decision
+
+### Repositories and evidence reviewed
+- Reference repository: https://github.com/nakutaradanang-hash/GenQ (public, read-only through the current connection; default branch `main`).
+- Target repository: https://github.com/bowoheru37-crypto/ForPrompt.
+- GenQ tree reviewed: React/Vite/TypeScript application, studio components for web/game/audio/video/SVG/3D/research, local generators, local AI memory/runtime, deterministic game rules, scene generation and tests.
+- ForPrompt target reviewed on `integration/forprompt-comprehensive-audit`: Kotlin/Android/Jetpack Compose application, existing polyglot runtimes, Brain context, Room/Firebase persistence, world-runtime foundation and existing tests.
+- Current integration HEAD at audit: `6f806ebc49eb5596efcf051479aed63d44a9e067`; `main`: `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; compare: 371 ahead / 0 behind. The 16 commits after validated source SHA `5e189086551ca21a7e6d92542ffff9f157feddf7` change only README, WORKLOG and two audit Markdown documents; no source, test, dependency or workflow changes occurred after that validated source.
+- Android CI #265 and Security CI #101 both completed SUCCESS on exact source SHA `5e189086551ca21a7e6d92542ffff9f157feddf7`. Android: 154 unit/Robolectric tests, lint, debug APK, fail-closed signing guard, API 35 instrumented tests and Firestore emulator all passed. Security: npm/Gradle lock reproducibility, Firestore, full-history Gitleaks, MobSFScan SAST baseline/triage and OSV all passed.
+
+### Compatibility assessment — reuse concepts, not foreign runtime code
+1. **Prompt and local memory:** GenQ uses bounded local knowledge, prompt semantics, fingerprints, feedback and variant selection. ForPrompt already has Brain entries, bounded `BrainContextBuilder`, Room-backed data and existing AI/provider prompt paths. Preserve the existing Kotlin data and persistence contracts; use GenQ as a behavioral reference for bounded context, deterministic variation and feedback semantics. Do not introduce a second memory store or duplicate prompt pipeline.
+2. **Device-aware execution:** GenQ's device tier, model governor, backend selection and quality ceilings are useful design references. ForPrompt already has `MobileExecutionPolicy` and `EngineMemoryBudget`. Do not port browser-specific `navigator.deviceMemory`, WebGPU/WebGL detection or browser defaults into Android. Android memory class, heap headroom, thermal pressure and measured frame timing require Android-native evidence and must not be inferred from browser heuristics.
+3. **Determinism and simulation:** GenQ's seeded streams and fixed-step/gameplay utilities align conceptually with ForPrompt's existing `DeterministicRandom`, `FixedStepClock`, `FixedQ16` and world-origin rebasing. Keep one canonical implementation; do not add parallel RNG, clock or fixed-point constructors.
+4. **Particles and ECS:** GenQ contains a fixed-capacity typed-array particle pool and a lightweight 2D ECS. These are TypeScript/browser implementations, not drop-in Kotlin components. The current request explicitly prohibits new files, constructors, variables and functions, so no additional ECS or particle API is introduced in this pass. Their future adoption requires a separately approved change to existing runtime contracts and measurable tests.
+5. **3D/PBR and graphics:** GenQ's Three.js procedural scene, material and export code belongs to its web renderer. ForPrompt's reviewed Android tree does not establish a corresponding full native 3D renderer. Do not add Three.js/npm dependencies to the Android app or claim parity from scene metadata/catalog entries.
+6. **Quantized model registry and diffusion:** GenQ declares model metadata, quantization labels, RAM estimates and backend preferences. The registry metadata alone does not prove that model weights are present, inference executes, or output quality is accepted. Do not import model claims or mark diffusion/local multimodal inference complete without a real model artifact, executable backend, measured resource profile and output-quality tests.
+7. **Audio/video/SVG/web generation:** GenQ's browser generators and media export are useful references for deterministic generation, bounded assets and output validation. ForPrompt already has Android audio, workspace bundle, WebView/runtime and multimedia-related paths. Reuse only behavior that maps to existing implementations; do not add web-only libraries or duplicate exporters.
+
+### Reference-side caution
+- GenQ's browser device classification defaults unknown RAM/cores to 4 and treats WebGL2 as available unless explicitly false. That fallback can overstate capability and must not be copied as an Android device guarantee.
+- Model registry sizes and backend labels are declarations, not runtime measurements or proof of downloadable model availability.
+- The reference's TypeScript/React/Three.js modules cannot be linked directly into the Kotlin Android application without introducing a separate build/runtime surface, which is outside the no-new-structure constraint.
+
+### Change decision
+- No GenQ source files, package manifests, binaries, model packs or assets were copied into ForPrompt.
+- No new ForPrompt files, constructors, variables or functions were added as a result of this reference audit.
+- No existing production source was changed solely to imitate a browser implementation where the Android equivalent or acceptance proof is absent.
+- Existing Android source and test baseline remains the exact-source CI-validated SHA above; this audit adds architecture/compatibility evidence only.
+- GenQ is a reference repository, not a dependency or submodule. No permission to write to GenQ is available or required.
+
+### Remaining acceptance
+Physical itel A70 telemetry and sustained performance; API 24/25 and complete Maestro journeys; configured live Firebase/Auth/App Check/Firestore and account-switch/offline replay; expanded DNS/SSRF/archive/vault adversarial cases; residual manual SAST, license and dependency provenance review; production identity/signing; and branch-protection/required-check governance remain open. Keep Issue #1 open and do not promote integration to `main` until the remaining evidence is complete and owner authorization is explicit.
