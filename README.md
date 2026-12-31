@@ -526,3 +526,14 @@ This README/Stage3 checkpoint is a snapshot of the source validation SHA and liv
 - Debug APK artifact `18347775972`: 33,430,592 bytes; SHA-256 `4ef9a98ad83b02bef1a91062de198588cf0f6d8189afbe6c6a7832278068cfc7`. Consolidated QA evidence artifact `18348406003`: 125 files, 5 screenshots and 1 APK. Debug build only; not production signed.
 - The tested source/test SHA is 10 commits behind the live integration HEAD; comparison confirms only WORKLOG and canonical LEDGER changed after that source SHA before this README/Stage 3 documentation sync. No app, test, workflow or dependency change after the validated source.
 - Remaining release gates: FP-06..FP-17 review/coverage tasks and external FP-18 physical itel A70 performance/thermal acceptance, FP-19 live non-production Firebase acceptance, and FP-20 production identity/signing/governance. Hosted CI does not prove these. Issue #1 remains OPEN; do not promote to main until all mandatory gates are evidenced and explicitly authorized.
+
+
+## Superseding CI checkpoint — 2027-01-01 (FP-12 regression validation)
+
+- Active branch: `integration/forprompt-comprehensive-audit`. Main remains unchanged; no promotion. Issue #1 remains OPEN.
+- Latest test source commit: `077f81a86b9586279da403e17d8696c2908dadce`. Android CI run [53011767388](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/53011767388) is still in progress at this checkpoint.
+- Unit/Robolectric JUnit artifact `18347944839`: 26 suites, 167 tests, 0 failures/errors/skips. Includes passing DNS-rebinding-on-second-lookup and IPv4-mapped IPv6 loopback rejection tests. Production network policy was not changed.
+- Lint, Firestore emulator, full-history Gitleaks, Kotlin/XML SAST, dependency-lock reproducibility and OSV completed SUCCESS. Debug APK assembly is in progress. API24/API25 instrumented tests remain in progress; API35/Maestro steps are pending.
+- The latest branch HEAD is a documentation-only descendant of the tested source SHA; current comparison shows only WORKLOG and FP-12 audit/ledger documentation changed after the test commit. Exact final CI acceptance remains pending until all jobs conclude and reports are inspected.
+- FP-02/FP-03 remain DONE-VERIFIED on prior green run `53006703169`. FP-12 is IN-PROGRESS: new unit tests pass, but API24/API25/API35 and overall run acceptance are not yet closed; NAT64/translation-range and redirect-chain gaps remain.
+- Physical itel A70 telemetry, live non-production Firebase acceptance, release identity/signing/governance and the other open audit gates remain outstanding. Hosted CI does not prove these external gates.
