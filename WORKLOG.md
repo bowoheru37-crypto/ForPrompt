@@ -769,3 +769,10 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 - Superseded Android #266/#267 and Security #102/#103 runs were cancelled by the next push and are not counted as evidence.
 - Governance recheck: only `main` and `integration/forprompt-comprehensive-audit`; integration 377 ahead / 0 behind; main SHA `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; Issue #1 only open; no open PRs. Both branches have `protected=false`; repository rulesets list is empty and required checks are not configured. No governance setting was changed.
 - Remaining acceptance: actual itel A70 profiling, all Maestro critical journeys, live non-production Firebase/Auth/App Check/Firestore and account-switch/offline replay, extended endpoint/archive/vault adversarial matrix, manual SAST/license/provenance and dead-code review, production identity/signing, and branch protection/required checks. Keep Issue #1 open and do not promote to main.
+
+ 
+## 2026-12-31 — Runtime input truncation audit finding (open)
+- Reviewed `ForgeViewModel` runtime/Codex entry points and `PolyglotRuntimeEngine` input boundaries.
+- Confirmed that several existing `.take(...)` calls truncate source, stdin or probe text before the runtime reports a boundary error: runtime/editor source at 100,000 chars, stdin at 16,000 chars, and JS probe at 4,000 chars. The on-device Node runner itself contains matching hard limits, but UI-side truncation can pass a clipped value that is exactly at or below the limit. The cloud compiler path can therefore receive a truncated Go/Rust/C source when the caller exceeds the 100,000-character bound.
+- This is an input-integrity defect, not a confirmed memory leak or code-execution escape. The safe correction must reject over-limit data visibly while keeping Compose editor state bounded and consistent; changing only the runtime would not be sufficient because some limits are applied earlier in the ViewModel.
+- No partial source change was made in this checkpoint. Track this as an open P1 item until boundary validation and threshold tests cover Runtime Lab, Codex file execution, JS sandbox stdin/probe, imported source and AI repair output.
