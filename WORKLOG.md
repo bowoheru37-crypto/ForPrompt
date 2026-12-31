@@ -699,3 +699,23 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 - Android CI #246 on prior source SHA `8ec19837e91380c8aac007143a599edccab43db2` was superseded while its unit/Robolectric step was active; its step concluded **cancelled**, not PASS and not a test failure. Lint, APK and instrumentation were skipped as a result.
 - Android CI #247 [run 52874118702](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52874118702) and Security CI #83 [run 52874119145](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52874119145) are queued for exact SHA `e78a905098aa906d88513561073b823674f25f33`. Do not claim validation until both complete successfully.
 - At this branch snapshot, integration is 329 ahead / 0 behind main, merge base is main SHA `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; only main and integration exist, both unprotected. Main remains unchanged; Issue #1 remains open and there are no open PRs.
+
+
+## 2026-12-31 — Provider vault isolation and npm advisory remediation
+
+### Provider credential lifecycle hardening
+- Confirmed the underlying vault already derives an owner namespace from SHA-256(owner UID), uses Android Keystore AES-256-GCM, and scopes persisted credential keys to that owner namespace.
+- Found a separate profile-collision defect: earlier provider secrets were keyed by normalized display name. Names that normalize identically could reference the same legacy credential slot within one owner.
+- New profiles now receive a stable random connector ID, passed through `ForgeRepository.saveConnector(newId=...)`. Vault slot IDs are SHA-256 of the exact connector document ID, yielding independent `provider_<64 hex>` entries regardless of profile name or letter case.
+- Existing name-derived keys are migrated only when the slot is unambiguous. Ambiguity is recorded in an owner-scoped SharedPreferences marker (no secret material); it survives process restarts and Keystore rotations. Reads, edits, deletes and migrations block on ambiguous legacy slots instead of guessing. Rotation/re-entry creates a connector-specific key, and legacy storage is retired only when no unresolved profile depends on it.
+- Provider key operations and connector mutation entry points validate active workspace UID. Added deterministic ID tests and Android instrumentation coverage proving collision-marker persistence and owner isolation.
+
+### npm security advisory
+- OSV CI #83 identified a real low-severity GHSA-w4g8-mp59-hhc3 on `glob@15.0.5`. No suppression or scanner relaxation was introduced.
+- Manifest override advanced to `glob@15.0.20`. Node 24.24.0/npm 11.21.3 regenerated the lockfile; the ephemeral workflow's `npm ci --ignore-scripts --no-audit --no-fund` completed successfully. The committed graph has 647 package entries and resolves `glob@15.0.20`, `minimatch@11.0.31`, `path-scurry@4.1.8`.
+- The temporary lock-refresh workflow was removed. An attempted bot commit through GITHUB_TOKEN returned 403, so no write-permission workaround or new PAT secret was added. Generated lockfile was imported through the already-authorized repository connection.
+
+### Exact-source validation pending
+- Integration HEAD at this implementation/test checkpoint: `57dad03284cc3ed9283094f272a96dc2f3facc78`; main remains `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; compare 349 ahead / 0 behind; merge base main.
+- Android CI #263 [run 52875807563](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52875807563) and Security CI #99 [run 52875808100](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52875808100) are running/pending on this exact SHA. No PASS claim is made yet. Prior #83 failure on glob 15.0.5 remains historical and is not the result for the new lockfile.
+- Keep Issue #1 open. API 24/25 + Maestro, actual live provider contract/rate-limit/credential rotation, configured Firebase/account switching/offline replay, physical itel A70 perf/thermal/RAM/GC, remaining DNS/archive/vault adversarial cases, manual SAST/license/provenance, production identity/signing and branch-protection governance remain open.
