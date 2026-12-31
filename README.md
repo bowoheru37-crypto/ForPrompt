@@ -366,3 +366,7 @@ Runtime and Codex now reject oversized source, stdin and JS probes without silen
 
 ### External technology shortlist and license boundaries
 Reviewed MIT `llama.cpp` and Godot, Apache-2.0 `llama.kt`, Diffusers and Wan2.2, GPL-3.0 ComfyUI, and FFmpeg's LGPL/GPL build variants as reference candidates. No external source, model weight, native binary, package or submodule was imported. The Android GGUF binding requires minSdk29/JDK21/NDK r27+/arm64 while ForPrompt remains minSdk24/JDK17; it is documented as a future spike only. ComfyUI and FFmpeg require build/distribution license review before bundling. MungilEngine issue #110 remains a separate open production-security blocker. Full selection rationale is in the [Stage 3 audit](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md).
+
+
+### License provenance clarification
+MungilEngine has no root project `LICENSE` in the inspected tree, but does include third-party MIT notices for llama.cpp and Open Generative AI; those notices do not license the whole repository. DevMber exposes Apache-2.0; GenQ/T3d-Engine/LiteMber/Mungil-Engine-v had no root license file in the inspected tree. External reference licenses are recorded separately in the [Stage 3 audit](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md). No external code or binary has been copied into ForPrompt.
