@@ -53,3 +53,4 @@ name: Navigation and Hub Sub-Screens
     id: "subscreen_back_button"
 - assertVisible:
     id: "nav_hub"
+- takeScreenshot: 01-navigation-hub

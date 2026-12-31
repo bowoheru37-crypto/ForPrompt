@@ -17,7 +17,9 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
+  security-events: write
 
 concurrency:
   group: android-ci-${{ github.ref }}
@@ -304,4 +306,150 @@ jobs:
       - name: Install locked Firebase test tooling
         run: npm ci --no-audit --no-fund
       - name: Run Firestore security rules tests
-        run: npm run test:rules
+        run: npm run test:rules 2>&1 | tee firestore-rules-test.log
+
+      - name: Upload Firestore emulator test log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: firestore-rules-test-log
+          path: firestore-rules-test.log
+          if-no-files-found: warn
+          retention-days: 14
+  security-audit:
+    name: Full security and dependency audit
+    uses: ./.github/workflows/security-scans.yml
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+
+  evidence-bundle:
+    name: Consolidated QA evidence report
+    if: always()
+    needs:
+      - android
+      - android-api-compat
+      - firestore-rules
+      - security-audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download all test and security artifacts
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: evidence/artifacts
+
+      - name: Generate machine-readable and human-readable evidence
+        if: always()
+        env:
+          ANDROID_RESULT: ${{ needs.android.result }}
+          API_COMPAT_RESULT: ${{ needs.android-api-compat.result }}
+          FIRESTORE_RESULT: ${{ needs.firestore-rules.result }}
+          SECURITY_RESULT: ${{ needs.security-audit.result }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+          COMMIT_SHA: ${{ github.sha }}
+          REF_NAME: ${{ github.ref_name }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          python - <<'PY'
+          import hashlib, html, json, os, zipfile
+          from pathlib import Path
+
+          root = Path("evidence")
+          artifacts = root / "artifacts"
+          report = root / "report"
+          artifacts.mkdir(parents=True, exist_ok=True)
+          report.mkdir(parents=True, exist_ok=True)
+          statuses = {
+              "Android build, lint, unit/Robolectric, API 35 and Maestro": os.environ["ANDROID_RESULT"],
+              "Android API 24/25 compatibility": os.environ["API_COMPAT_RESULT"],
+              "Firestore rules emulator": os.environ["FIRESTORE_RESULT"],
+              "Gitleaks, MobSFScan and dependency audit": os.environ["SECURITY_RESULT"],
+          }
+          files = sorted(p for p in artifacts.rglob("*") if p.is_file())
+          screenshots = [p for p in files if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}]
+          apks = [p for p in files if p.suffix.lower() == ".apk"]
+          inventory = []
+          for path in files:
+              inventory.append({
+                  "path": str(path.relative_to(root)),
+                  "size_bytes": path.stat().st_size,
+                  "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                  "is_screenshot": path in screenshots,
+                  "is_apk": path in apks,
+              })
+          run_url = f'{os.environ["SERVER_URL"]}/{os.environ["REPOSITORY"]}/actions/runs/{os.environ["RUN_ID"]}'
+          manifest = {
+              "schema": "forprompt.qa-evidence/v1",
+              "repository": os.environ["REPOSITORY"],
+              "run_id": os.environ["RUN_ID"],
+              "run_number": os.environ["RUN_NUMBER"],
+              "commit_sha": os.environ["COMMIT_SHA"],
+              "ref": os.environ["REF_NAME"],
+              "run_url": run_url,
+              "job_results": statuses,
+              "artifact_file_count": len(files),
+              "screenshot_count": len(screenshots),
+              "debug_apk_count": len(apks),
+              "files": inventory,
+          }
+          (report / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          lines = [
+              "# ForPrompt — Consolidated QA Evidence", "",
+              f'- Repository: {manifest["repository"]}',
+              f'- Workflow run: [{manifest["run_id"]}]({run_url})',
+              f'- Commit: {manifest["commit_sha"]}',
+              f'- Branch/ref: {manifest["ref"]}', "",
+              "## Test results", "", "| Test suite | Result |", "|---|---|",
+          ]
+          lines.extend(f"| {name} | **{value.upper()}** |" for name, value in statuses.items())
+          lines += ["", "## Evidence inventory", "",
+              f"- Files collected: {len(files)}",
+              f"- Screenshot/image files: {len(screenshots)}",
+              f"- Debug APK files: {len(apks)}",
+              "- SHA-256 checksums are recorded in manifest.json.", "", "## Screenshots", ""]
+          lines.extend([f"- {p.relative_to(root)}" for p in screenshots] if screenshots else
+                       ["- No screenshot file was produced; inspect Maestro output and job logs."])
+          lines += ["", "## APK artifacts", ""]
+          lines.extend([f"- {p.relative_to(root)} ({p.stat().st_size} bytes)" for p in apks] if apks else
+                       ["- No debug APK artifact was uploaded. Inspect the Android build job."])
+          lines += ["", "## Acceptance limitations", "",
+              "- Emulator results do not prove behavior on a physical itel A70.",
+              "- Firestore emulator rules do not prove live Firebase Auth/App Check acceptance.",
+              "- Failed, skipped or cancelled suites remain visible; this report never converts them to PASS.", ""]
+          summary = "\n".join(lines)
+          (report / "summary.md").write_text(summary, encoding="utf-8")
+          image_html = "".join(
+              f'<figure><img loading="lazy" src="../artifacts/{html.escape(str(p.relative_to(artifacts)).replace(os.sep, "/"))}" alt="{html.escape(p.name)}"><figcaption>{html.escape(str(p.relative_to(artifacts)))}</figcaption></figure>'
+              for p in screenshots
+          ) or "<p>No screenshot files were collected.</p>"
+          rows = "".join(f"<tr><td>{html.escape(n)}</td><td>{html.escape(v.upper())}</td></tr>" for n,v in statuses.items())
+          (report / "index.html").write_text(
+              "<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
+              "<title>ForPrompt QA Evidence</title><style>body{font:16px system-ui;max-width:1100px;margin:2rem auto;padding:0 1rem}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:.5rem;text-align:left}figure{display:inline-block;max-width:48%;vertical-align:top}img{max-width:100%;height:auto}</style>"
+              f"<h1>ForPrompt QA Evidence</h1><p>Commit {html.escape(manifest['commit_sha'])} · <a href='{html.escape(run_url)}'>Workflow run {manifest['run_id']}</a></p>"
+              f"<table><tr><th>Suite</th><th>Result</th></tr>{rows}</table><h2>Captured screenshots</h2>{image_html}"
+              "<h2>Evidence checksums</h2><p>See manifest.json for file sizes and SHA-256 hashes.</p></html>",
+              encoding="utf-8")
+          (root / "forprompt-qa-evidence.zip").unlink(missing_ok=True)
+          with zipfile.ZipFile(root / "forprompt-qa-evidence.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+              for path in sorted(root.rglob("*")):
+                  if path.is_file() and path.name != "forprompt-qa-evidence.zip":
+                      archive.write(path, path.relative_to(root))
+          print(summary)
+          PY
+          cat evidence/report/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload consolidated QA evidence bundle
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: forprompt-complete-qa-evidence
+          path: evidence/**
+          if-no-files-found: error
+          retention-days: 14

@@ -33,3 +33,4 @@ name: Codex offline project save and persistence
 - tapOn:
     id: "codex_tree_toggle"
 - assertVisible: "maestro-offline.html"
+- takeScreenshot: 05-codex-persistence

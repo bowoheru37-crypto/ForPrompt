@@ -26,7 +26,10 @@ name: Codex Sandboxed JS Debugger
     direction: DOWN
 - tapOn:
     id: "codex_sandbox_run_button"
+- assertVisible:
+    id: "codex_sandbox_output_text"
 - assertVisible: "42"
+- takeScreenshot: 02-codex-js-sandbox-output
 - scrollUntilVisible:
     element:
       id: "codex_sandbox_clear_button"

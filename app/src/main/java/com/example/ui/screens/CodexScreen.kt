@@ -540,6 +540,34 @@ fun CodexScreen(
                             }
                         }
                     }
+                    if (codexRunState is RuntimeRunState.Done) {
+                        val result = codexRunState.result
+                        val output = result.stdout
+                            .ifBlank { result.stderr.ifBlank { result.compilerOutput } }
+                            .take(12_000)
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().testTag("codex_sandbox_output"),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = "Execution · ${if (result.ok) "Success" else "Failed"} · exit ${result.exitCode} · ${result.elapsedMs}ms",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (result.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = output.ifBlank { "No output." },
+                                    modifier = Modifier.testTag("codex_sandbox_output_text"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 180,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

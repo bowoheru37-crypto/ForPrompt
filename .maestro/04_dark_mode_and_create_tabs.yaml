@@ -28,3 +28,4 @@ name: Theme Toggle and Create Sub-Tabs
     id: "create_tab_0"
 - assertVisible:
     id: "image_prompt_input"
+- takeScreenshot: 04-create-tabs-theme

@@ -27,6 +27,7 @@ name: Offline Brain Persistence and Sync Status
 - tapOn:
     id: "add_brain_item_button"
 - assertVisible: "Maestro Smoke Note"
+- takeScreenshot: 03-offline-brain-save
 - tapOn:
     id: "subscreen_back_button"
 - scrollUntilVisible:
