@@ -30,9 +30,10 @@ class OnDeviceDiagnosticsTest {
             context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: context.filesDir,
             "Diagnostics"
         )
-        val archive = folder.listFiles()?.filter { it.name.endsWith(".zip") }?.maxByOrNull { it.lastModified() }
-        assertNotNull("Diagnostics ZIP should be written", archive)
-        ZipFile(requireNotNull(archive)).use { zip ->
+        val archiveName = result.location.substringAfterLast('/')
+        val archive = File(folder, archiveName)
+        assertTrue("Diagnostics ZIP should exist at the exact returned location", archive.isFile)
+        ZipFile(archive).use { zip ->
             listOf(
                 "Complete_Test_Report.html",
                 "test-results.json",
