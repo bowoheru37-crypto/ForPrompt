@@ -692,3 +692,10 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 - Correction commit: `8ec19837e91380c8aac007143a599edccab43db2` adds `.getOrThrow()` at the completion function boundary. The helper's cancellation-preserving behavior is retained, and failures are rethrown rather than silently converted to content.
 - Android CI #246 [run 52873761654](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52873761654) and Security CI #82 [run 52873762068](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52873762068) were queued on exact corrected SHA `8ec19837e91380c8aac007143a599edccab43db2`. Validation remains pending until both finish.
 - Firestore rules emulator job in #245 passed. Android's later lint/build/APK/signing/instrumentation steps were skipped after compilation failed. No unit-test pass is claimed for #245.
+
+
+## 2026-12-31 — Provider protocol test-runner reconciliation
+- Added `@RunWith(RobolectricTestRunner::class)` to `ProviderChatProtocolTest` because the test directly exercises Android `org.json.JSONObject/JSONArray`. Robolectric is already a test dependency; no runtime dependency was added. Commit: `e78a905098aa906d88513561073b823674f25f33 `.
+- Android CI #246 on prior source SHA `8ec19837e91380c8aac007143a599edccab43db2` was superseded while its unit/Robolectric step was active; its step concluded **cancelled**, not PASS and not a test failure. Lint, APK and instrumentation were skipped as a result.
+- Android CI #247 [run 52874118702](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52874118702) and Security CI #83 [run 52874119145](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52874119145) are queued for exact SHA `e78a905098aa906d88513561073b823674f25f33`. Do not claim validation until both complete successfully.
+- At this branch snapshot, integration is 329 ahead / 0 behind main, merge base is main SHA `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; only main and integration exist, both unprotected. Main remains unchanged; Issue #1 remains open and there are no open PRs.
