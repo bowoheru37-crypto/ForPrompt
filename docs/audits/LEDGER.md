@@ -1,5 +1,13 @@
 # ForPrompt Issue #1 — Canonical Gate Ledger
 
+## Superseding validation checkpoint — 2026-12-31 19:41 WIB
+
+- Latest candidate SHA: `f791781e05e821d259aec7e630ccafad731478a7`; main unchanged at `ffe58302e0efd9139029c04d5ac4bb5ade87f076`.
+- CI #298 / 52965882829 on `5e9c0f0...` failed at `CodexScreen.kt:544` due to `SMARTCAST_IMPOSSIBLE` on delegated `codexRunState`; unit tests did not execute.
+- Corrected by capturing the StateFlow value into a stable local in commit `f791781...`. Storage roundtrip also now checks successful deletion.
+- New exact-head Android CI 52966366780 and Security 52966366766 are queued. Prior #298 Gitleaks, SAST, Firestore emulator, dependency reproducibility and OSV PASS apply only to the failed earlier SHA; do not promote them as exact-head results.
+- Keep FP-21 OPEN until the corrected exact-head CI, archive test, APK artifact and physical device acceptance are proven. In-app screenshots remain NOT_CAPTURED; CI Maestro screenshots must be checked separately.
+
 ## Superseding diagnostics checkpoint — 2026-12-31 19:38 WIB
 
 - Runbook: [docs/runbooks/ON_DEVICE_DIAGNOSTICS.md](../runbooks/ON_DEVICE_DIAGNOSTICS.md).
@@ -57,7 +65,7 @@ SHA. Queued, failed, cancelled and in-progress runs are not PASS.
 | FP-19 | BLOCKED_EXTERNAL | Non-production Firebase and docs/runbooks/FP-19-FIREBASE-NONPRODUCTION-ACCEPTANCE.md | Runbook commit d30f38452fd8fe5fd01b3d7e79713f12278840d7; Firestore emulator run 52949932516 is not live Firebase evidence | 2026-12-31 | Runbook covers Auth, App Check, rules, two-account isolation, five entity families, offline replay and conflict recovery. Owner: repository owner/Firebase administrator. Required: real non-production project evidence; emulator PASS alone does not qualify. |
 | FP-20 | BLOCKED_EXTERNAL | Production identity/signing/GitHub governance/distribution and docs/runbooks/FP-20-PRODUCTION-RELEASE-GOVERNANCE.md | Runbook commit 98ad228740c8eec95da2ba3cbf14c03f17558cb6; no production signature/settings evidence | 2026-12-31 | Runbook defines app identity, externally signed APK/AAB, branch protection, required checks and distribution evidence. Owner: repository owner/release owner. No settings changed and no production signing claimed. |
 
-| FP-21 | OPEN | HubScreen.kt, OnDeviceDiagnostics.kt, app/build.gradle.kts, OnDeviceDiagnosticsTest.kt | Candidate SHA 5e9c0f0376bd8ff66bd4233579ce85208d9211f7; Android CI 52965882829 IN_PROGRESS | 2026-12-31 | One-tap on-device diagnostics/export implemented; exact source SHA embedded in CI APK; Robolectric archive/manifest test added. Current partial CI: secret policy, Gitleaks, MobSFScan/SAST and Firestore emulator PASS. Unit/Robolectric, API24/25/35, lint/build, dependency/OSV and Maestro pending. Screenshots intentionally NOT_CAPTURED in-app; physical itel A70 unverified. Owner: audit engineer + device operator. Keep open until exact-head CI and physical-device evidence are available. |
+| FP-21 | OPEN | HubScreen.kt, OnDeviceDiagnostics.kt, CodexScreen.kt, app/build.gradle.kts, OnDeviceDiagnosticsTest.kt | Candidate SHA f791781e05e821d259aec7e630ccafad731478a7; Android CI 52966366780 QUEUED; prior 52965882829 FAILED compile | 2026-12-31 | One-tap diagnostics/export and Robolectric archive test implemented. CI #298 exposed an existing delegated-StateFlow smart-cast compile defect at CodexScreen.kt:544; corrected by stable local capture in f791781. Storage probe deletion assertion tightened. Prior SHA's Gitleaks/SAST/Firestore/dependency/OSV passed but are not exact-head acceptance. Corrected CI pending. Screenshots intentionally NOT_CAPTURED in-app; physical itel A70 unverified. Owner: audit engineer + device operator. Keep open until exact-head CI and physical-device evidence are available. |
 
 ## Already-verified work protection
 

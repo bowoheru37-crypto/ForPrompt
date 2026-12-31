@@ -1,5 +1,14 @@
 # ForPrompt — Canonical Engineering Worklog
 
+## Superseding diagnostics validation checkpoint — 2026-12-31 19:41 WIB
+
+- Latest integration source candidate: `f791781e05e821d259aec7e630ccafad731478a7`; branch remains `integration/forprompt-comprehensive-audit`. Main remains `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; no promotion.
+- Android CI #298 on `5e9c0f0...` failed at Kotlin compilation before unit tests ran. Root cause was `CodexScreen.kt:544`: a delegated StateFlow property was smart-cast directly. This is an existing compile defect revealed by exact-head validation.
+- Fix committed in `f791781...`: capture `codexRunState` into a stable local before checking `RuntimeRunState.Done`; storage probe now asserts the file was actually deleted.
+- New exact-head Android CI run [52966366780](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52966366780) and security run [52966366766](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52966366766) are queued. Prior run #298's secret scan, SAST, Firestore emulator, dependency reproducibility and OSV passed, but those results are for the failed `5e9c0f0...` candidate and do not replace exact-head acceptance.
+- Diagnostics feature and Robolectric archive test remain implemented; full compilation, archive test execution, APK build, API24/25/35, Maestro and device acceptance are pending. In-app screenshots remain NOT_CAPTURED by design; CI screenshots are separate.
+- Runbook: [On-device Diagnostics](docs/runbooks/ON_DEVICE_DIAGNOSTICS.md). Issue #1 remains OPEN. No main merge or production release.
+
 ## Superseding checkpoint — 2026-12-31 19:38 WIB
 
 - Operator instructions and evidence interpretation: [On-device Diagnostics Runbook](docs/runbooks/ON_DEVICE_DIAGNOSTICS.md).
