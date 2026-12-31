@@ -38,7 +38,23 @@
 
 ## Required follow-up
 
-1. FP-08 remains OPEN because the allowBackup finding is a genuine residual control gap and full data-path inventory is not complete. Owner must decide backup policy after the inventory; do not silently change user backup behavior.
+1. FP-08 is BLOCKED-EXTERNAL because the release backup policy requires an explicit repository-owner decision. The debug variant is already hardened: backup is disabled and all SharedPreferences are excluded. The release/main variant intentionally retains allowBackup=true; its legacy and Android 12+ cloud-backup rules exclude the provider vault, cloned repositories and Room DB files/sidecars, while Room remains eligible for device transfer. Do not silently change user backup behavior.
+
+## Owner decision and exact manual closure steps
+
+**Evidence required:** an owner-approved backup/restore policy; a complete release data-path inventory; merged release manifest and resource evidence; regression-test output for the chosen policy; and, if backup remains enabled, a non-production backup/restore test showing excluded secrets and preserved intended user data.
+
+1. Check out `integration/forprompt-comprehensive-audit` at the exact candidate SHA and record `git rev-parse HEAD`.
+2. Inventory every persistent store and file path used by the release variant: Room database and sidecars, DataStore, SharedPreferences (including SDK-owned preferences), files, cloned repositories, caches, exported media, and any credential/token store. For each, record owner scope, data classification, whether it is user-recoverable, and intended cloud-backup/device-transfer behavior.
+3. Build the release manifest/resources without signing or distributing an APK: `./gradlew --no-daemon :app:processReleaseMainManifest :app:processReleaseResources`. Inspect the merged release manifest and merged `backup_rules.xml` / `data_extraction_rules.xml`; record the exact output paths and SHA-256 hashes. Confirm debug-only overrides are not merged into release.
+4. Repository owner chooses and records one policy:
+   - **Disable backup:** set release `android:allowBackup="false"` and explicitly accept that cloud restore/device transfer will not preserve app data; or
+   - **Selective backup:** keep backup enabled, explicitly exclude every device-bound secret/token and sensitive local-only path from both legacy cloud backup and Android 12+ cloud backup/device transfer, and explicitly list the user data permitted for restore/transfer.
+5. Implement only the approved option on the integration branch. Extend `BackupPolicyTest` to validate the merged release policy as well as debug policy; do not weaken current debug exclusions or vault protections.
+6. Run `./gradlew --no-daemon :app:testDebugUnitTest :app:processReleaseMainManifest :app:processReleaseResources`, inspect the merged outputs, and run the relevant Android backup/restore acceptance on a non-production install with a disposable account and data set. Record device/API, backup transport, commands, results and hashes.
+7. Re-run exact-head Android and security workflows. Attach the policy decision, data-path matrix, merged-manifest/resource evidence, test reports and backup/restore evidence to Issue #1.
+
+Until steps 1–7 are complete and the owner decision is recorded, keep FP-08 BLOCKED-EXTERNAL. No release backup setting is changed in this checkpoint.
 2. FP-15/FP-17 must verify WebView renderer/resource behavior under low-RAM and cancellation/process-death conditions.
 3. FP-19/FP-20 must confirm App Check/Play Integrity and production TLS/attestation choices.
 4. Any change must add a reproducing regression test first and be validated on exact source SHA.
