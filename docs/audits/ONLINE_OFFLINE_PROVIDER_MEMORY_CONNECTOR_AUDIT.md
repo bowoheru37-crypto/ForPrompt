@@ -152,30 +152,8 @@
 **Disposition:** keep issue #1 open. Keep work on the integration branch and do not promote to `main` until the mandatory gates are evidenced and repository-owner authorization is explicit.
 
 
-## 2026-12-31 — P0 custom-provider text routing implementation checkpoint
-
-### Branch and baseline
-- Implementation source snapshot: `c3396f5321ed93e0c8553940e02d363c3688eeb7` on `integration/forprompt-comprehensive-audit`.
-- At the source snapshot, integration was **315 ahead / 0 behind** `main`; merge base was `ffe58302e0efd9139029c04d5ac4bb5ade87f076`. Main was not changed.
-- Two branches remain; both report `protected=false`. Issue #1 remains the only open issue; no open PRs.
-
-### Implemented — custom-provider text generation
-- `IntegrationsClient.completeProviderChat` now sends OpenAI-compatible `/chat/completions` requests with bounded request and response handling, validated roles/model IDs, bounded message count and aggregate input, a fixed output-token cap, and parsed assistant text.
-- Remote provider endpoints continue through HTTPS-only/public-address DNS policy; local Ollama is restricted to `localhost:11434/v1` and the loopback-only DNS client. Redirects remain disabled. Dedicated bounded call/read timeouts apply to the completion call.
-- `ForgeViewModel` validates selected provider connector kind, enabled state, owner UID and model ID before use. API credentials are loaded only from the owner-scoped Android Keystore vault and are sent only to the selected endpoint in the Authorization header. No credential is written into Firestore or logged.
-- Text-only paths now route through the selected provider: Studio/one-prompt forge, Chat, Web/Game, TTS script, storyboard text, Codex generation/refinement, Skills pipeline and runtime code-fix. The actual model ID is recorded with saved text projects/chat messages.
-- Provider failures do not silently switch to Firebase. Selecting Search mode or sending media attachments while a custom provider is active is explicitly rejected; image generation, multimedia analysis, music composition and other multimodal features remain on Firebase AI Logic. External completions currently return a completed response rather than token-by-token streaming.
-- Disabling or deleting the active provider resets routing to Firebase AI Logic. Provider UI disclosures now explain supported scope and that prompts/recent chat history are sent to the selected endpoint; users should review that endpoint's privacy and retention terms.
-
-### Regression coverage and CI status
-- Added `app/src/test/java/com/example/data/network/ProviderChatProtocolTest.kt` for request shape/roles, disabled streaming, invalid model/role/blank input, message-count/input budgets, response parsing and missing/empty/oversized response rejection.
-- Android CI #245: [run 52873354471](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52873354471), source SHA `c3396f5321ed93e0c8553940e02d363c3688eeb7`. Status at this checkpoint: **in progress**.
-- Security CI #81: [run 52873354783](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52873354783), same source SHA. Status at this checkpoint: **pending**.
-- Do not count the new implementation as validated until both exact-source workflows complete successfully. Older CI success on `93a82a5...` remains valid only for that earlier source snapshot.
-
-### Acceptance still open
-- Live provider contract tests against supported provider/free-tier accounts, credential rejection/rotation and rate-limit behavior.
-- Firebase multimodal/search flows and account switching/offline behavior on configured non-production Firebase.
-- Physical itel A70 performance/thermal/RAM/GC/jank/process-death telemetry; API 24/25 and Maestro journeys; expanded DNS/SSRF/metadata/archive/vault adversarial matrix; manual SAST/license/provenance review; production identity/signing and branch protection/required checks.
-
-**Disposition:** P0 provider routing implementation is committed on the integration branch, but exact-source CI and real provider/device acceptance remain pending. Keep Issue #1 open. Do not promote to `main` until all required evidence is recorded and explicit owner authorization is present. No force-push, history rewrite, branch deletion, source-file deletion or main promotion was performed.
+## 2026-12-31 — Custom-provider routing gap superseded by implementation
+- The previous static finding that no OpenAI-compatible generation path was connected is superseded by implementation on integration source SHA `c3396f5321ed93e0c8553940e02d363c3688eeb7`.
+- `IntegrationsClient.completeProviderChat` supplies bounded OpenAI-compatible chat completions. The ViewModel resolves only enabled owner-scoped provider connectors, obtains credentials from SecureKeyStore, routes the supported text-only workflows and refuses unsupported Search/attachment requests without silent fallback.
+- Network guardrails remain HTTPS + guarded public DNS for remote hosts and loopback-only Ollama at `localhost:11434/v1`; redirects are disabled; response/request budgets and timeouts are bounded. UI discloses endpoint data transfer and non-streaming behavior.
+- Regression protocol tests were added. Exact-source Android CI #245 and Security CI #81 were still running/pending; therefore this is implemented but not yet CI-accepted. Live provider contract, account-switch, rate-limit and physical-device checks remain required.
