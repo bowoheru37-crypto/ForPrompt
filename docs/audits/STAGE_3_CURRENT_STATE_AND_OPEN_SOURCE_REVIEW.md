@@ -1369,11 +1369,7 @@ Historical run records remain preserved and scoped to their original SHAs.
 - Current source-validation SHA: ca5ae4f8b33968c39cddb6b4385648683dfb7393.
 - Android CI run 52942955779 failed. Unit/Robolectric, lint, debug APK,
   release signing fail-closed guard, Firestore emulator and API24 passed.
-  API25 and API35 jobs failed at emulator/ADB split-APK installation:
-  device offline, ShellCommandUnresponsiveException and failed install-write.
-  Maestro 5/5 flows could not launch because the application package was
-  not installed. No application assertion failure was identified in these
-  failed emulator jobs.
+  API25 failed before assertions during emulator/ADB split-APK installation (0 tests), with device-offline and ShellCommandUnresponsiveException evidence. API35 instrumented tests completed 10/10 successfully. Maestro 5/5 flows then failed to launch because the application package was not installed. No API35 instrumented assertion failure was observed.
 - Security CI run 52942955926 succeeded on the same source SHA:
   Gitleaks, MobSFScan, dependency lock reproducibility, Firestore emulator
   and OSV passed.
