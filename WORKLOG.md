@@ -1200,3 +1200,10 @@ The canonical ledger now consistently defines the six allowed current task statu
 
 - Exact-source Android CI run `53002080752`, SHA `94f06d4b7abdb7d9b1531065a9cbc5798986a967`: both API24 job `164110700693` and API25 job `164110699906` failed the same one test, `hubManagerDestinationsOpenAndReturnWithoutFirebaseConfiguration`, at `open_brain_screen_card`. Logs show the test had scrolled to the Sync card after the previous destination and then attempted the next card without scrolling back. No app navigation defect is established.
 - FP-22 remains IN-PROGRESS. The minimal correction is to scroll `hub_content_list` to each `cardTag` before its click. Preserve all five destination checks and return-to-Hub checks. API35/Maestro and final Android job conclusion are still pending.
+
+
+## Hub destination loop scroll correction — 2026-12-31
+
+- API24 and API25 on run `53002080752` both failed the same test because the prior correction scrolled to the Sync card after return, but the next destination card was not brought into view before click.
+- Test-only correction committed as `f2bc37b55f15e5b7d7252564a14c8ef3799b1068`: before every destination tap, the test calls `performScrollToNode(hasTestTag(cardTag))` on `hub_content_list`. It retains all five destination assertions and the return-to-Hub Sync assertion.
+- FP-22 remains IN-PROGRESS until a new exact-source Android run passes API24/API25 and API35/Maestro. The prior run's unit 165/165, lint, debug build, signing guard, Firestore, Gitleaks, SAST, locks and OSV passes are evidence only for SHA `94f06d4...`, not this new correction.
