@@ -46,6 +46,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -92,6 +94,8 @@ fun HubScreen(
     val codexTitle by viewModel.codexTitle.collectAsStateWithLifecycle()
     val codexCode by viewModel.codexCode.collectAsStateWithLifecycle()
     val visualTier by viewModel.visualTier.collectAsStateWithLifecycle()
+    var diagnosticsRunning by remember { mutableStateOf(false) }
+    var diagnosticsMessage by remember { mutableStateOf("Run local device checks and export a report. CI-only suites are identified separately.") }
 
     val providerCount = connectors.count { it.kind == ConnectorKind.PROVIDER.name }
     val pluginCount = connectors.count { it.kind != ConnectorKind.PROVIDER.name }
@@ -340,6 +344,56 @@ fun HubScreen(
                     .widthIn(max = 760.dp)
                     .testTag("open_plugins_screen_card")
             )
+        }
+
+        item(key = "diagnostics_card") {
+            ForgeCard(modifier = Modifier.widthIn(max = 760.dp)) {
+                Text("Diagnostics & Quality Assurance", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "One-tap local device checks and evidence export. Gradle, instrumentation, Maestro and security scans are verified separately by CI.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = {
+                        if (!diagnosticsRunning) {
+                            diagnosticsRunning = true
+                            diagnosticsMessage = "Running checks and preparing report bundle…"
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching { com.example.diagnostics.OnDeviceDiagnostics.runAndExport(context) }
+                                }
+                                diagnosticsRunning = false
+                                diagnosticsMessage = result.fold(
+                                    onSuccess = { report ->
+                                        "Saved: ${report.location}\nPASS ${report.passed} · WARN/INFO ${report.warnings} · FAIL ${report.failed}\nZIP SHA-256: ${report.sha256}"
+                                    },
+                                    onFailure = { error -> "Export failed: ${error.message ?: error.javaClass.simpleName}" }
+                                )
+                            }
+                        }
+                    },
+                    enabled = !diagnosticsRunning,
+                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("run_all_diagnostics_button")
+                ) {
+                    if (diagnosticsRunning) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(if (diagnosticsRunning) "Running diagnostics…" else "RUN ALL DIAGNOSTICS")
+                }
+                Text(
+                    diagnosticsMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("diagnostics_result")
+                )
+            }
         }
 
         // Offline Cache & Cloud Sync Card
