@@ -74,6 +74,9 @@ android {
     targetSdk = 37
     versionCode = 1
     versionName = "1.0"
+    // Embed the exact Actions checkout SHA in CI-built APKs; local builds stay explicitly unknown.
+    val sourceRevision = providers.environmentVariable("GITHUB_SHA").orElse("unknown").get()
+    buildConfigField("String", "SOURCE_REVISION", "\"$sourceRevision\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

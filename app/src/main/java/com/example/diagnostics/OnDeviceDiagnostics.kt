@@ -81,7 +81,7 @@ object OnDeviceDiagnostics {
             put("schema", "forgestudio.on-device-diagnostics/v1")
             put("generatedAtEpochMs", finished)
             put("durationMs", finished - started)
-            put("app", JSONObject().put("id", BuildConfig.APPLICATION_ID).put("versionName", BuildConfig.VERSION_NAME).put("versionCode", BuildConfig.VERSION_CODE))
+            put("app", JSONObject().put("id", BuildConfig.APPLICATION_ID).put("versionName", BuildConfig.VERSION_NAME).put("versionCode", BuildConfig.VERSION_CODE).put("sourceRevision", BuildConfig.SOURCE_REVISION))
             put("device", JSONObject().put("manufacturer", Build.MANUFACTURER).put("model", Build.MODEL).put("androidRelease", Build.VERSION.RELEASE).put("api", Build.VERSION.SDK_INT))
             put("summary", JSONObject().put("passed", passed).put("warnings", warnings).put("failed", failed))
             put("checks", JSONArray().also { array -> checks.forEach { c -> array.put(JSONObject().put("name", c.name).put("status", c.status).put("detail", c.detail)) } })
