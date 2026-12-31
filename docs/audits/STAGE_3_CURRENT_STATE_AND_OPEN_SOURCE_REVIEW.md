@@ -1402,3 +1402,19 @@ Disposition: keep Issue #1 open. No source remediation is justified by the
 current emulator-install failure alone. Next priority is a fresh exact-source
 Android CI run and final per-job evidence. No merge, deletion, force-push,
 history rewrite, or risk acceptance was performed.
+
+
+## Superseding audit checkpoint — 2026-12-31 (source SHA 69a9640)
+
+- Live integration ref at documentation refresh: 5eacd970b6285b4d753cebbf37e9a2794d0e4de4; main: ffe58302e0efd9139029c04d5ac4bb5ade87f076; compare: 469 ahead / 0 behind; main is merge base. Main is unchanged.
+- Source/workflow SHA under CI: 69a9640eea9a16f5e65344df56a04f233f4808f1. Documentation-only commits follow that source SHA; Android workflow ignores Markdown-only push changes.
+- Security run 52949932516: SUCCESS on source SHA 69a9640. Gitleaks full-history, MobSFScan, committed npm/Gradle lock reproducibility and OSV passed; OSV log reports “No issues found”. SARIF artifact 18324060547 (6,882 bytes) contains 39 results across 12 rule IDs. Manual triage is documented in docs/audits/FP-08-MOBSF-MANUAL-TRIAGE.md; allowBackup=true remains a true residual control gap pending complete data inventory and owner policy decision.
+- Android run 52949931948: IN PROGRESS at this checkpoint on source SHA 69a9640. Completed evidence: 164 unit/Robolectric tests (0 failures/errors/skips), POSIX APK-install guard test, lint, debug APK assembly, release signing fail-closed guard, Firestore emulator 5/5, API24 10/10 and API25 10/10. API35 instrumented and Maestro remain in progress; do not count them as PASS.
+- Artifacts: unit report 18324960209; API24 report 18323123529; API25 report 18324790036; debug APK 18323373237 (32,177,130 bytes; debug only).
+- Source changes since prior checkpoint include a portable APK presence/install helper with shell tests and Compose testTagsAsResourceId on the root Scaffold. The exact source SHA is under the above Android run; the previous ca5ae4f8 run is superseded for these checks.
+- Added audit/runbook documents: FP-08, FP-10, FP-11, FP-15, FP-16, FP-17 and FP-18, FP-19, FP-20. FP-18/19/20 remain BLOCKED_EXTERNAL. FP-D01..FP-D10 are protected from reimplementation.
+- API24/25 are now successful on this run, correcting earlier API25 emulator-install failures. Five Maestro journeys cover core navigation, JS sandbox, Brain/sync, Create tabs and Codex persistence; explicit airplane/offline-network transition remains unproven.
+- No source application changes in the documentation-only commits after 69a9640. No merge, force-push, history rewrite, branch/file deletion, GitHub settings change or production signing was performed.
+- Issue #1 remains OPEN. Physical itel A70 profiling, live non-production Firebase, production identity/signing/governance, archive/vault adversarial gaps, complete dependency provenance and release shrink remain outstanding.
+
+The current exact-head CI disposition is not fully green until Android run 52949931948 completes successfully. Earlier green runs for other SHAs are not substitutes.
