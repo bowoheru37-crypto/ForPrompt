@@ -12,6 +12,6 @@
     "firebase-tools": "16.0.1"
   },
   "overrides": {
-    "glob": "15.0.5"
+    "glob": "15.0.20"
   }
 }
