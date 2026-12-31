@@ -1212,6 +1212,10 @@ class ForgeViewModel(
     }
 
     fun updateCodexDraft(title: String, code: String) {
+        if (code.length > 100_000) {
+            _toastMessage.value = "Source exceeds the 100,000 character editor limit. The existing draft was preserved."
+            return
+        }
         _codexTitle.value = title
         _codexCode.value = code
     }
@@ -2077,11 +2081,19 @@ class ForgeViewModel(
     }
 
     fun updateRuntimeCode(code: String) {
-        _runtimeCode.value = code.take(100_000)
+        if (code.length > 100_000) {
+            _toastMessage.value = "Source exceeds the 100,000 character editor limit. The existing draft was preserved."
+            return
+        }
+        _runtimeCode.value = code
     }
 
     fun updateRuntimeStdin(stdin: String) {
-        _runtimeStdin.value = stdin.take(16_000)
+        if (stdin.length > 16_000) {
+            _toastMessage.value = "Standard input exceeds the 16,000 character limit. The existing input was preserved."
+            return
+        }
+        _runtimeStdin.value = stdin
     }
 
     fun saveCustomSandboxUrl(url: String): Boolean {
@@ -2126,8 +2138,8 @@ class ForgeViewModel(
     fun runRuntimeCode() {
         if (_runtimeState.value is RuntimeRunState.Running) return
         val language = _runtimeLanguage.value
-        val source = _runtimeCode.value.take(100_000)
-        val stdin = _runtimeStdin.value.take(16_000)
+        val source = _runtimeCode.value
+        val stdin = _runtimeStdin.value
         val mode = _runtimeMode.value
         val customUrl = customSandboxUrl.value
         viewModelScope.launch {
@@ -2193,7 +2205,7 @@ class ForgeViewModel(
             return
         }
         if (_codexRunState.value is RuntimeRunState.Running) return
-        val source = _codexCode.value.take(100_000)
+        val source = _codexCode.value
         val customUrl = customSandboxUrl.value
         codexRunJob = viewModelScope.launch {
             _codexRunState.value = RuntimeRunState.Running(language)
@@ -2221,7 +2233,7 @@ class ForgeViewModel(
     fun runCodexJsSandbox(stdin: String = "", probeExpr: String = "") {
         if (_codexRunState.value is RuntimeRunState.Running) return
         val title = _codexTitle.value
-        val rawCode = _codexCode.value.take(100_000)
+        val rawCode = _codexCode.value
         val isHtml = detectCodeLanguage(title, rawCode) == "html"
         val source = if (isHtml) JsWasmSandboxRunner.extractInlineScripts(rawCode) else rawCode
         if (source.isBlank()) {
@@ -2239,8 +2251,8 @@ class ForgeViewModel(
             try {
                 val result = runtimeEngine.executeJsDebug(
                     code = source,
-                    stdin = stdin.take(16_000),
-                    probeExpr = probeExpr.take(4_000)
+                    stdin = stdin,
+                    probeExpr = probeExpr
                 )
                 _codexRunState.value = RuntimeRunState.Done(result)
                 recordCodexRun(if (isHtml) "HTML" else "JS", result)
@@ -2296,15 +2308,19 @@ class ForgeViewModel(
         val language = _runtimeLanguage.value
         _selectedProjectId.value = null
         _codexTitle.value = "main.${language.extension}"
-        _codexCode.value = _runtimeCode.value.take(100_000)
+        _codexCode.value = _runtimeCode.value
         _subScreen.value = SubScreen.NONE
         _activeTab.value = AppTab.CODEX
     }
 
     fun loadCodeIntoRuntime(fileName: String, content: String) {
+        if (content.length > 100_000) {
+            _toastMessage.value = "Imported source exceeds the 100,000 character runtime limit. The current editor was preserved."
+            return
+        }
         val language = RuntimeLanguage.fromFileName(fileName, content) ?: RuntimeLanguage.NODE_JS
         _runtimeLanguage.value = language
-        _runtimeCode.value = content.take(100_000)
+        _runtimeCode.value = content
         _runtimeState.value = RuntimeRunState.Idle
         _subScreen.value = SubScreen.RUNTIME
     }
@@ -2312,15 +2328,21 @@ class ForgeViewModel(
     fun fixRuntimeCodeWithAi(errorMessage: String) {
         if (_runtimeState.value is RuntimeRunState.Running) return
         val language = _runtimeLanguage.value
-        val source = _runtimeCode.value.take(100_000)
+        if (_runtimeCode.value.length > 100_000) {
+            _toastMessage.value = "Source exceeds the 100,000 character AI repair limit."
+            return
+        }
+        val source = _runtimeCode.value
         if (source.isBlank()) return
         viewModelScope.launch {
             _runtimeState.value = RuntimeRunState.Running(language)
             try {
                 val prompt = "Fix this ${language.label} code so it runs cleanly. Return ONLY corrected source code, without markdown explanation.\nError:\n${errorMessage.take(4000)}\n\nCode:\n$source"
                 val raw = routeTextPrompt(prompt) {}
-                val cleaned = DeployTemplates.extractCodeBlock(raw).take(100_000)
-                if (cleaned.isNotBlank()) {
+                val cleaned = DeployTemplates.extractCodeBlock(raw)
+                if (cleaned.length > 100_000) {
+                    _toastMessage.value = "AI repair output exceeds the 100,000 character limit. The previous source was preserved."
+                } else if (cleaned.isNotBlank()) {
                     _runtimeCode.value = cleaned
                     _toastMessage.value = "AI fixed ${language.label} code — review it before running."
                 }
@@ -2336,8 +2358,12 @@ class ForgeViewModel(
     }
 
     fun saveRuntimeSnippet() {
+        if (_runtimeCode.value.length > 100_000) {
+            _toastMessage.value = "Source exceeds the 100,000 character save limit."
+            return
+        }
         val language = _runtimeLanguage.value
-        val source = _runtimeCode.value.take(100_000)
+        val source = _runtimeCode.value
         viewModelScope.launch {
             val result = repository.saveProject(
                 title = "main.${language.extension}",
