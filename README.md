@@ -463,6 +463,11 @@ Latest source-validation target inspected in this audit:
   release signing guard, Firestore emulator and API24 passed. API25 failed before assertions during emulator split-APK installation (0 tests). API35 instrumented tests passed 10/10; Maestro 5/5 flows could not launch because the application package was not installed. A retry attempt was cancelled; no active retry remains.
 - Security CI run 52942955926: SUCCESS on the same source SHA, including
   Gitleaks, MobSFScan, lock reproducibility, Firestore emulator and OSV.
+- After this source SHA, the integration branch changed both
+  .github/workflows/android-ci.yml (adds a pre-Maestro APK presence/install
+  guard) and .maestro/01_navigation_and_hub.yaml (changes the Skills back
+  button selector). Neither delta has a workflow run at the latest branch
+  HEAD. Do not treat the older run as validation of those changes.
 - Issue #1 remains OPEN. No merge or production promotion is authorized.
 - The canonical gate ledger is docs/audits/LEDGER.md. See
   [WORKLOG](WORKLOG.md), [Stage 3 audit](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md)
