@@ -32,6 +32,12 @@ License field counts (package entries, not legal opinions):
 
 The npm lock entries include resolved registry URLs and integrity hashes, providing package source/integrity provenance. License expressions still require policy review; this count is not a compatibility approval.
 
+## npm metadata follow-up — fuzzy@0.1.3
+
+- The committed lock entry `packages["node_modules/fuzzy"]` pins version 0.1.3 to `https://registry.npmjs.org/fuzzy/-/fuzzy-0.1.3.tgz` with integrity `sha512-/gZffu4ykarLrCiP3Ygsa86UAo1E5vEVlvTrpkKywXSbP9Xhln3oSp9QSV57gEq3JFFpGJ4GZ+5zdEp3FcUh4w==`; its lock metadata omits a license field.
+- Upstream `mattyork/fuzzy` README at commit `d3b7887ebe0be837afe92fa050f5748f3a30d6c5` explicitly states the package is licensed under MIT. This supplies a primary-source declaration for the missing metadata; it does not change the lockfile or constitute a legal opinion. npm's package page still displays no structured license field, so retain the metadata discrepancy in this report.
+- Disposition for the package: declared MIT by upstream README; source/integrity pin is present; structured npm lock license metadata remains absent.
+
 ## Gradle lockfile inventory
 
 app/gradle.lockfile contains 547 versioned module coordinates across application, unit-test, Android-test, lint and KSP configurations. Gradle lock entries pin module/version/configuration but do not embed license metadata or per-artifact source URLs. A generated dependency report plus authoritative POM/module metadata is still required to record the license and source for all 547 coordinates. Do not infer a license from the group name or assume all AndroidX/Firebase transitive artifacts share one license.
