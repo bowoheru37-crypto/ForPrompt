@@ -408,7 +408,10 @@ fun CodexScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = probeExpr,
-                        onValueChange = { probeExpr = it },
+                        onValueChange = {
+                            if (it.length <= 4_000) probeExpr = it
+                            else viewModel.showToast("JavaScript probe exceeds the 4,000 character limit.")
+                        },
                         label = { Text("Quick expression / probe (optional)") },
                         placeholder = { Text("e.g. module.exports.sum([10, 20])") },
                         singleLine = true,
@@ -422,7 +425,10 @@ fun CodexScreen(
                             Spacer(modifier = Modifier.height(8.dp))
                             OutlinedTextField(
                                 value = stdinText,
-                                onValueChange = { stdinText = it },
+                                onValueChange = {
+                                    if (it.length <= 16_000) stdinText = it
+                                    else viewModel.showToast("Standard input exceeds the 16,000 character limit.")
+                                },
                                 label = { Text("process.stdin.read() input") },
                                 placeholder = { Text("Optional stdin text") },
                                 minLines = 1,
@@ -703,8 +709,12 @@ fun CodexScreen(
                                 val start = editorValue.selection.start.coerceIn(0, t.length)
                                 val end = editorValue.selection.end.coerceIn(start, t.length)
                                 val updated = t.substring(0, start) + sym + t.substring(end)
-                                editorValue = TextFieldValue(updated, TextRange(start + sym.length))
-                                viewModel.updateCodexDraft(title, updated)
+                                if (updated.length <= 100_000) {
+                                    editorValue = TextFieldValue(updated, TextRange(start + sym.length))
+                                    viewModel.updateCodexDraft(title, updated)
+                                } else {
+                                    viewModel.showToast("Source exceeds the 100,000 character editor limit.")
+                                }
                             },
                             label = {
                                 Text(
@@ -720,9 +730,13 @@ fun CodexScreen(
                 OutlinedTextField(
                     value = editorValue,
                     onValueChange = { next ->
-                        editorValue = next
-                        if (next.text != code) {
-                            viewModel.updateCodexDraft(title, next.text)
+                        if (next.text.length <= 100_000) {
+                            editorValue = next
+                            if (next.text != code) {
+                                viewModel.updateCodexDraft(title, next.text)
+                            }
+                        } else {
+                            viewModel.showToast("Source exceeds the 100,000 character editor limit.")
                         }
                     },
                     textStyle = MaterialTheme.typography.labelMedium.copy(fontFamily = CodeFontFamily),
