@@ -314,7 +314,7 @@ class IntegrationsClient {
                 assistantText
             }
         }
-    }
+    }.getOrThrow()
 
     suspend fun sendWebhook(url: String, eventName: String, payloadText: String): Result<String> =
         withContext(Dispatchers.IO) {
