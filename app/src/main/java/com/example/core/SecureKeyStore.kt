@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.security.KeyStore
 import java.util.LinkedHashMap
+import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -207,7 +208,7 @@ class SecureKeyStore(context: Context, ownerId: String) {
     fun rotateKey(): Boolean = synchronized(vaultLock) {
         val oldAlias = activeKeyAlias()
         val priorAliasValue = prefs.getString(activeAliasPreference, null)
-        val newAlias = defaultKeyAlias + "_r_" + System.currentTimeMillis()
+        val newAlias = defaultKeyAlias + "_r_" + UUID.randomUUID().toString().replace("-", "")
         if (!KEY_ALIAS_PATTERN.matches(newAlias) || newAlias == oldAlias) return@synchronized false
 
         var candidateCreated = false
