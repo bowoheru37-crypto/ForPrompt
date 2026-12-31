@@ -1435,3 +1435,14 @@ The current exact-head CI disposition is not fully green until Android run 52949
 - No merge, PR creation, risk acceptance, force-push, history rewrite, branch/file deletion or production release was performed. Issue #1 remains OPEN.
 
 This README/Stage3 checkpoint is a snapshot of the source validation SHA and live branch refs at the time stated above. Re-fetch live refs before any release decision.
+
+
+## Superseding exact-source validation checkpoint — 2027-01-01
+
+- Live integration HEAD at this docs refresh: `ac2e247516a1cca11bf8acd9891db394f7092e92`; main `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; 542 ahead / 0 behind, merge base main. Main unchanged; Issue #1 remains OPEN; no open PRs.
+- Android CI run `53006703169`, attempt 2, completed SUCCESS on source/test SHA `1e44b60016b58ed18bf22bbf5241fca8de7b44c2`. Latest-attempt jobs all succeeded.
+- Unit/Robolectric: 26 suites / 165 tests, 0 failures/errors/skips. API24 10/10; API25 retry 10/10; API35 10/10; Maestro 5/5. Lint, debug APK assembly, release-signing fail-closed guard, Firestore emulator, full-history Gitleaks, Kotlin/XML SAST, dependency-lock validation and OSV passed.
+- API25 retry job `164134222391` and artifact `18348306374` were inspected. JUnit XML confirms 10 tests, 0 failures/errors/skips. The first attempt's emulator/ADB split-APK install failure is superseded by the successful retry; no assertion was weakened or bypassed.
+- Debug APK artifact `18347775972`: 33,430,592 bytes; SHA-256 `4ef9a98ad83b02bef1a91062de198588cf0f6d8189afbe6c6a7832278068cfc7`. Consolidated QA artifact `18348406003`: 125 files, 5 screenshots, 1 APK. These are hosted CI/debug artifacts, not physical-device or production-release proof.
+- Comparing tested source/test SHA to the live integration HEAD showed 10 commits ahead / 0 behind, with only `WORKLOG.md` and `docs/audits/LEDGER.md` changed after the tested source before this documentation sync. No application, test, workflow or dependency change occurred after the tested SHA.
+- FP-02 and FP-03 are DONE-VERIFIED. FP-01 remains IN-PROGRESS for overall repository acceptance. FP-18 physical itel A70 telemetry, FP-19 live non-production Firebase and FP-20 production signing/governance remain BLOCKED-EXTERNAL; other OPEN audit gates remain in the canonical ledger. No merge/promotion to main.
