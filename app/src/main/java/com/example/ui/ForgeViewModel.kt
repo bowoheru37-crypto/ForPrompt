@@ -42,6 +42,7 @@ import com.example.ui.components.detectCodeLanguage
 import com.example.data.io.WorkspaceBundleIo
 import com.example.data.io.readBoundedBytes
 import com.example.data.network.IntegrationsClient
+import com.example.data.network.ProviderChatMessage
 import com.example.data.network.NetworkConnectivityPolicy
 import com.example.data.repository.ForgeRepository
 import com.example.data.network.RemoteEndpointPolicy
@@ -115,6 +116,11 @@ data class CodexDebugRun(
     val ok: Boolean,
     val exitCode: Int,
     val elapsedMs: Long
+)
+
+private data class ActiveExternalProvider(
+    val connector: CachedConnectorEntity,
+    val apiKey: String?
 )
 
 enum class AppTab(val label: String) {
@@ -470,11 +476,27 @@ class ForgeViewModel(
 
     fun setActiveProvider(providerId: String) {
         viewModelScope.launch {
+            if (providerId != "firebase_ai_logic") {
+                val provider = connectors.value.firstOrNull {
+                    it.id == providerId &&
+                        it.userId == userId &&
+                        it.kind == ConnectorKind.PROVIDER.name &&
+                        it.enabled
+                }
+                if (provider == null) {
+                    _toastMessage.value = "Select an enabled provider profile from this workspace."
+                    return@launch
+                }
+                if (provider.modelId.isBlank()) {
+                    _toastMessage.value = "Set a model ID before selecting this provider."
+                    return@launch
+                }
+            }
             preferences.setActiveProvider(providerId)
             _toastMessage.value = if (providerId == "firebase_ai_logic") {
                 "Using built-in Firebase AI Logic"
             } else {
-                "Selected custom provider profile"
+                "Text generation routed to the selected provider"
             }
         }
     }
@@ -498,6 +520,76 @@ class ForgeViewModel(
         if (includeVisualRuntime && VisualLexiconEngine.terms.isNotEmpty()) {
             append(VisualLexiconEngine.formatRuntimeContextForAi(visualTier.value, activeTags()))
         }
+    }
+
+    private suspend fun resolveActiveExternalProvider(): ActiveExternalProvider? {
+        val selectedId = activeProviderId.value
+        if (selectedId == "firebase_ai_logic") return null
+
+        val provider = connectors.value.firstOrNull {
+            it.id == selectedId &&
+                it.userId == userId &&
+                it.kind == ConnectorKind.PROVIDER.name &&
+                it.enabled
+        } ?: throw IllegalStateException(
+            "The selected provider is unavailable or disabled. Select an enabled profile or Firebase AI Logic."
+        )
+        require(provider.modelId.isNotBlank()) {
+            "The selected provider has no model ID. Edit the profile before generating."
+        }
+
+        val apiKey = if (provider.hasKey) {
+            withContext(Dispatchers.IO) { keyStore.getKey(providerKeyId(provider.name)) }
+        } else {
+            null
+        }
+        if (provider.hasKey && apiKey.isNullOrBlank()) {
+            throw IllegalStateException(
+                "The selected provider credential could not be read from this device vault. Re-enter the key in Providers."
+            )
+        }
+        return ActiveExternalProvider(provider, apiKey)
+    }
+
+    private fun selectedTextModelName(builtInModel: String = GeminiService.MODEL_HYDROGEN): String {
+        if (activeProviderId.value == "firebase_ai_logic") return builtInModel
+        return connectors.value.firstOrNull {
+            it.id == activeProviderId.value &&
+                it.userId == userId &&
+                it.kind == ConnectorKind.PROVIDER.name
+        }?.modelId?.trim()?.take(80)?.ifBlank { "custom-provider" } ?: "custom-provider"
+    }
+
+    /**
+     * Text-only generation route. External provider failures are surfaced directly; they
+     * never silently fall back to Firebase and bypass the user's explicit provider choice.
+     * Provider endpoints currently return one bounded completed response, not token SSE.
+     */
+    private suspend fun routeTextPrompt(
+        prompt: String,
+        instructions: String? = null,
+        useSearch: Boolean = false,
+        onPartial: (String) -> Unit
+    ): String {
+        val provider = resolveActiveExternalProvider()
+            ?: return gemini.streamPrompt(prompt, instructions, useSearch, onPartial)
+
+        require(!useSearch) {
+            "Search-grounded generation requires Firebase AI Logic. Select it in Providers for Search mode."
+        }
+        val messages = buildList {
+            instructions?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                add(ProviderChatMessage(role = "system", content = it))
+            }
+            add(ProviderChatMessage(role = "user", content = prompt))
+        }
+        return integrations.completeProviderChat(
+            baseUrl = provider.connector.endpointOrRepo,
+            modelId = provider.connector.modelId,
+            apiKey = provider.apiKey,
+            messages = messages,
+            onComplete = onPartial
+        )
     }
 
     fun toggleDarkMode() {
@@ -550,7 +642,7 @@ class ForgeViewModel(
                         "Deliver clean, well-structured, production-ready code and architecture guidance.$brainCtx"
                 }
 
-                val result = gemini.streamPrompt(
+                val result = routeTextPrompt(
                     prompt = clean,
                     instructions = instruction,
                     useSearch = false
@@ -613,15 +705,34 @@ class ForgeViewModel(
             var bytes: ByteArray? = null
             try {
                 // Snapshot before persisting the new prompt to prevent history duplication.
-                val history = messages.value.takeLast(16).map { msg ->
+                val priorMessages = messages.value.takeLast(16)
+                val history = priorMessages.map { msg ->
                     content(if (msg.role == "model") "model" else "user") {
                         text(msg.text.take(2000))
                     }
                 }
+                val externalProvider = resolveActiveExternalProvider()
+                if (externalProvider != null && attachmentUri != null) {
+                    throw IllegalStateException(
+                        "Attachments require Firebase AI Logic. Select Firebase AI Logic in Providers or send a text-only message."
+                    )
+                }
+                if (externalProvider != null && mode == AiMode.SEARCH) {
+                    throw IllegalStateException(
+                        "Search-grounded chat requires Firebase AI Logic. Select it in Providers to use Search mode."
+                    )
+                }
+                val providerHistory = priorMessages.mapNotNull { msg ->
+                    val role = if (msg.role == "model") "assistant" else "user"
+                    msg.text.take(2_000).takeIf { it.isNotBlank() }?.let {
+                        ProviderChatMessage(role = role, content = it)
+                    }
+                }
+                val chatModelName = selectedTextModelName(mode.modelBadge)
                 repository.saveMessage(
                     role = "user",
                     text = promptText,
-                    modelName = mode.modelBadge,
+                    modelName = chatModelName,
                     attachmentLabel = attachmentLabel
                 )
 
@@ -638,16 +749,32 @@ class ForgeViewModel(
                     }
                 }
 
-                val reply = gemini.streamConversation(
-                    mode = mode,
-                    systemRole = sysRole,
-                    history = history,
-                    prompt = promptText,
-                    photo = bitmap,
-                    rawMedia = bytes,
-                    rawMime = mime
-                ) { partial ->
-                    _chatGenState.value = GenState.Streaming(partial)
+                val reply = if (externalProvider != null) {
+                    val providerMessages = buildList {
+                        add(ProviderChatMessage(role = "system", content = sysRole))
+                        addAll(providerHistory)
+                        add(ProviderChatMessage(role = "user", content = promptText))
+                    }
+                    integrations.completeProviderChat(
+                        baseUrl = externalProvider.connector.endpointOrRepo,
+                        modelId = externalProvider.connector.modelId,
+                        apiKey = externalProvider.apiKey,
+                        messages = providerMessages
+                    ) { partial ->
+                        _chatGenState.value = GenState.Streaming(partial)
+                    }
+                } else {
+                    gemini.streamConversation(
+                        mode = mode,
+                        systemRole = sysRole,
+                        history = history,
+                        prompt = promptText,
+                        photo = bitmap,
+                        rawMedia = bytes,
+                        rawMime = mime
+                    ) { partial ->
+                        _chatGenState.value = GenState.Streaming(partial)
+                    }
                 }
 
                 if (reply.isBlank()) {
@@ -658,7 +785,7 @@ class ForgeViewModel(
                 repository.saveMessage(
                     role = "model",
                     text = reply,
-                    modelName = mode.modelBadge
+                    modelName = chatModelName
                 )
                 _chatGenState.value = GenState.Success(reply)
                 if (speakReply) {
@@ -772,7 +899,7 @@ class ForgeViewModel(
                 } else {
                     "Generate a complete single-file responsive mobile web application with inline CSS and interactive JavaScript, sleek obsidian/cyan aesthetic, lightweight DOM, and clean UX. Output valid HTML only.$brainCtx"
                 }
-                val raw = gemini.streamPrompt(clean, instructions) { partial ->
+                val raw = routeTextPrompt(clean, instructions) { partial ->
                     _webGenState.value = GenState.Streaming(partial)
                 }
                 val html = DeployTemplates.extractHtmlBlock(raw)
@@ -829,7 +956,7 @@ class ForgeViewModel(
                 } else {
                     "Write a crisp, expressive single-narrator voiceover script ready for Text-to-Speech playback."
                 }
-                val result = gemini.streamPrompt(clean, style) { partial ->
+                val result = routeTextPrompt(clean, style) { partial ->
                     _audioGenState.value = GenState.Streaming(partial)
                 }
                 _audioGenState.value = GenState.Success(result)
@@ -971,7 +1098,7 @@ class ForgeViewModel(
                 val instruction = "Create a cinematic frame-by-frame video storyboard formatted for $aspectRatio video. " +
                     "Include 5 shots with Duration, Camera Motion, Lighting, On-Screen Action, Narration, and an Image Generation Prompt for each frame. " +
                     "Apply QEngine visual direction (900-char prompt budget): ${visual.prompt}. Avoid: ${visual.negativePrompt}.$ctxBlock"
-                val out = gemini.streamPrompt(clean, instruction) { partial ->
+                val out = routeTextPrompt(clean, instruction) { partial ->
                     _videoGenState.value = GenState.Streaming(partial)
                 }
                 _videoGenState.value = GenState.Success(out)
@@ -1045,7 +1172,7 @@ class ForgeViewModel(
                     $current
                     Produce a complete, clean, working single-file output optimized for mobile WebView on low-entry devices. Return the updated file only.$ctx
                 """.trimIndent()
-                val out = gemini.streamPrompt(fullPrompt) { partial ->
+                val out = routeTextPrompt(fullPrompt) { partial ->
                     _codexAiState.value = GenState.Streaming(partial)
                 }
                 _codexCode.value = DeployTemplates.extractHtmlBlock(out)
@@ -1072,7 +1199,7 @@ class ForgeViewModel(
                     "EXPLAIN" -> "Briefly explain how this code works and list 3 high-impact upgrades:\n\n$code"
                     else -> "Review this code for bugs, accessibility, and responsive layout improvements. Return ONLY the improved complete file:$ctx\n\n$code"
                 }
-                val out = gemini.streamPrompt(prompt) { partial ->
+                val out = routeTextPrompt(prompt) { partial ->
                     _codexAiState.value = GenState.Streaming(partial)
                 }
                 if (action != "EXPLAIN") {
@@ -1194,7 +1321,7 @@ class ForgeViewModel(
                     _skillRunState.value = GenState.Streaming("$stepLabel — running…\n\n$stepLogs")
                     val instructions = "Execute the modular AI skill '${skill.title}'. Follow its directive accurately and return crisp, ready-to-use output.\n" +
                         "Skill Directive:\n${skill.content}$ctx"
-                    val out = gemini.streamPrompt(
+                    val out = routeTextPrompt(
                         prompt = currentInput,
                         instructions = instructions
                     ) { partial ->
@@ -1537,11 +1664,21 @@ class ForgeViewModel(
     }
 
     fun toggleConnector(item: CachedConnectorEntity) {
-        viewModelScope.launch { repository.toggleConnector(item) }
+        viewModelScope.launch {
+            if (item.enabled && activeProviderId.value == item.id) {
+                preferences.setActiveProvider("firebase_ai_logic")
+                _toastMessage.value = "Provider disabled; text generation returned to Firebase AI Logic."
+            }
+            repository.toggleConnector(item)
+        }
     }
 
     fun deleteConnector(item: CachedConnectorEntity) {
         viewModelScope.launch {
+            if (activeProviderId.value == item.id) {
+                preferences.setActiveProvider("firebase_ai_logic")
+                _toastMessage.value = "Provider removed from active routing."
+            }
             val result = repository.deleteConnector(item.id)
             if (result.isSuccess) {
                 val keyRemoved = if (ConnectorKind.safeParse(item.kind) == ConnectorKind.PROVIDER) {
@@ -2031,7 +2168,7 @@ class ForgeViewModel(
             _runtimeState.value = RuntimeRunState.Running(language)
             try {
                 val prompt = "Fix this ${language.label} code so it runs cleanly. Return ONLY corrected source code, without markdown explanation.\nError:\n${errorMessage.take(4000)}\n\nCode:\n$source"
-                val raw = gemini.streamPrompt(prompt) {}
+                val raw = routeTextPrompt(prompt) {}
                 val cleaned = DeployTemplates.extractCodeBlock(raw).take(100_000)
                 if (cleaned.isNotBlank()) {
                     _runtimeCode.value = cleaned
