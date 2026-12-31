@@ -1,6 +1,7 @@
 package com.example.data.network
 
 import java.net.InetAddress
+import java.net.Inet6Address
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -187,6 +188,44 @@ class RemoteEndpointPolicyTest {
             assertThrows("Expected $url to be rejected", IllegalArgumentException::class.java) {
                 RemoteEndpointPolicy.parseHttpsUrl(url)
             }
+        }
+    }
+
+    @Test
+    fun rejectsDnsRebindingWhenASecondLookupReturnsPrivateAddress() {
+        var lookupCount = 0
+        val rebindingDns = object : okhttp3.Dns {
+            override fun lookup(hostname: String): List<InetAddress> {
+                lookupCount++
+                return if (lookupCount == 1) {
+                    listOf(InetAddress.getByName("2606:4700:4700::1111"))
+                } else {
+                    listOf(InetAddress.getByName("10.0.0.8"))
+                }
+            }
+        }
+        val guarded = RemoteEndpointPolicy.guardedDns(rebindingDns)
+
+        assertEquals(1, guarded.lookup("rebind.example").size)
+        assertThrows(IllegalArgumentException::class.java) {
+            guarded.lookup("rebind.example")
+        }
+        assertEquals(2, lookupCount)
+    }
+
+    @Test
+    fun rejectsIpv4MappedIpv6LoopbackAddress() {
+        val mappedLoopback = Inet6Address.getByAddress(
+            null,
+            byteArrayOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, 127, 0, 0, 1),
+            -1
+        )
+        val mappedDns = object : okhttp3.Dns {
+            override fun lookup(hostname: String): List<InetAddress> = listOf(mappedLoopback)
+        }
+
+        assertThrows(IllegalArgumentException::class.java) {
+            RemoteEndpointPolicy.guardedDns(mappedDns).lookup("mapped-loopback.example")
         }
     }
 
