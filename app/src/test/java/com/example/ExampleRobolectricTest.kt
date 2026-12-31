@@ -8,6 +8,7 @@ import com.example.data.runtime.PolyglotRuntimeEngine
 import com.example.data.runtime.RuntimeLanguage
 import com.example.data.visual.VisualLexiconEngine
 import com.example.data.visual.VisualTier
+import com.example.ui.codexSaveStatusMessage
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -19,6 +20,42 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class ExampleRobolectricTest {
+
+  @Test
+  fun codexSaveStatusDistinguishesLocalPendingAndCloudSyncedStates() {
+    assertEquals(
+      "Saved locally; sign in to enable cloud sync.",
+      codexSaveStatusMessage(
+        isCloudAuthorized = false,
+        isCloudConnected = false,
+        hasSyncError = false
+      )
+    )
+    assertEquals(
+      "Saved locally and synced to cloud.",
+      codexSaveStatusMessage(
+        isCloudAuthorized = true,
+        isCloudConnected = true,
+        hasSyncError = false
+      )
+    )
+    assertEquals(
+      "Saved locally; cloud sync is pending.",
+      codexSaveStatusMessage(
+        isCloudAuthorized = true,
+        isCloudConnected = true,
+        hasSyncError = true
+      )
+    )
+    assertEquals(
+      "Saved locally; cloud sync is pending.",
+      codexSaveStatusMessage(
+        isCloudAuthorized = true,
+        isCloudConnected = false,
+        hasSyncError = false
+      )
+    )
+  }
 
 
   @Test

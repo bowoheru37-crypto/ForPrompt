@@ -1,5 +1,5 @@
 appId: com.aistudio.forgestudio.kvrpzx
-name: Codex offline project save
+name: Codex offline project save and persistence
 ---
 - launchApp
 - tapOn:
@@ -17,4 +17,14 @@ name: Codex offline project save
 - hideKeyboard
 - tapOn:
     id: "codex_save_button"
-- assertVisible: "Saved offline & synced to cloud"
+- assertVisible: "Saved locally; sign in to enable cloud sync."
+- tapOn:
+    id: "codex_tree_toggle"
+- assertVisible: "maestro-offline.html"
+- stopApp
+- launchApp
+- tapOn:
+    id: "nav_codex"
+- tapOn:
+    id: "codex_tree_toggle"
+- assertVisible: "maestro-offline.html"

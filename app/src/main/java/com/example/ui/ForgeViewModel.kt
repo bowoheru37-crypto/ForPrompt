@@ -118,6 +118,16 @@ data class CodexDebugRun(
     val elapsedMs: Long
 )
 
+internal fun codexSaveStatusMessage(
+    isCloudAuthorized: Boolean,
+    isCloudConnected: Boolean,
+    hasSyncError: Boolean
+): String = when {
+    !isCloudAuthorized -> "Saved locally; sign in to enable cloud sync."
+    isCloudConnected && !hasSyncError -> "Saved locally and synced to cloud."
+    else -> "Saved locally; cloud sync is pending."
+}
+
 private data class ActiveExternalProvider(
     val connector: CachedConnectorEntity,
     val apiKey: String?
@@ -1245,7 +1255,12 @@ class ForgeViewModel(
             )
             res.onSuccess { id ->
                 _selectedProjectId.value = id
-                _toastMessage.value = "Saved offline & synced to cloud"
+                val status = repository.syncStatus.value
+                _toastMessage.value = codexSaveStatusMessage(
+                    isCloudAuthorized = repository.isCloudAuthorized,
+                    isCloudConnected = status.isCloudConnected,
+                    hasSyncError = !status.lastError.isNullOrBlank()
+                )
             }
         }
     }
