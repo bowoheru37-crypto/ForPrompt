@@ -54,7 +54,9 @@ object OnDeviceDiagnostics {
         val probe = File(app.cacheDir, "forge-diagnostics-probe.tmp")
         val storageOk = runCatching {
             probe.writeBytes(byteArrayOf(70, 83, 49))
-            probe.readBytes().contentEquals(byteArrayOf(70, 83, 49))
+            val contentMatches = probe.readBytes().contentEquals(byteArrayOf(70, 83, 49))
+            val deleted = probe.delete()
+            contentMatches && deleted && !probe.exists()
         }.getOrDefault(false)
         runCatching { probe.delete() }
         add("private_storage_roundtrip", if (storageOk) "PASS" else "FAIL", "App-private cache write/read/delete test")

@@ -540,8 +540,9 @@ fun CodexScreen(
                             }
                         }
                     }
-                    if (codexRunState is RuntimeRunState.Done) {
-                        val result = codexRunState.result
+                    val completedRun = codexRunState
+                    if (completedRun is RuntimeRunState.Done) {
+                        val result = completedRun.result
                         val output = result.stdout
                             .ifBlank { result.stderr.ifBlank { result.compilerOutput } }
                             .take(12_000)
