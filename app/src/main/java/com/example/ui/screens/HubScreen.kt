@@ -171,7 +171,8 @@ fun HubScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            .testTag("hub_content_list"),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -398,7 +399,7 @@ fun HubScreen(
 
         // Offline Cache & Cloud Sync Card
         item(key = "sync_card") {
-            ForgeCard(modifier = Modifier.widthIn(max = 760.dp)) {
+            ForgeCard(modifier = Modifier.widthIn(max = 760.dp).testTag("hub_sync_card")) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
