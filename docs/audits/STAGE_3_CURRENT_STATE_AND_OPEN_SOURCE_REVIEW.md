@@ -1011,3 +1011,8 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 - The previous custom-provider routing gap has an implementation on integration source SHA `c3396f5321ed93e0c8553940e02d363c3688eeb7`: bounded OpenAI-compatible text/chat completion, owner-scoped enabled-profile validation, Keystore credential retrieval, no silent fallback, and restricted HTTPS/loopback transport.
 - Protocol regression tests are committed. Android CI #245 and Security CI #81 were not yet complete at this checkpoint. Refer to [WORKLOG.md](../../WORKLOG.md) for complete implementation scope and current CI evidence.
 - Live provider, physical device, API 24/25, Firebase, archive/vault, supply-chain and branch-governance acceptance gates remain open. Do not promote to main.
+
+
+### Provider routing — superseding CI status, 2026-12-31
+- The first exact-source compile exposed a `Result<String>` / `String` return-type mismatch. It was corrected in `8ec19837e91380c8aac007143a599edccab43db2` at the API boundary.
+- Android CI #246 and Security CI #82 are queued for the corrected SHA. The previous #245 Android attempt failed before tests and must not be counted as a pass. See [WORKLOG.md](../../WORKLOG.md).
