@@ -157,3 +157,7 @@
 - `IntegrationsClient.completeProviderChat` supplies bounded OpenAI-compatible chat completions. The ViewModel resolves only enabled owner-scoped provider connectors, obtains credentials from SecureKeyStore, routes the supported text-only workflows and refuses unsupported Search/attachment requests without silent fallback.
 - Network guardrails remain HTTPS + guarded public DNS for remote hosts and loopback-only Ollama at `localhost:11434/v1`; redirects are disabled; response/request budgets and timeouts are bounded. UI discloses endpoint data transfer and non-streaming behavior.
 - Regression protocol tests were added. Exact-source Android CI #245 and Security CI #81 were still running/pending; therefore this is implemented but not yet CI-accepted. Live provider contract, account-switch, rate-limit and physical-device checks remain required.
+
+
+### Provider-routing CI correction — 2026-12-31
+Android CI #245 found a compile-time return-type mismatch (`Result<String>` returned by the cancellation-preserving wrapper while `completeProviderChat` declares `String`). Commit `8ec19837e91380c8aac007143a599edccab43db2` unwraps the result at the API boundary with `getOrThrow()`. Android CI #246 and Security CI #82 are queued on the corrected SHA; implementation acceptance is still pending.
