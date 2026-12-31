@@ -41,7 +41,7 @@ class ExampleRobolectricTest {
       assertTrue(
         PolyglotRuntimeEngine(context).executeJsDebug(
           code = "console.log('bounded')",
-          probeExpr = "x".repeat(4_001)
+          probeExpr = "x".repeat(4_097) // 4 KiB is 4,096; reject before creating a WebView.
         ).stderr.contains("4 KiB")
       )
     }

@@ -392,3 +392,11 @@ The earlier status above that described API 24/25 emulator jobs as still running
 - Keep Issue #1 open. Physical itel A70 telemetry, Maestro journeys, live non-production Firebase/account-isolation/replay, adversarial endpoint/archive/vault matrices, residual manual SAST/provenance/dead-code review and production signing/governance remain outstanding. Hosted emulator results do not establish physical-device or production acceptance.
 
 See [WORKLOG](WORKLOG.md), [Stage 3 audit](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md), [itel A70 field evidence](docs/evidence/ITEL_A70_OFFLINE_FIELD_TEST.md) and [Issue #1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1).
+
+
+### Debug backup and Robolectric boundary remediation — 2026-12-31
+- Android CI #277 attempt 4 was cancelled at the 20-minute job timeout while executing unit/Robolectric tests. API24, API25 (10/10) and Firestore emulator jobs passed; lint, APK, signing guard and API35 did not run. The full workflow is not accepted as green.
+- Corrected the Robolectric probe guard assertion from 4,001 (below the 4,096-character limit) to 4,097 (limit + 1), so the test rejects before invoking WebView. Exact-source confirmation is pending.
+- Debug App Check tokens are stored in a dynamically named SharedPreferences file. Debug-only overlays now disable application backup and exclude the entire SharedPreferences domain from legacy backup, Android 12+ cloud backup and device transfer. Existing cloned-repo and Room policy remains; the main/release manifest and backup resources are untouched.
+- Existing `BackupPolicyTest` verifies these debug rules and the merged debug backup flag. Fresh Android and Security CI on the new source commit are required before accepting the fix.
+- Issue #1 remains open. See [WORKLOG](WORKLOG.md), [Stage 3 audit](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md) and [Issue #1](https://github.com/bowoheru37-crypto/ForPrompt).

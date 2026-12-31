@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -35,10 +36,17 @@ class BackupPolicyTest {
     }
 
     @Test
+    fun debugVariantDisablesApplicationBackup() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val backupEnabled = context.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP != 0
+        assertFalse("Debug variant must not be eligible for cloud backup or device transfer", backupEnabled)
+    }
+
+    @Test
     fun legacyAutoBackupExcludesDeviceBoundKeysCloneAndRoomCache() {
         val actual = exclusions(R.xml.backup_rules)
-        assertTrue("Provider key vault must never enter Auto Backup",
-            ("sharedpref" to "forge_key_vault.xml") in actual)
+        assertTrue("Debug App Check tokens and provider keys must never enter Auto Backup",
+            ("sharedpref" to ".") in actual)
         assertTrue("Large repository clones must not enter Auto Backup",
             ("file" to "cloned_repos") in actual)
         listOf(
@@ -55,7 +63,7 @@ class BackupPolicyTest {
     @Test
     fun android12CloudBackupExcludesVaultClonesAndRoomCache() {
         val actual = exclusions(R.xml.data_extraction_rules)
-        assertTrue(("sharedpref" to "forge_key_vault.xml") in actual)
+        assertTrue("All debug SharedPreferences must be excluded from cloud backup", ("sharedpref" to ".") in actual)
         assertTrue(("file" to "cloned_repos") in actual)
         assertTrue(("database" to "forge_studio_offline.db") in actual)
         assertTrue(("database" to "forge_studio_offline.db-shm") in actual)
@@ -86,7 +94,7 @@ class BackupPolicyTest {
         } finally {
             parser.close()
         }
-        assertTrue(("sharedpref" to "forge_key_vault.xml") in deviceTransfer)
+        assertTrue("All debug SharedPreferences must be excluded from device transfer", ("sharedpref" to ".") in deviceTransfer)
         assertTrue(("file" to "cloned_repos") in deviceTransfer)
         assertFalse("Room cache remains eligible for device transfer by policy",
             ("database" to "forge_studio_offline.db") in deviceTransfer)
