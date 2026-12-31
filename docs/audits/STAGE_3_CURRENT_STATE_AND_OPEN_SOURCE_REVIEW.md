@@ -1020,3 +1020,9 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 
 ### Test-runner and latest CI pointer — 2026-12-31
 `ProviderChatProtocolTest` now explicitly uses Robolectric. Latest exact test/source SHA: `e78a905098aa906d88513561073b823674f25f33`; Android CI #247 and Security CI #83 are in progress. See [WORKLOG.md](../../WORKLOG.md) for current job details. Do not promote to main while validation remains open.
+
+
+### Security/dependency superseding checkpoint — 2026-12-31
+- Resolved a normalized-name collision risk in local provider credential slots using SHA-256 connector-ID slots and persistent owner-scoped legacy-collision guards. Ambiguous legacy credentials now fail closed pending per-profile rotation/re-entry.
+- OSV identified low-severity GHSA-w4g8-mp59-hhc3 on glob 15.0.5; override and regenerated lock now target glob 15.0.20. Node 24 lock regeneration and npm ci succeeded. The temporary write workflow was removed after lock import.
+- Android CI #263 and Security CI #99 target source SHA `57dad03284cc3ed9283094f272a96dc2f3facc78`; both remain pending/in progress. See [WORKLOG.md](../../WORKLOG.md) for details and acceptance gates.
