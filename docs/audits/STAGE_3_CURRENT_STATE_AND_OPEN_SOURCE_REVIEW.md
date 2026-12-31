@@ -1026,3 +1026,9 @@ Physical itel A70 profiling; API 24/25 and complete Maestro journeys; configured
 - Resolved a normalized-name collision risk in local provider credential slots using SHA-256 connector-ID slots and persistent owner-scoped legacy-collision guards. Ambiguous legacy credentials now fail closed pending per-profile rotation/re-entry.
 - OSV identified low-severity GHSA-w4g8-mp59-hhc3 on glob 15.0.5; override and regenerated lock now target glob 15.0.20. Node 24 lock regeneration and npm ci succeeded. The temporary write workflow was removed after lock import.
 - Android CI #263 and Security CI #99 target source SHA `57dad03284cc3ed9283094f272a96dc2f3facc78`; both remain pending/in progress. See [WORKLOG.md](../../WORKLOG.md) for details and acceptance gates.
+
+
+### Superseding provider CI checkpoint — 2026-12-31
+- Security CI #100 passed on `5cbed660c5bd1114e2576268858f3994e8bb5b5c`, including clean OSV after `glob@15.0.20` lock regeneration.
+- Android CI #264 found only a Kotlin operator-precedence compile failure in two vault cleanup Pair expressions; both corrected in `5e189086551ca21a7e6d92542ffff9f157feddf7`.
+- Android #265 and Security #101 are queued for exact corrected SHA `5e189086551ca21a7e6d92542ffff9f157feddf7`. Keep Issue #1 open; no promotion to main.
