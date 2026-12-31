@@ -1,10 +1,12 @@
 package com.example
 
 import android.security.NetworkSecurityPolicy
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.data.ai.GeminiService
@@ -66,6 +68,7 @@ class ExampleInstrumentedTest {
     )
     composeRule.onNodeWithTag("nav_hub").performClick()
     composeRule.onNodeWithTag("hub_sign_in_button").fetchSemanticsNode()
+    composeRule.onNodeWithTag("hub_content_list").performScrollToNode(hasTestTag("hub_sync_card"))
     composeRule.onNodeWithText("Offline Cache & Cloud Sync").fetchSemanticsNode()
   }
 
@@ -89,6 +92,7 @@ class ExampleInstrumentedTest {
         composeRule.activity.onBackPressedDispatcher.onBackPressed()
       }
       composeRule.waitForIdle()
+      composeRule.onNodeWithTag("hub_content_list").performScrollToNode(hasTestTag("hub_sync_card"))
       composeRule.onNodeWithText("Offline Cache & Cloud Sync").fetchSemanticsNode()
     }
   }
