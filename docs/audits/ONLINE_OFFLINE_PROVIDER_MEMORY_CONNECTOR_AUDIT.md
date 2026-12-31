@@ -184,3 +184,7 @@ Security CI #101 passed on source SHA `5e189086551ca21a7e6d92542ffff9f157feddf7`
 
 ### Provider regression test results — 2026-12-31
 Android CI #265's JUnit XML artifact confirms 154/154 unit/Robolectric tests passed (0 failures/errors/skips), including provider chat protocol 5/5 and connector credential-ID isolation 3/3. Lint and API 35 instrumentation remain pending. Security CI #101 passed all gates including OSV on the same source SHA.
+
+
+### Android validation checkpoint — 2026-12-31
+The provider routing and credential-isolation source SHA `5e189086551ca21a7e6d92542ffff9f157feddf7` has 154/154 unit/Robolectric passes, lint pass, debug APK assembly/upload pass and fail-closed release signing pass. Security CI #101 is fully green including OSV. Android #265's sole active remaining step is API 35 instrumented testing; do not report full Android PASS until that finishes. See [WORKLOG.md](../../WORKLOG.md).
