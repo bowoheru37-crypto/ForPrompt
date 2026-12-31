@@ -86,6 +86,7 @@ class ExampleInstrumentedTest {
     )
 
     destinations.forEach { (cardTag, screenTitle) ->
+      composeRule.onNodeWithTag("hub_content_list").performScrollToNode(hasTestTag(cardTag))
       composeRule.onNodeWithTag(cardTag).performClick()
       composeRule.onNodeWithText(screenTitle).fetchSemanticsNode()
       composeRule.activity.runOnUiThread {
