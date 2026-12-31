@@ -379,3 +379,16 @@ MungilEngine has no root project `LICENSE` in the inspected tree, but does inclu
 - The three latest commits after the validated source SHA modify only README, WORKLOG and Stage 3 audit. Git compare from source SHA to current branch reports only those three existing Markdown files; zero added files.
 - Source test scope: engine over-limit input behavior is covered by the existing Robolectric test method. The later UI/ViewModel import and aggregate generator/Skills guards compile under Android CI but do not yet have dedicated ViewModel-level behavioral assertions; those remain subject to CI and follow-up UI journey validation.
 - Keep Issue #1 open; do not promote to main pending completion of Android CI and physical/live acceptance.
+
+
+### Superseding CI and repository status — 2026-12-31
+The earlier status above that described API 24/25 emulator jobs as still running is superseded by this checkpoint.
+
+- Validated application/source SHA: `0b340bf01b746b09ef45c1411ddce8891375b1eb`.
+- Android CI #277 (run [52883514385](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52883514385)), attempt 4: API 24 passed (10 instrumented tests); API 25 passed (10/10, 0 skipped, 0 failed); Firestore rules emulator passed. The Android build/unit/Robolectric job `163836213960` is still running at this checkpoint. Lint, debug APK, fail-closed release-signing guard and API 35 instrumentation have not yet completed; do not call the full Android workflow green.
+- Security CI #113 (run [52883514747](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/52883514747)) passed on the same source SHA: full-history Gitleaks, MobSFScan baseline/triage, dependency-lock reproducibility and OSV.
+- Commits after the validated source SHA are documentation-only; source/test files have not changed. The current integration branch remains ahead of main with zero behind; main remains unchanged. Latest compare: **421 ahead / 0 behind**, merge base `ffe58302e0efd9139029c04d5ac4bb5ade87f076` (main).
+- Issue #1 remains the only open issue; there are no open PRs. No releases are published. Repository rulesets list is empty and branch-protection detail could not be read (HTTP 403); required checks/governance remain unverified.
+- Keep Issue #1 open. Physical itel A70 telemetry, Maestro journeys, live non-production Firebase/account-isolation/replay, adversarial endpoint/archive/vault matrices, residual manual SAST/provenance/dead-code review and production signing/governance remain outstanding. Hosted emulator results do not establish physical-device or production acceptance.
+
+See [WORKLOG](WORKLOG.md), [Stage 3 audit](docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md), [itel A70 field evidence](docs/evidence/ITEL_A70_OFFLINE_FIELD_TEST.md) and [Issue #1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1).
