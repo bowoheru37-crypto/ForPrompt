@@ -577,11 +577,11 @@ class ForgeViewModel(
             legacyKey
         }
 
-    private suspend fun removeLegacyProviderCredentialIfUnshared(
+    private suspend fun hasOtherLegacyProviderCredentialConsumer(
         provider: CachedConnectorEntity
     ): Boolean = withContext(Dispatchers.IO) {
         val legacyId = providerKeyId(provider.name)
-        val anotherLegacyConsumer = connectors.value.any { other ->
+        connectors.value.any { other ->
             other.id != provider.id &&
                 other.userId == userId &&
                 other.kind == ConnectorKind.PROVIDER.name &&
@@ -589,7 +589,15 @@ class ForgeViewModel(
                 providerKeyId(other.name) == legacyId &&
                 keyStore.getKey(providerCredentialId(other.id)) == null
         }
-        if (anotherLegacyConsumer) true else keyStore.removeKey(legacyId)
+    }
+
+    private suspend fun removeLegacyProviderCredentialIfUnshared(
+        provider: CachedConnectorEntity
+    ): Boolean {
+        if (hasOtherLegacyProviderCredentialConsumer(provider)) return true
+        return withContext(Dispatchers.IO) {
+            keyStore.removeKey(providerKeyId(provider.name))
+        }
     }
 
     private suspend fun resolveActiveExternalProvider(): ActiveExternalProvider? {
@@ -1683,10 +1691,20 @@ class ForgeViewModel(
 
     fun removeProviderKey(item: CachedConnectorEntity) {
         viewModelScope.launch {
-            val scopedRemoved = withContext(Dispatchers.IO) {
-                keyStore.removeKey(providerCredentialId(item.id))
+            val scopedId = providerCredentialId(item.id)
+            val legacyId = providerKeyId(item.name)
+            val (hasScopedKey, hasLegacyKey) = withContext(Dispatchers.IO) {
+                keyStore.getKey(scopedId) != null to (keyStore.getKey(legacyId) != null)
             }
-            val legacyRemoved = removeLegacyProviderCredentialIfUnshared(item)
+            val anotherLegacyConsumer = hasOtherLegacyProviderCredentialConsumer(item)
+            if (!hasScopedKey && hasLegacyKey && anotherLegacyConsumer) {
+                _toastMessage.value =
+                    "This legacy key slot is shared by multiple provider profiles. Rotate each profile's key separately before removing one."
+                return@launch
+            }
+            val scopedRemoved = withContext(Dispatchers.IO) { keyStore.removeKey(scopedId) }
+            val legacyRemoved = if (anotherLegacyConsumer) true
+                else withContext(Dispatchers.IO) { keyStore.removeKey(legacyId) }
             val removed = scopedRemoved && legacyRemoved
             if (!removed) {
                 _toastMessage.value = "Unable to remove the encrypted provider key."
@@ -1750,13 +1768,26 @@ class ForgeViewModel(
 
     fun deleteConnector(item: CachedConnectorEntity) {
         viewModelScope.launch {
-            if (activeProviderId.value == item.id) {
-                preferences.setActiveProvider("firebase_ai_logic")
-                _toastMessage.value = "Provider removed from active routing."
+            val isProvider = ConnectorKind.safeParse(item.kind) == ConnectorKind.PROVIDER
+            if (isProvider) {
+                val scopedId = providerCredentialId(item.id)
+                val legacyId = providerKeyId(item.name)
+                val (hasScopedKey, hasLegacyKey) = withContext(Dispatchers.IO) {
+                    keyStore.getKey(scopedId) != null to (keyStore.getKey(legacyId) != null)
+                }
+                if (!hasScopedKey && hasLegacyKey && hasOtherLegacyProviderCredentialConsumer(item)) {
+                    _toastMessage.value =
+                        "This provider shares an ambiguous legacy key slot. Rotate/re-enter a separate key for each profile before deleting it."
+                    return@launch
+                }
             }
             val result = repository.deleteConnector(item.id)
             if (result.isSuccess) {
-                val keyRemoved = if (ConnectorKind.safeParse(item.kind) == ConnectorKind.PROVIDER) {
+                if (activeProviderId.value == item.id) {
+                    preferences.setActiveProvider("firebase_ai_logic")
+                    _toastMessage.value = "Provider removed from active routing."
+                }
+                val keyRemoved = if (isProvider) {
                     val scopedRemoved = withContext(Dispatchers.IO) {
                         keyStore.removeKey(providerCredentialId(item.id))
                     }
