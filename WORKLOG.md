@@ -1416,3 +1416,12 @@ The canonical ledger now consistently defines the six allowed current task statu
 - No claim of live Firebase success, no APK installed on the user's device from this turn, no merge to main, no history rewrite or deletion.
 
 - CI follow-up: GitHub rejected the first workflow revision before creating jobs because the step-level `if` referenced the `secrets` context. Corrected the step to pass the secret through `env` and test its presence in the shell, without exposing its value. Fix commit: `1c6a242d13140f0441d2b33b081891dee111e93e`. New exact-head workflow run must be checked before claiming CI success.
+
+
+## 2027-01-01 — Firebase CI validator configuration-cache correction
+
+- Inspected Android CI run `53140961176` / job `164558438116`. The Firebase materialization step completed, but its environment value was empty; the runner explicitly logged that no Actions secret was supplied and continued offline. This is evidence for that run only, not proof of the secret's current state after the operator's later update.
+- The optional Firebase Gradle validator executed but the job failed because its `doLast` action captured Gradle script references and was incompatible with Configuration Cache. Marked both local/release Firebase validation tasks explicitly incompatible with Configuration Cache; no application runtime or Firebase SDK behavior changed.
+- Fix commit: `cd9e74c607597d53f23e68f1803deede23dcea22` on `integration/forprompt-comprehensive-audit`.
+- The new exact-head Android CI run must verify secret presence (without printing its value), JSON decode, exact application package/project identity, and the Gradle validator. No Firebase runtime acceptance, Google Sign-In, release signing or physical itel A70 acceptance is claimed until their separate evidence exists.
+- No main promotion, merge, force-push, history rewrite or file deletion.
