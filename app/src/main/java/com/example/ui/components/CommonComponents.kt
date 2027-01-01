@@ -101,6 +101,31 @@ private class RendererAwarePreviewWebViewClient(
     }
 }
 
+/**
+ * Copies text through Android ClipboardManager. Sensitive clips are marked on API 33+
+ * so the system can suppress clipboard previews; the caller remains responsible for
+ * deciding whether the content is safe to copy.
+ */
+fun copyTextToClipboard(
+    context: android.content.Context,
+    label: String,
+    text: String,
+    sensitive: Boolean = false
+): Boolean {
+    val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+        ?: return false
+    val clip = android.content.ClipData.newPlainText(label, text)
+    if (sensitive && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+        clip.description.extras = android.os.PersistableBundle().apply {
+            putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+        }
+    }
+    return runCatching {
+        clipboard.setPrimaryClip(clip)
+        true
+    }.getOrDefault(false)
+}
+
 @Composable
 fun AuthScreen(
     onAuthSuccess: () -> Unit,
