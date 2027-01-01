@@ -1,4 +1,23 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import org.gradle.api.GradleException
+
+// Release artifacts must never be produced with an absent or incomplete signing setup.
+// Keep debug/test builds independent from release credentials.
+val releaseSigningRequested = gradle.startParameter.taskNames.any { taskName ->
+  when (taskName.substringAfterLast(':').lowercase()) {
+    "assemblerelease", "bundlerelease" -> true
+    else -> false
+  }
+}
+if (releaseSigningRequested) {
+  val releaseKeystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
+  val releaseKeystoreExists = file(releaseKeystorePath).isFile
+  val hasReleasePasswords = !System.getenv("STORE_PASSWORD").isNullOrBlank() &&
+    !System.getenv("KEY_PASSWORD").isNullOrBlank()
+  if (!releaseKeystoreExists || !hasReleasePasswords) {
+    throw GradleException("Release signing is not configured.")
+  }
+}
 
 plugins {
   alias(libs.plugins.android.application)
