@@ -91,8 +91,11 @@ jobs:
             echo "No Firebase Actions secret supplied; continuing in local/offline mode."
           fi
 
+      # The validator is explicitly marked notCompatibleWithConfigurationCache in
+      # app/build.gradle.kts because it reads an operator-supplied local JSON file.
+      # Disable the cache for this one invocation; all normal build/test tasks retain it.
       - name: Validate optional Firebase Android configuration
-        run: ./gradlew --no-daemon :app:verifyFirebaseAndroidConfiguration
+        run: ./gradlew --no-daemon --no-configuration-cache :app:verifyFirebaseAndroidConfiguration
 
       - name: Run unit and Robolectric tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
@@ -134,7 +137,7 @@ jobs:
         run: |
           set +e
           for task in :app:assembleRelease :app:build; do
-            output="$(env -u KEYSTORE_PATH -u STORE_PASSWORD -u KEY_PASSWORD -u KEY_ALIAS ./gradlew --no-daemon "$task" 2>&1)"
+            output="$(env -u KEYSTORE_PATH -u STORE_PASSWORD -u KEY_PASSWORD -u KEY_ALIAS ./gradlew --no-daemon --no-configuration-cache "$task" 2>&1)"
             status=$?
 
             if [ "$status" -eq 0 ]; then
