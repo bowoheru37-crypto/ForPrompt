@@ -490,5 +490,56 @@ Directly addressed items pasted from `bowoheru37-crypto/ForPrompt/issues/1`:
 - `FP-020` (`firestore.test.js`) tetap **`DONE-UNVERIFIED`** sampai `@firebase/rules-unit-testing` + Firestore emulator dijalankan (`FP-027`).
 - `FP-025`–`FP-033` tetap **`BLOCKED-EXTERNAL`** (tidak ada `.git`/kredensial push GitHub, emulator/Maestro, perangkat fisik itel A70, key rilis, atau SCA/SAST CI di workspace ini).
 
+---
 
+# Pass 22 — 2027-01-01 (Batch `FP-045`..`FP-049`: PromptCraftEngine, Loomis & 8-Direction Pose/Perspective, Procedural Asset Engine & Minimalist UI Polish)
 
+## Live Remote Check (Read-Only `git ls-remote`) — **DELTA TERDETEKSI**
+- `HEAD` & `refs/heads/main`: bergerak dari `ffe58302...` → **`3ed01d844315117d5fc4e6a235235f9c00b4d14d`**
+- `refs/heads/integration/forprompt-comprehensive-audit`: bergerak dari `565b688e...` → **`4aa1f2aaa9a899af8fa41b8a9a17bace3585cf2e`**
+- `refs/pull/2/head`: `78fb3b56c879edf456d967cd83cebf7873793282` (tetap)
+- `refs/pull/3/head`: `ffe58302e0efd9139029c04d5ac4bb5ade87f076` (tetap)
+- Catatan batas: `/app/applet` tidak memiliki `.git` maupun kredensial push/API GitHub; tidak ada klaim push, merge PR, atau penutupan Issue #1 dari workspace ini.
+
+## Implementasi & Penyempurnaan
+| ID | File | Perubahan | Status |
+|---|---|---|---|
+| `FP-045` | `data/visual/PromptCraftEngine.kt`, `data/EcosystemCatalog.kt` | Buat engine tunggal untuk 8 Art Style (`Photo`, `Loomis`, `Sprite`, `Iso`, `Anime`, `Pixel`, `Low-Poly`, `HUD/UI`), 7 Asset Role (`Scene`, `Character`, `Prop`, `HUD`, `Parallax`, `Icon`, `8-Dir Sheet`), 8-Direction Pose (`N` 0°–`NW` 315° + `ALL_8`), 9 Camera Angle (pitch/lens/horizon), 6 Game Genre Blueprint, inferensi tag ID/EN otomatis, TF-IDF Brain relevance ranker, dan ring buffer seed anti-repeat; bersihkan `!!` menjadi `takeIf`. | `DONE-VERIFIED` |
+| `FP-046` | `data/visual/VisualLexicon.kt`, `data/ai/GeminiService.kt` | Tambah parameter opsional `seed` pada `selectVisualTerms()` (variasi term non-core) dan hubungkan `buildBrainInjection(items, query, maxItems)` ke `PromptCraftEngine.rankBrainItems()` dengan batas `4.800` karakter. | `DONE-VERIFIED` |
+| `FP-047` | `data/visual/ProceduralAssetEngine.kt` | Bangun engine aset prosedural 100% offline: noise tileable (`value`/`fBm`/`ridged`/`Worley F2−F1`/`domainWarp`), PBR Texture Atlas `Bitmap` (Albedo, Sobel Normal, Height, Roughness), Loomis 8-Direction Turnaround `Bitmap` (4×2 dengan proyeksi pitch kamera), komposer musik offline 8 tangga nada (`AudioTrack` + `.WAV`), serta generator game HTML5 Canvas 2D playable 6 genre (full Game Shell, SFX Web Audio, mute, hitstop, particles, `localStorage`). | `DONE-VERIFIED` |
+| `FP-048` | `ui/ForgeViewModel.kt`, `ui/screens/CreateScreen.kt`, `ui/screens/StudioScreen.kt` | Wiring penuh semua generator ke `PromptCraftEngine` & `ProceduralAssetEngine`; bersihkan jargon teknis dari UI utama; hapus import/local tak terpakai (`VisualLexiconEngine`, `lexiconCount`, `runtimePlan`, `visualTier`). | `DONE-VERIFIED` |
+| `FP-049` | `PromptCraftAndProceduralTest.kt`, `README.md`, `RECONCILIATION_LEDGER.md`, `WORKLOG.md`, `STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md` | Tambah 6 tes otomatis baru, bersihkan 2 warning `[UseKtx]` (`createBitmap()`), dan selaraskan dokumentasi (`DONE-VERIFIED: 39`, `DONE-UNVERIFIED: 1`, `BLOCKED-EXTERNAL: 9`, `OPEN: 0`, `IN-PROGRESS: 0`). | `DONE-VERIFIED` |
+
+### Verification Results (Pass 22)
+- `./gradlew :app:testDebugUnitTest --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 36s`, **79/79 tests across 10 suites**, `0 failures, 0 errors, 0 skipped`; `PromptCraftAndProceduralTest` **6/6**)
+- `./gradlew :app:lintDebug --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 1m 49s`, **0 errors, 44 warnings, 0 hints** — `UseKtx` 2→0; sisa: `23 [GradleDependency]`, `9 [NewerVersionAvailable]`, `2 [AndroidGradlePluginVersion]`, `5 [IconLauncherShape]`, `3 [IconLocation]`, `2 [ApplySharedPref]` di `SecureKeyStore.kt`)
+- `./gradlew :app:assembleDebug --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 23s`, 39 actionable tasks: 3 executed, 36 up-to-date)
+- Static checks: **`STATIC_POLICY_CLEAN`**, **`ZERO_FORCE_UNWRAP`**, **`CODE_HYGIENE_CLEAN`**, **`FIRESTORE_TEST_SYNTAX_OK`**
+
+### Risiko Sisa & Batch Berikutnya
+- Seluruh item workspace (`OPEN: 0`, `IN-PROGRESS: 0`) selesai (`39 DONE-VERIFIED`).
+- `FP-020` (`firestore.test.js`) tetap `DONE-UNVERIFIED` sampai dijalankan di emulator Firestore (`FP-027`).
+- `FP-025`–`FP-033` tetap `BLOCKED-EXTERNAL`; **langkah berikutnya** adalah ekspor/rekonsiliasi perubahan workspace terhadap ref remote baru (`main = 3ed01d84...`, `integration = 4aa1f2aa...`) di repo ber-`.git`, menjalankan CI + `firestore.test.js` emulator, dan menguji APK + tombol diagnostik satu-klik di perangkat fisik **itel A70**.
+
+---
+
+# Pass 23 — 2027-01-01 (Batch `FP-050`..`FP-054`: Deep Algorithm, Concurrency, Provider Parity, SAF Export & GC Optimization Sweep)
+
+## Perubahan & Perbaikan Nyata
+| ID | File | Perubahan | Status |
+|---|---|---|---|
+| `FP-050` | `data/visual/PromptCraftEngine.kt`, `data/visual/VisualLexicon.kt`, `data/ai/GeminiService.kt` | Ganti `tokenize()` regex dengan char-scanner O(n); ubah `rankBrainItems()` ke single-pass `IndexedBrainDoc` (hapus 3× tokenisasi ulang & concat string); ekstrak `formatVarTag()`; precompute `cachedConflictMap` O(1) di `VisualLexiconEngine`; rapikan import & tambah double-checked `modelCache[key]` di `GeminiService.kt`. | `DONE-VERIFIED` |
+| `FP-051` | `data/visual/ProceduralAssetEngine.kt`, `data/ai/AudioEngine.kt` | `worleyEdge2d()` memakai 2× `sqrt` (dari `f1Sq`/`f2Sq`) alih-alih 9×; hoist `DEFAULT_PALETTES`, `GAME_PALETTES`, `Paint`, `Path`, `RectF` keluar dari loop render; packed ARGB inline; Fisher-Yates shuffle dengan `SeededRng`; HTML5 game memakai kolisi jarak kuadrat, overlay **PAUSED**, dan `audioCtx.resume()`. `AudioEngine`: hapus double `filterFiniteNotes`, tutup race cancellation `synthTrack`, guard `outputStream.flush()` saat batal, hoist `TWO_PI`, dan sederhanakan `stopMelody()`. | `DONE-VERIFIED` |
+| `FP-052` | `ui/ForgeViewModel.kt` | Perbaiki bug paritas provider: `runUnifiedForge()` kini melalui `runTextPrompt()` (menghormati `activeProviderId` kustom dan mencatat `modelUsed` sebenarnya); hoist `VISUAL_RUNTIME_KINDS`; ekstrak helper `formatProjectTitle()`, `saveAndFocusProject()`, dan `launchVaultTask()`. | `DONE-VERIFIED` |
+| `FP-053` | `ui/screens/CreateScreen.kt`, `ui/screens/HubScreen.kt`, `ui/components/CommonComponents.kt` | Tutup 3 bug false-success ekspor SAF (PNG, ZIP, HTML) saat `openOutputStream()` mengembalikan `null` atau `bmp.compress()` mengembalikan `false`; bungkus `saveWavLauncher` `openOutputStream` dalam `runCatching`; tambahkan `selectedPresetKey` ke `remember(...)` preview prompt; naikkan tag reload `WebViewPreviewDialog` ke `PromptCraftEngine.stableHash64(html)`. | `DONE-VERIFIED` |
+| `FP-054` | `PromptCraftAndProceduralTest.kt`, `README.md`, `RECONCILIATION_LEDGER.md`, `WORKLOG.md`, `STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md` | Tambah 2 tes regresi baru (`8/8`), sinkronkan SHA `FP-025` ke ref live 2027-01-01 (`3ed01d84...`, `4aa1f2aa...`), dan perbarui seluruh dokumentasi (`DONE-VERIFIED: 44`, `DONE-UNVERIFIED: 1`, `BLOCKED-EXTERNAL: 9`, `OPEN: 0`, `IN-PROGRESS: 0`). | `DONE-VERIFIED` |
+
+### Verification Results (Pass 23)
+- `./gradlew :app:testDebugUnitTest --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 1m 11s`, **81/81 tests across 10 suites**, `0 failures, 0 errors, 0 skipped`; `PromptCraftAndProceduralTest` **8/8**)
+- `./gradlew :app:lintDebug --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 2m 58s`, **0 errors, 44 warnings, 0 hints**, `lintReportDebug UP-TO-DATE`)
+- `./gradlew :app:assembleDebug --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 20s`, 39 actionable tasks: 3 executed, 36 up-to-date)
+- Static checks: **`STATIC_AND_FORCE_UNWRAP_CLEAN`**, **`FIRESTORE_TEST_SYNTAX_OK`**
+
+### Risiko Sisa & Batch Berikutnya
+- Tidak ada item `OPEN`/`IN-PROGRESS` tersisa di workspace (`DONE-VERIFIED: 44`).
+- `FP-020` (`firestore.test.js`) tetap `DONE-UNVERIFIED` sampai emulator Firestore tersedia (`FP-027`); `FP-025`–`FP-033` tetap `BLOCKED-EXTERNAL` (rekonsiliasi push/CI di repo ber-`.git` terhadap `3ed01d84...` & `4aa1f2aa...`, serta uji fisik **itel A70**).

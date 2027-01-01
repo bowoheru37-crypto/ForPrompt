@@ -75,7 +75,6 @@ import com.example.data.ProjectKind
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Switch
-import com.example.data.visual.VisualLexiconEngine
 import com.example.data.visual.VisualTier
 import com.example.ui.AppTab
 import com.example.ui.ForgeViewModel
@@ -99,7 +98,6 @@ fun StudioScreen(
     val visualTier by viewModel.visualTier.collectAsStateWithLifecycle()
     val selectedPresetKey by viewModel.selectedPresetKey.collectAsStateWithLifecycle()
     val scenePresets by viewModel.scenePresets.collectAsStateWithLifecycle()
-    val lexiconCount by viewModel.lexiconCount.collectAsStateWithLifecycle()
     val negativeEnabled by viewModel.lexiconNegativeEnabled.collectAsStateWithLifecycle()
 
     var promptText by remember { mutableStateOf("") }
@@ -301,11 +299,8 @@ fun StudioScreen(
             }
         }
 
-        // QEngine Visual Lexicon v2 Optimizer Card (Optimized for Itel A70 / Low-Entry Mobile)
+        // Visual Style & Performance Card
         item(key = "qengine_card") {
-            val runtimePlan = remember(visualTier, selectedPresetKey, scenePresets, lexiconCount) {
-                if (lexiconCount > 0) VisualLexiconEngine.planRuntime(viewModel.activeTags(), visualTier) else null
-            }
             ForgeCard(modifier = Modifier.widthIn(max = 760.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -323,9 +318,9 @@ fun StudioScreen(
                             modifier = Modifier.size(20.dp)
                         )
                         Column {
-                            Text("QEngine Visual Lexicon v2", style = MaterialTheme.typography.titleMedium)
+                            Text("Visual Style & Performance", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = "${lexiconCount} terms · GPU ${runtimePlan?.totalCost ?: 0}/${visualTier.gpuBudget} · ${visualTier.summary}",
+                                text = "${visualTier.label} · ${visualTier.summary}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -343,7 +338,7 @@ fun StudioScreen(
                         FilterChip(
                             selected = visualTier == tier,
                             onClick = { viewModel.setVisualTier(tier) },
-                            label = { Text("${tier.label} (${tier.gpuBudget})") },
+                            label = { Text(tier.label) },
                             modifier = Modifier.testTag("tier_chip_${tier.id}")
                         )
                     }
@@ -370,7 +365,7 @@ fun StudioScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Append negative quality guardrails",
+                        text = "Filter common visual artifacts",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

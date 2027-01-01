@@ -69,6 +69,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -85,8 +86,16 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Texture
 import com.example.data.io.WorkspaceBundleIo
-import com.example.data.visual.VisualLexiconEngine
+import com.example.data.visual.ArtStylePreset
+import com.example.data.visual.AssetRole
+import com.example.data.visual.CameraAngle
+import com.example.data.visual.Direction8
+import com.example.data.visual.GameGenre
+import com.example.data.visual.PromptCraftEngine
 import com.example.ui.AppTab
 import com.example.ui.ForgeViewModel
 import com.example.ui.GenState
@@ -205,6 +214,7 @@ private fun ImageLabSection(viewModel: ForgeViewModel) {
     val scope = rememberCoroutineScope()
     val imageState by viewModel.imageGenState.collectAsStateWithLifecycle()
     val visualTier by viewModel.visualTier.collectAsStateWithLifecycle()
+    val selectedPresetKey by viewModel.selectedPresetKey.collectAsStateWithLifecycle()
 
     var prompt by remember { mutableStateOf("") }
     var aspectRatio by remember { mutableStateOf("16:9") }
@@ -213,6 +223,11 @@ private fun ImageLabSection(viewModel: ForgeViewModel) {
     var refUri by remember { mutableStateOf<Uri?>(null) }
     var showPromptPreview by remember { mutableStateOf(false) }
     var fullscreenBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var selectedStyle by remember { mutableStateOf(ArtStylePreset.PHOTOREAL) }
+    var selectedRole by remember { mutableStateOf(AssetRole.SCENE) }
+    var selectedDir by remember { mutableStateOf(Direction8.SE) }
+    var selectedAngle by remember { mutableStateOf(CameraAngle.EYE_LEVEL) }
+    var variationSeed by remember { mutableLongStateOf(101L) }
 
     val ratios = listOf("1:1", "2:3", "3:2", "3:4", "4:3", "9:16", "16:9", "21:9")
     val sizes = listOf("1K", "2K", "4K")
@@ -228,10 +243,12 @@ private fun ImageLabSection(viewModel: ForgeViewModel) {
         if (destUri != null && bmp != null) {
             scope.launch(Dispatchers.IO) {
                 val ok = runCatching {
-                    context.contentResolver.openOutputStream(destUri)?.use { out ->
+                    val stream = context.contentResolver.openOutputStream(destUri)
+                        ?: return@runCatching false
+                    stream.use { out ->
                         bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
                     }
-                }.isSuccess
+                }.getOrDefault(false)
                 withContext(Dispatchers.Main) {
                     viewModel.showToast(if (ok) "Saved image PNG" else "Failed to save PNG")
                 }
@@ -239,13 +256,18 @@ private fun ImageLabSection(viewModel: ForgeViewModel) {
         }
     }
 
-    val optimizedPreview = remember(prompt, visualTier, showPromptPreview) {
+    val optimizedPreview = remember(prompt, visualTier, selectedPresetKey, showPromptPreview, selectedStyle, selectedRole, selectedDir, selectedAngle, variationSeed) {
         if (!showPromptPreview || prompt.isBlank()) null
-        else VisualLexiconEngine.selectVisualTerms(
-            scene = prompt.trim(),
-            tags = viewModel.activeTags(),
+        else PromptCraftEngine.buildImagePrompt(
+            userPrompt = prompt.trim(),
+            style = selectedStyle,
+            role = selectedRole,
+            direction = selectedDir,
+            angle = selectedAngle,
             tier = visualTier,
-            budgetChars = 1400
+            presetTags = viewModel.activeTags(),
+            seed = variationSeed,
+            includeNegative = true
         )
     }
 
@@ -272,11 +294,11 @@ private fun ImageLabSection(viewModel: ForgeViewModel) {
             Spacer(modifier = Modifier.height(6.dp))
             StatusPill(
                 icon = Icons.Rounded.Speed,
-                label = "QEngine ${visualTier.label} · 1400ch prompt optimizer",
+                label = "${selectedStyle.label} · ${selectedRole.label} · ${if (selectedRole == AssetRole.SPRITE_SHEET_8DIR) "All 8" else selectedDir.label} · ${selectedAngle.label}",
                 tint = MaterialTheme.colorScheme.tertiary
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Text("Instant Templates", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Templates", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(modifier = Modifier.height(4.dp))
             PromptTemplateStrip(IMAGE_TEMPLATES) { prompt = it }
 
@@ -284,25 +306,109 @@ private fun ImageLabSection(viewModel: ForgeViewModel) {
             OutlinedTextField(
                 value = prompt,
                 onValueChange = { prompt = it },
-                label = { Text("Image prompt or edit instruction") },
-                placeholder = { Text("Isometric floating cyber garden in rain, dramatic rim light") },
+                label = { Text("Describe your scene, character, or asset") },
+                placeholder = { Text("Cyberpunk samurai in rain, crisp silhouette") },
                 minLines = 3,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("image_prompt_input")
             )
 
+            Spacer(modifier = Modifier.height(8.dp))
+            Text("Style", style = MaterialTheme.typography.labelLarge)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ArtStylePreset.entries.forEach { st ->
+                    FilterChip(
+                        selected = selectedStyle == st,
+                        onClick = { selectedStyle = st },
+                        label = { Text(st.label, maxLines = 1) },
+                        modifier = Modifier.testTag("style_chip_${st.id}")
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            Text("Asset Type", style = MaterialTheme.typography.labelLarge)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                AssetRole.entries.forEach { role ->
+                    FilterChip(
+                        selected = selectedRole == role,
+                        onClick = {
+                            selectedRole = role
+                            if (role == AssetRole.SPRITE_SHEET_8DIR) selectedDir = Direction8.ALL_8
+                        },
+                        label = { Text(role.label, maxLines = 1) },
+                        modifier = Modifier.testTag("role_chip_${role.id}")
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            Text("Direction (8-Way Pose)", style = MaterialTheme.typography.labelLarge)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Direction8.entries.forEach { dir ->
+                    FilterChip(
+                        selected = (if (selectedRole == AssetRole.SPRITE_SHEET_8DIR) Direction8.ALL_8 else selectedDir) == dir,
+                        onClick = {
+                            selectedDir = dir
+                            if (dir == Direction8.ALL_8) selectedRole = AssetRole.SPRITE_SHEET_8DIR
+                        },
+                        label = { Text(dir.label, maxLines = 1) },
+                        modifier = Modifier.testTag("dir_chip_${dir.id}")
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            Text("Camera Angle", style = MaterialTheme.typography.labelLarge)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CameraAngle.entries.forEach { angle ->
+                    FilterChip(
+                        selected = selectedAngle == angle,
+                        onClick = { selectedAngle = angle },
+                        label = { Text(angle.label, maxLines = 1) },
+                        modifier = Modifier.testTag("angle_chip_${angle.id}")
+                    )
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                TextButton(
+                    onClick = {
+                        variationSeed = PromptCraftEngine.nextVariationSeed("ui_shuffle", prompt)
+                        viewModel.showToast("New creative variation ready")
+                    },
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("image_shuffle_button")
+                ) {
+                    Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("New Variation")
+                }
                 TextButton(
                     onClick = { showPromptPreview = !showPromptPreview },
                     modifier = Modifier.height(48.dp)
                 ) {
                     Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (showPromptPreview) "Hide QEngine Prompt" else "Preview Optimized Prompt")
+                    Text(if (showPromptPreview) "Hide Details" else "Preview Details")
                 }
             }
             AnimatedVisibility(visible = optimizedPreview != null) {
@@ -316,12 +422,12 @@ private fun ImageLabSection(viewModel: ForgeViewModel) {
                     ) {
                         Column(modifier = Modifier.padding(10.dp)) {
                             Text(
-                                text = "QEngine Optimized (${sel.prompt.length} chars · ${sel.terms.size} terms)",
+                                text = "Prepared Prompt · ${sel.variation.timeOfDay}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.tertiary
                             )
                             Spacer(modifier = Modifier.height(4.dp))
-                            Text(text = sel.prompt, style = MaterialTheme.typography.bodySmall)
+                            Text(text = sel.fullPrompt, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -382,7 +488,22 @@ private fun ImageLabSection(viewModel: ForgeViewModel) {
 
             Spacer(modifier = Modifier.height(12.dp))
             Button(
-                onClick = { viewModel.generateImage(prompt, aspectRatio, size, refUri, proModel) },
+                onClick = {
+                    val runSeed = PromptCraftEngine.nextVariationSeed("image_ui", prompt)
+                    variationSeed = runSeed
+                    viewModel.generateImage(
+                        prompt = prompt,
+                        aspectRatio = aspectRatio,
+                        size = size,
+                        referenceUri = refUri,
+                        proModel = proModel,
+                        style = selectedStyle,
+                        role = selectedRole,
+                        direction = selectedDir,
+                        angle = selectedAngle,
+                        variationSeed = runSeed
+                    )
+                },
                 enabled = imageState !is ImageGenState.Loading,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -391,7 +512,42 @@ private fun ImageLabSection(viewModel: ForgeViewModel) {
             ) {
                 Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Generate $size Image ($aspectRatio)")
+                Text("Generate $size ${if (selectedRole == AssetRole.SPRITE_SHEET_8DIR) "8-Dir Sheet" else "Image"}")
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        val runSeed = PromptCraftEngine.nextVariationSeed("loomis_ui", prompt)
+                        variationSeed = runSeed
+                        viewModel.generateOfflineLoomisSheet(prompt, selectedAngle, runSeed)
+                    },
+                    enabled = imageState !is ImageGenState.Loading,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("generate_offline_loomis_button")
+                ) {
+                    Icon(Icons.Rounded.GridView, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("8-Dir Guide", maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = {
+                        val runSeed = PromptCraftEngine.nextVariationSeed("texture_ui", prompt)
+                        variationSeed = runSeed
+                        viewModel.generateOfflineTextureSheet(prompt, runSeed)
+                    },
+                    enabled = imageState !is ImageGenState.Loading,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("generate_offline_texture_button")
+                ) {
+                    Icon(Icons.Rounded.Texture, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("PBR Texture", maxLines = 1)
+                }
             }
         }
 
@@ -503,6 +659,7 @@ private fun WebGameLabSection(viewModel: ForgeViewModel) {
     val visualTier by viewModel.visualTier.collectAsStateWithLifecycle()
     var prompt by remember { mutableStateOf("") }
     var isGame by remember { mutableStateOf(true) }
+    var selectedGenre by remember { mutableStateOf(GameGenre.ARCADE) }
 
     val uploadHtmlLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -555,13 +712,29 @@ private fun WebGameLabSection(viewModel: ForgeViewModel) {
             Spacer(modifier = Modifier.height(6.dp))
             StatusPill(
                 icon = Icons.Rounded.Speed,
-                label = "QEngine ${visualTier.label} · GPU budget ${visualTier.gpuBudget}",
+                label = "${visualTier.label} mobile profile · 60fps target",
                 tint = MaterialTheme.colorScheme.tertiary
             )
             Spacer(modifier = Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = isGame, onClick = { isGame = true }, label = { Text("HTML5 Game") })
                 FilterChip(selected = !isGame, onClick = { isGame = false }, label = { Text("Web App") })
+            }
+            if (isGame) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    GameGenre.entries.forEach { genre ->
+                        FilterChip(
+                            selected = selectedGenre == genre,
+                            onClick = { selectedGenre = genre },
+                            label = { Text(genre.label, maxLines = 1) },
+                            modifier = Modifier.testTag("genre_chip_${genre.id}")
+                        )
+                    }
+                }
             }
             Spacer(modifier = Modifier.height(8.dp))
             PromptTemplateStrip(if (isGame) GAME_TEMPLATES else WEB_TEMPLATES) { prompt = it }
@@ -582,17 +755,32 @@ private fun WebGameLabSection(viewModel: ForgeViewModel) {
                     .testTag("web_game_prompt_input")
             )
             Spacer(modifier = Modifier.height(12.dp))
-            Button(
-                onClick = { viewModel.generateWebOrGame(prompt, isGame) },
-                enabled = !state.isBusy,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("build_web_game_button")
-            ) {
-                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(if (isGame) "Build Playable Game" else "Build Web App")
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { viewModel.generateWebOrGame(prompt, isGame, selectedGenre) },
+                    enabled = !state.isBusy,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                        .testTag("build_web_game_button")
+                ) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (isGame) "AI ${selectedGenre.label}" else "Build Web App", maxLines = 1)
+                }
+                if (isGame) {
+                    OutlinedButton(
+                        onClick = { viewModel.generateOfflineGame(prompt, selectedGenre) },
+                        enabled = !state.isBusy,
+                        modifier = Modifier
+                            .height(50.dp)
+                            .testTag("build_offline_game_button")
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Offline", maxLines = 1)
+                    }
+                }
             }
 
             if (state is GenState.Success) {
@@ -654,9 +842,13 @@ private fun AudioMusicLabSection(viewModel: ForgeViewModel) {
     ) { uri ->
         if (uri != null) {
             scope.launch(Dispatchers.IO) {
-                val res = context.contentResolver.openOutputStream(uri)?.use { out ->
-                    viewModel.exportMusicWav(out)
-                } ?: Result.failure(IllegalStateException("Could not open output stream"))
+                val res = runCatching {
+                    val stream = context.contentResolver.openOutputStream(uri)
+                        ?: throw IllegalStateException("Could not open output stream")
+                    stream.use { out ->
+                        viewModel.exportMusicWav(out).getOrThrow()
+                    }
+                }
                 withContext(Dispatchers.Main) {
                     res.onSuccess { viewModel.showToast("Saved melody as WAV") }
                         .onFailure { viewModel.showToast(it.localizedMessage ?: "Failed to export WAV") }
@@ -806,19 +998,38 @@ private fun AudioMusicLabSection(viewModel: ForgeViewModel) {
                 ) {
                     Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Compose")
+                    Text("AI Compose", maxLines = 1)
                 }
-                if (score != null) {
+                OutlinedButton(
+                    onClick = { viewModel.generateOfflineMusic(input.ifBlank { "Ambient cyberpunk synth motif" }) },
+                    enabled = !state.isBusy,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("compose_offline_music_button")
+                ) {
+                    Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Offline", maxLines = 1)
+                }
+            }
+            if (score != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = { viewModel.togglePlayMusic() },
-                        modifier = Modifier.height(48.dp)
+                        modifier = Modifier.weight(1f).height(48.dp)
                     ) {
                         Icon(if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, contentDescription = "Play melody")
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(if (isPlaying) "Stop" else "Play")
                     }
-                    IconButton(onClick = { saveWavLauncher.launch("forge-melody.wav") }) {
+                    OutlinedButton(
+                        onClick = { saveWavLauncher.launch("forge-melody.wav") },
+                        modifier = Modifier.height(48.dp)
+                    ) {
                         Icon(Icons.Rounded.Download, contentDescription = "Download WAV")
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("WAV")
                     }
                 }
             }
@@ -844,9 +1055,9 @@ private fun VideoLabSection(viewModel: ForgeViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by viewModel.videoGenState.collectAsStateWithLifecycle()
-    val visualTier by viewModel.visualTier.collectAsStateWithLifecycle()
     var prompt by remember { mutableStateOf("") }
     var aspectRatio by remember { mutableStateOf("16:9") }
+    var cameraAngle by remember { mutableStateOf(CameraAngle.EYE_LEVEL) }
 
     val videoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -880,13 +1091,26 @@ private fun VideoLabSection(viewModel: ForgeViewModel) {
             Spacer(modifier = Modifier.height(6.dp))
             StatusPill(
                 icon = Icons.Rounded.Speed,
-                label = "QEngine ${visualTier.label} · 900ch storyboard optimizer",
+                label = "5-shot storyboard · ${cameraAngle.label} anchor",
                 tint = MaterialTheme.colorScheme.tertiary
             )
             Spacer(modifier = Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = aspectRatio == "16:9", onClick = { aspectRatio = "16:9" }, label = { Text("16:9 Landscape") })
                 FilterChip(selected = aspectRatio == "9:16", onClick = { aspectRatio = "9:16" }, label = { Text("9:16 Portrait") })
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CameraAngle.entries.forEach { ang ->
+                    FilterChip(
+                        selected = cameraAngle == ang,
+                        onClick = { cameraAngle = ang },
+                        label = { Text(ang.label, maxLines = 1) }
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(8.dp))
             PromptTemplateStrip(VIDEO_TEMPLATES) { prompt = it }
@@ -904,7 +1128,7 @@ private fun VideoLabSection(viewModel: ForgeViewModel) {
             Spacer(modifier = Modifier.height(12.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
-                    onClick = { viewModel.generateVideoStoryboard(prompt, aspectRatio) },
+                    onClick = { viewModel.generateVideoStoryboard(prompt, aspectRatio, cameraAngle) },
                     enabled = !state.isBusy,
                     modifier = Modifier.weight(1f).height(50.dp)
                 ) {

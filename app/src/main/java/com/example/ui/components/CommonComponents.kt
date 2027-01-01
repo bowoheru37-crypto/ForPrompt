@@ -72,6 +72,7 @@ import androidx.credentials.CredentialManager
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.core.onGoogleSignInClicked
+import com.example.data.visual.PromptCraftEngine
 import com.example.ui.GenState
 
 /**
@@ -573,12 +574,13 @@ fun WebViewPreviewDialog(
                             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                             settings.javaScriptCanOpenWindowsAutomatically = false
                             settings.setSupportMultipleWindows(false)
-                            tag = html.hashCode()
+                            val initialHash = PromptCraftEngine.stableHash64(html)
+                            tag = initialHash
                             loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
                         }
                     },
                     update = { wv ->
-                        val nextTag = html.hashCode()
+                        val nextTag = PromptCraftEngine.stableHash64(html)
                         if (wv.tag != nextTag) {
                             wv.tag = nextTag
                             wv.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)

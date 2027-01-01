@@ -103,6 +103,8 @@ object VisualLexiconEngine {
     @Volatile
     private var cachedConflicts: List<List<String>> = emptyList()
     @Volatile
+    private var cachedConflictMap: Map<String, Set<String>> = emptyMap()
+    @Volatile
     private var cachedPresets: List<ScenePreset> = emptyList()
     @Volatile
     private var loaded = false
@@ -178,11 +180,27 @@ object VisualLexiconEngine {
             }
 
                 cachedConflicts = parsedConflicts
+                cachedConflictMap = buildConflictMap(parsedConflicts)
                 cachedPresets = parsedPresets
                 cachedTerms = parsedTerms
                 loaded = true
             }
         }
+    }
+
+    internal fun buildConflictMap(groups: List<List<String>>): Map<String, Set<String>> {
+        if (groups.isEmpty()) return emptyMap()
+        val map = HashMap<String, MutableSet<String>>()
+        for (group in groups) {
+            if (group.size < 2) continue
+            for (id in group) {
+                val others = map.getOrPut(id) { HashSet() }
+                for (other in group) {
+                    if (other != id) others.add(other)
+                }
+            }
+        }
+        return map
     }
 
     /**
@@ -193,17 +211,20 @@ object VisualLexiconEngine {
         scene: String,
         tags: List<String>,
         tier: VisualTier,
-        budgetChars: Int = 900
+        budgetChars: Int = 900,
+        seed: Long = 0L
     ): VisualSelection {
         val tagSet = (tags + "all").map { it.lowercase() }.toSet()
         val trimmedScene = scene.trim()
+        val rng = if (seed != 0L) SeededRng(seed) else null
         val scored = cachedTerms
             .filter { it.modes[tier] != "o" && it.promptable }
             .map { term ->
                 val hits = term.tags.count { it in tagSet }
                 val relevance = if (hits == 0) 0.15 else 1.0 + hits * 0.6
                 val baseScore = (relevance * term.impact) / (term.cost + 1.0)
-                val finalScore = if (term.id in CORE_IDS) baseScore + 100.0 else baseScore
+                val jitter = if (rng != null && term.id !in CORE_IDS) (rng.nextDouble() * 3.2) else 0.0
+                val finalScore = if (term.id in CORE_IDS) baseScore + 100.0 else baseScore + jitter
                 term to finalScore
             }
             .sortedByDescending { it.second }
@@ -218,11 +239,7 @@ object VisualLexiconEngine {
             if (used + term.token.length + separatorLen > budgetChars && picked.isNotEmpty()) continue
             picked.add(term)
             used += term.token.length + separatorLen
-            cachedConflicts.forEach { group ->
-                if (term.id in group) {
-                    group.filter { it != term.id }.forEach { blocked.add(it) }
-                }
-            }
+            cachedConflictMap[term.id]?.let { blocked.addAll(it) }
         }
 
         val fake = mutableListOf<String>()

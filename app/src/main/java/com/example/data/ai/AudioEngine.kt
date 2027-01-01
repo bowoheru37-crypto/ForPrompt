@@ -76,7 +76,7 @@ class AudioEngine(context: Context) {
         val safeNotes = filterFiniteNotes(notesHz)
         if (safeNotes.isEmpty()) return@withContext
         val sampleRate = DEFAULT_SAMPLE_RATE
-        val pcmBytes = synthesizePcmBytes(safeNotes, bpm, sampleRate)
+        val pcmBytes = synthesizePcmBytesForSafeNotes(safeNotes, bpm, sampleRate)
         if (pcmBytes.isEmpty()) return@withContext
         val totalSamples = pcmBytes.size / 2
 
@@ -112,8 +112,17 @@ class AudioEngine(context: Context) {
             return@withContext
         }
 
-        synchronized(this@AudioEngine) {
-            synthTrack = track
+        val assigned = synchronized(this@AudioEngine) {
+            if (!isActive) {
+                false
+            } else {
+                synthTrack = track
+                true
+            }
+        }
+        if (!assigned) {
+            runCatching { track.release() }
+            return@withContext
         }
         try {
             val written = track.write(pcmBytes, 0, pcmBytes.size)
@@ -145,16 +154,12 @@ class AudioEngine(context: Context) {
         val track = synthTrack
         synthTrack = null
         if (track != null) {
-            try {
+            runCatching {
                 if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
                     track.stop()
                 }
-            } catch (_: Exception) {
             }
-            try {
-                track.release()
-            } catch (_: Exception) {
-            }
+            runCatching { track.release() }
         }
     }
 
@@ -166,7 +171,7 @@ class AudioEngine(context: Context) {
         val safeNotes = filterFiniteNotes(notesHz)
         if (safeNotes.isEmpty()) return@withContext
         val sampleRate = DEFAULT_SAMPLE_RATE
-        val pcmBytes = synthesizePcmBytes(safeNotes, bpm, sampleRate)
+        val pcmBytes = synthesizePcmBytesForSafeNotes(safeNotes, bpm, sampleRate)
         if (pcmBytes.isEmpty()) return@withContext
         outputStream.write(buildWavHeader(pcmBytes.size, sampleRate))
         var offset = 0
@@ -175,7 +180,9 @@ class AudioEngine(context: Context) {
             outputStream.write(pcmBytes, offset, len)
             offset += len
         }
-        outputStream.flush()
+        if (isActive) {
+            outputStream.flush()
+        }
     }
 
     @Synchronized
@@ -193,6 +200,7 @@ class AudioEngine(context: Context) {
         internal const val MAX_MELODY_NOTES = 64
         private const val MAX_TOTAL_SAMPLES = 2_000_000L
         private const val WAV_CHUNK_BYTES = 16_384
+        private const val TWO_PI = 2.0 * PI
 
         internal fun filterFiniteNotes(notesHz: List<Double>): List<Double> =
             notesHz.asSequence().filter { it.isFinite() }.take(MAX_MELODY_NOTES).toList()
@@ -201,8 +209,13 @@ class AudioEngine(context: Context) {
             notesHz: List<Double>,
             bpm: Int,
             sampleRate: Int = DEFAULT_SAMPLE_RATE
+        ): ByteArray = synthesizePcmBytesForSafeNotes(filterFiniteNotes(notesHz), bpm, sampleRate)
+
+        private fun synthesizePcmBytesForSafeNotes(
+            safeNotes: List<Double>,
+            bpm: Int,
+            sampleRate: Int
         ): ByteArray {
-            val safeNotes = filterFiniteNotes(notesHz)
             if (safeNotes.isEmpty() || sampleRate <= 0) return ByteArray(0)
             val beatSec = (60.0 / bpm.coerceIn(60, 180)) * 0.5
             val noteSamples = (sampleRate * beatSec).toInt().coerceAtLeast(1000)
@@ -212,7 +225,7 @@ class AudioEngine(context: Context) {
             val out = ByteArray(totalSamples * 2)
             val invAttack = 1.0 / (noteSamples * 0.08).coerceAtLeast(1.0)
             val invRelease = 1.0 / (noteSamples * 0.25).coerceAtLeast(1.0)
-            val twoPiOverSr = (2.0 * PI) / sampleRate
+            val twoPiOverSr = TWO_PI / sampleRate
             var byteIdx = 0
 
             for (freq in safeNotes) {
@@ -230,7 +243,7 @@ class AudioEngine(context: Context) {
                     out[byteIdx++] = (pcmVal and 0xFF).toByte()
                     out[byteIdx++] = ((pcmVal ushr 8) and 0xFF).toByte()
                     phase += phaseInc
-                    if (phase >= 2.0 * PI) phase -= 2.0 * PI
+                    if (phase >= TWO_PI) phase -= TWO_PI
                 }
             }
             return out

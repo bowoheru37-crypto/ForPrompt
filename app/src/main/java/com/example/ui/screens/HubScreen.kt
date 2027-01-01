@@ -132,10 +132,13 @@ fun HubScreen(
             scope.launch(Dispatchers.IO) {
                 val ok = runCatching {
                     val profileJson = viewModel.buildQEngineProfileJson()
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                    val stream = context.contentResolver.openOutputStream(uri)
+                        ?: return@runCatching false
+                    stream.use { out ->
                         DeployTemplates.writeProjectZip(out, codexTitle, codexCode, profileJson)
                     }
-                }.isSuccess
+                    true
+                }.getOrDefault(false)
                 withContext(Dispatchers.Main) {
                     if (ok) {
                         viewModel.recordDeployConfig(DeployTarget.WEB_ZIP, codexTitle, status = "EXPORTED")
@@ -178,10 +181,13 @@ fun HubScreen(
         if (uri != null) {
             scope.launch(Dispatchers.IO) {
                 val ok = runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                    val stream = context.contentResolver.openOutputStream(uri)
+                        ?: return@runCatching false
+                    stream.use { out ->
                         out.write(codexCode.toByteArray(Charsets.UTF_8))
                     }
-                }.isSuccess
+                    true
+                }.getOrDefault(false)
                 withContext(Dispatchers.Main) {
                     if (ok) {
                         viewModel.recordDeployConfig(DeployTarget.HTML_SINGLE, codexTitle, status = "EXPORTED")

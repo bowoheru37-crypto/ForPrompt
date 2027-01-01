@@ -49,6 +49,13 @@ import com.example.data.runtime.JsWasmSandboxRunner
 import com.example.data.runtime.PolyglotRuntimeEngine
 import com.example.data.runtime.RuntimeLanguage
 import com.example.data.runtime.RuntimeTemplates
+import com.example.data.visual.ArtStylePreset
+import com.example.data.visual.AssetRole
+import com.example.data.visual.CameraAngle
+import com.example.data.visual.Direction8
+import com.example.data.visual.GameGenre
+import com.example.data.visual.ProceduralAssetEngine
+import com.example.data.visual.PromptCraftEngine
 import com.example.data.visual.ScenePreset
 import com.example.data.visual.VisualLexiconEngine
 import com.example.data.visual.VisualTier
@@ -152,9 +159,18 @@ class ForgeViewModel(
         private const val MAX_INLINE_BYTES = 16 * 1024 * 1024
         private val TITLE_CLEAN_REGEX = Regex("[^A-Za-z0-9 ]")
         private val KEY_ID_REGEX = Regex("[^a-z0-9]+")
+        private val VISUAL_RUNTIME_KINDS = setOf(
+            ProjectKind.WEB_APP,
+            ProjectKind.GAME,
+            ProjectKind.MULTIMEDIA,
+            ProjectKind.VIDEO_STORYBOARD
+        )
 
         fun providerKeyId(name: String): String =
             name.lowercase().replace(KEY_ID_REGEX, "_")
+
+        private fun formatProjectTitle(rawPrompt: String, fallback: String, maxLen: Int = 40): String =
+            rawPrompt.take(maxLen).replace(TITLE_CLEAN_REGEX, "").trim().ifBlank { fallback }
 
         fun provideFactory(context: Context, userId: String): ViewModelProvider.Factory =
             viewModelFactory {
@@ -503,16 +519,17 @@ class ForgeViewModel(
     fun buildQEngineProfileJson(): String =
         VisualLexiconEngine.buildExportProfileJson(visualTier.value, activeTags())
 
-    private fun buildAiContextBlock(includeVisualRuntime: Boolean): String = buildString {
+    private fun buildAiContextBlock(includeVisualRuntime: Boolean, query: String = ""): String = buildString {
         val pinned = customInstruction.value.trim()
         if (pinned.isNotBlank()) {
             append("\n[User Custom Instruction]\n$pinned\n")
         }
         if (isPluginEnabled("tool://auto-brain")) {
-            append(gemini.buildBrainInjection(brainItems.value))
+            append(gemini.buildBrainInjection(brainItems.value, query = query))
         }
         if (includeVisualRuntime && VisualLexiconEngine.terms.isNotEmpty()) {
-            append(VisualLexiconEngine.formatRuntimeContextForAi(visualTier.value, activeTags()))
+            val tags = PromptCraftEngine.inferTagsFromPrompt(query, activeTags())
+            append(VisualLexiconEngine.formatRuntimeContextForAi(visualTier.value, tags))
         }
     }
 
@@ -555,57 +572,74 @@ class ForgeViewModel(
             _studioGenState.value = GenState.Loading
             try {
                 val brainCtx = buildAiContextBlock(
-                    includeVisualRuntime = kind in setOf(
-                        ProjectKind.WEB_APP,
-                        ProjectKind.GAME,
-                        ProjectKind.MULTIMEDIA,
-                        ProjectKind.VIDEO_STORYBOARD
-                    )
+                    includeVisualRuntime = kind in VISUAL_RUNTIME_KINDS,
+                    query = clean
                 )
+                val seed = PromptCraftEngine.nextVariationSeed("studio_${kind.name}", clean)
                 val instruction = when (kind) {
-                    ProjectKind.WEB_APP, ProjectKind.GAME ->
-                        "Return a complete, single-file responsive mobile-first HTML5 document (with inline CSS and JavaScript, no external paid APIs) that runs smoothly in Android WebView on low-end 720p phones. Use a sleek dark obsidian (#0B0E14) and cyan (#22D3EE) theme.$brainCtx"
-                    ProjectKind.MULTIMEDIA ->
-                        "Generate a complete multimedia production blueprint including: concept, visual moodboard prompts, audio/music direction, voiceover script, and a clean responsive HTML showcase card.$brainCtx"
-                    ProjectKind.VIDEO_STORYBOARD ->
-                        "Create a detailed frame-by-frame cinematic video storyboard with scene numbers, durations, camera movement, visual prompt, lighting, and narration script.$brainCtx"
-                    ProjectKind.AUDIO ->
-                        "Write a polished studio audio/podcast narration script with voice tone cues, pacing markers, and sound FX suggestions.$brainCtx"
-                    else ->
-                        "Deliver clean, well-structured, production-ready code and architecture guidance.$brainCtx"
+                    ProjectKind.GAME -> PromptCraftEngine.buildWebGameInstruction(clean, isGame = true, genre = GameGenre.ARCADE, tier = visualTier.value, seed = seed, brainContext = brainCtx)
+                    ProjectKind.WEB_APP -> PromptCraftEngine.buildWebGameInstruction(clean, isGame = false, genre = GameGenre.ARCADE, tier = visualTier.value, seed = seed, brainContext = brainCtx)
+                    ProjectKind.MULTIMEDIA -> {
+                        val crafted = PromptCraftEngine.buildImagePrompt(
+                            userPrompt = clean,
+                            style = ArtStylePreset.PHOTOREAL,
+                            role = AssetRole.SCENE,
+                            direction = Direction8.SE,
+                            angle = CameraAngle.EYE_LEVEL,
+                            tier = visualTier.value,
+                            presetTags = activeTags(),
+                            seed = seed,
+                            includeNegative = _lexiconNegativeEnabled.value
+                        )
+                        "Generate a cohesive multimedia blueprint: concept, key-art prompt (${crafted.fullPrompt}), audio/music mood & SFX cues, short voiceover script, and a clean responsive HTML showcase card.$brainCtx"
+                    }
+                    ProjectKind.VIDEO_STORYBOARD -> {
+                        val crafted = PromptCraftEngine.buildImagePrompt(
+                            userPrompt = clean,
+                            style = ArtStylePreset.PHOTOREAL,
+                            role = AssetRole.SCENE,
+                            direction = Direction8.SE,
+                            angle = CameraAngle.EYE_LEVEL,
+                            tier = visualTier.value,
+                            presetTags = activeTags(),
+                            seed = seed,
+                            includeNegative = _lexiconNegativeEnabled.value,
+                            budgetChars = 900
+                        )
+                        PromptCraftEngine.buildStoryboardInstruction(
+                            prompt = clean,
+                            aspectRatio = "16:9",
+                            angle = CameraAngle.EYE_LEVEL,
+                            tier = visualTier.value,
+                            visualPrompt = crafted.fullPrompt,
+                            negativePrompt = crafted.negativePrompt,
+                            seed = seed,
+                            brainContext = brainCtx
+                        )
+                    }
+                    ProjectKind.AUDIO -> PromptCraftEngine.buildAudioScriptInstruction(clean, twoSpeaker = false, seed = seed, brainContext = brainCtx)
+                    else -> PromptCraftEngine.buildCodeInstruction(clean, language = "source", tier = visualTier.value, seed = seed, brainContext = brainCtx)
                 }
 
-                val result = gemini.streamPrompt(
-                    prompt = clean,
-                    instructions = instruction,
-                    useSearch = false
-                ) { partial ->
+                val (result, modelUsed) = runTextPrompt(clean, instruction) { partial ->
                     _studioGenState.value = GenState.Streaming(partial)
                 }
                 if (result.isBlank()) {
                     _studioGenState.value = GenState.Error("Empty response received.")
                     return@launch
                 }
-                val finalCode = if (kind == ProjectKind.WEB_APP || kind == ProjectKind.GAME) {
-                    DeployTemplates.extractHtmlBlock(result)
-                } else result
-
-                val title = clean.take(40).replace(TITLE_CLEAN_REGEX, "").trim().ifBlank { kind.label }
-                val lang = if (kind == ProjectKind.WEB_APP || kind == ProjectKind.GAME) "html" else "markdown"
-                val saveRes = repository.saveProject(
+                val isHtmlKind = kind == ProjectKind.WEB_APP || kind == ProjectKind.GAME
+                val finalCode = if (isHtmlKind) DeployTemplates.extractHtmlBlock(result) else result
+                val title = formatProjectTitle(clean, kind.label)
+                saveAndFocusProject(
                     title = title,
                     kind = kind,
                     prompt = clean,
                     code = finalCode,
-                    language = lang,
-                    modelName = GeminiService.MODEL_HYDROGEN,
+                    language = if (isHtmlKind) "html" else "markdown",
+                    modelName = modelUsed,
                     tags = listOf(kind.label.lowercase())
                 )
-                saveRes.onSuccess { id ->
-                    _selectedProjectId.value = id
-                    _codexTitle.value = title
-                    _codexCode.value = finalCode
-                }
                 _studioGenState.value = GenState.Success(finalCode)
                 _toastMessage.value = "Saved '$title' to Studio & Codex"
             } catch (e: TimeoutCancellationException) {
@@ -639,6 +673,30 @@ class ForgeViewModel(
             apiKey = key,
             modelBadge = "${conn.name}: $model"
         )
+    }
+
+    private suspend fun saveAndFocusProject(
+        title: String,
+        kind: ProjectKind,
+        prompt: String,
+        code: String,
+        language: String,
+        modelName: String,
+        tags: List<String>
+    ) {
+        repository.saveProject(
+            title = title,
+            kind = kind,
+            prompt = prompt,
+            code = code,
+            language = language,
+            modelName = modelName,
+            tags = tags
+        ).onSuccess { id ->
+            _selectedProjectId.value = id
+            _codexTitle.value = title
+            _codexCode.value = code
+        }
     }
 
     private suspend fun runTextPrompt(
@@ -699,7 +757,7 @@ class ForgeViewModel(
             )
 
             try {
-                val sysRole = _selectedRole.value.systemPrompt + buildAiContextBlock(includeVisualRuntime = false)
+                val sysRole = _selectedRole.value.systemPrompt + buildAiContextBlock(includeVisualRuntime = false, query = promptText)
 
                 val reply = if (customProvider != null) {
                     val out = integrations.chatCompletion(
@@ -773,13 +831,18 @@ class ForgeViewModel(
         }
     }
 
-    // --- Image Generation (Nano Banana) ---
+    // --- Image Generation (Nano Banana + Loomis & 8-Direction Studio) ---
     fun generateImage(
         prompt: String,
         aspectRatio: String,
         size: String,
         referenceUri: Uri? = null,
-        proModel: Boolean = false
+        proModel: Boolean = false,
+        style: ArtStylePreset = ArtStylePreset.PHOTOREAL,
+        role: AssetRole = AssetRole.SCENE,
+        direction: Direction8 = Direction8.SE,
+        angle: CameraAngle = CameraAngle.EYE_LEVEL,
+        variationSeed: Long? = null
     ) {
         if (_imageGenState.value is ImageGenState.Loading) return
         val clean = prompt.trim()
@@ -791,16 +854,23 @@ class ForgeViewModel(
             _imageGenState.value = ImageGenState.Loading
             try {
                 val refBitmap = referenceUri?.let { loadScaledBitmap(it) }
-                val selection = VisualLexiconEngine.selectVisualTerms(
-                    scene = clean,
-                    tags = activeTags(),
+                val seed = PromptCraftEngine.nextVariationSeed("image", clean, variationSeed)
+                val crafted = PromptCraftEngine.buildImagePrompt(
+                    userPrompt = clean,
+                    style = style,
+                    role = role,
+                    direction = direction,
+                    angle = angle,
                     tier = visualTier.value,
+                    presetTags = activeTags(),
+                    seed = seed,
+                    includeNegative = _lexiconNegativeEnabled.value,
                     budgetChars = 1400
                 )
                 val finalPrompt = buildString {
-                    append(selection.prompt)
-                    if (_lexiconNegativeEnabled.value && selection.negativePrompt.isNotBlank()) {
-                        append("\nAvoid: ${selection.negativePrompt}")
+                    append(crafted.fullPrompt)
+                    if (_lexiconNegativeEnabled.value && crafted.negativePrompt.isNotBlank()) {
+                        append("\nAvoid: ${crafted.negativePrompt}")
                     }
                 }
                 val generated = gemini.createImage(
@@ -815,12 +885,12 @@ class ForgeViewModel(
                     title = clean.take(40).ifBlank { "Generated Image" },
                     kind = ProjectKind.IMAGE,
                     prompt = clean,
-                    code = "Image generated ($aspectRatio · $size · QEngine ${visualTier.value.label})\nModel: ${generated.modelId}\nOptimized Prompt:\n$finalPrompt",
+                    code = "Image generated ($aspectRatio · $size · ${style.label} · ${role.label} · ${direction.label} · ${angle.label})\nModel: ${generated.modelId}\nSeed: $seed\nPrompt:\n$finalPrompt",
                     language = "markdown",
                     aspectRatio = aspectRatio,
                     resolution = size,
                     modelName = generated.modelId,
-                    tags = listOf("image", aspectRatio, size, visualTier.value.id)
+                    tags = listOf("image", style.id, role.id, direction.id, visualTier.value.id)
                 )
             } catch (e: TimeoutCancellationException) {
                 _imageGenState.value = ImageGenState.Error("Image generation timed out after 60 seconds.")
@@ -833,8 +903,53 @@ class ForgeViewModel(
         }
     }
 
+    fun generateOfflineLoomisSheet(prompt: String, angle: CameraAngle, variationSeed: Long? = null) {
+        if (_imageGenState.value is ImageGenState.Loading) return
+        val label = prompt.trim().ifBlank { "Character Turnaround" }
+        viewModelScope.launch {
+            _imageGenState.value = ImageGenState.Loading
+            try {
+                val seed = PromptCraftEngine.nextVariationSeed("loomis8", label, variationSeed)
+                val bmp = withContext(Dispatchers.Default) {
+                    ProceduralAssetEngine.renderLoomis8DirSheetBitmap(label, angle, seed)
+                }
+                _imageGenState.value = ImageGenState.Success(bmp, "$label · 8-Dir Loomis (${angle.label})", "16:9", "Sheet")
+                _toastMessage.value = "Offline 8-direction Loomis sheet ready"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _imageGenState.value = ImageGenState.Error(e.localizedMessage ?: "Failed to render 8-direction sheet.")
+            }
+        }
+    }
+
+    fun generateOfflineTextureSheet(prompt: String, variationSeed: Long? = null) {
+        if (_imageGenState.value is ImageGenState.Loading) return
+        val label = prompt.trim().ifBlank { "Procedural Surface" }
+        viewModelScope.launch {
+            _imageGenState.value = ImageGenState.Loading
+            try {
+                val seed = PromptCraftEngine.nextVariationSeed("texture", label, variationSeed)
+                val bmp = withContext(Dispatchers.Default) {
+                    ProceduralAssetEngine.renderTextureSheetBitmap(label, seed, size = 192)
+                }
+                _imageGenState.value = ImageGenState.Success(bmp, "$label · PBR Texture Atlas", "1:1", "PBR")
+                _toastMessage.value = "Offline PBR texture atlas ready"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _imageGenState.value = ImageGenState.Error(e.localizedMessage ?: "Failed to generate texture atlas.")
+            }
+        }
+    }
+
     // --- Web & Game Builder ---
-    fun generateWebOrGame(prompt: String, isGame: Boolean) {
+    fun generateWebOrGame(
+        prompt: String,
+        isGame: Boolean,
+        genre: GameGenre = GameGenre.ARCADE,
+        variationSeed: Long? = null
+    ) {
         if (_webGenState.value.isBusy) return
         val clean = prompt.trim()
         if (clean.isEmpty()) {
@@ -844,32 +959,31 @@ class ForgeViewModel(
         viewModelScope.launch {
             _webGenState.value = GenState.Loading
             try {
-                val brainCtx = buildAiContextBlock(includeVisualRuntime = true)
+                val brainCtx = buildAiContextBlock(includeVisualRuntime = true, query = clean)
                 val kind = if (isGame) ProjectKind.GAME else ProjectKind.WEB_APP
-                val instructions = if (isGame) {
-                    "Generate a complete playable single-file HTML5 Canvas mobile game with touch controls, score counter, restart button, smooth 60fps loop optimized for low-entry 720p Android GPUs, and polished dark neon aesthetics. Output valid HTML only.$brainCtx"
-                } else {
-                    "Generate a complete single-file responsive mobile web application with inline CSS and interactive JavaScript, sleek obsidian/cyan aesthetic, lightweight DOM, and clean UX. Output valid HTML only.$brainCtx"
-                }
+                val seed = PromptCraftEngine.nextVariationSeed(if (isGame) "game" else "web", clean, variationSeed)
+                val instructions = PromptCraftEngine.buildWebGameInstruction(
+                    prompt = clean,
+                    isGame = isGame,
+                    genre = genre,
+                    tier = visualTier.value,
+                    seed = seed,
+                    brainContext = brainCtx
+                )
                 val (raw, modelUsed) = runTextPrompt(clean, instructions) { partial ->
                     _webGenState.value = GenState.Streaming(partial)
                 }
                 val html = DeployTemplates.extractHtmlBlock(raw)
-                val title = clean.take(40).replace(TITLE_CLEAN_REGEX, "").trim().ifBlank { kind.label }
-                val res = repository.saveProject(
+                val title = formatProjectTitle(clean, kind.label)
+                saveAndFocusProject(
                     title = title,
                     kind = kind,
                     prompt = clean,
                     code = html,
                     language = "html",
                     modelName = modelUsed,
-                    tags = listOf(if (isGame) "game" else "web", "html5")
+                    tags = listOf(if (isGame) "game" else "web", genre.id, "html5")
                 )
-                res.onSuccess { id ->
-                    _selectedProjectId.value = id
-                    _codexTitle.value = title
-                    _codexCode.value = html
-                }
                 _webGenState.value = GenState.Success(html)
                 _toastMessage.value = "Ready! Tap Preview to run '$title'"
             } catch (e: TimeoutCancellationException) {
@@ -879,6 +993,36 @@ class ForgeViewModel(
             } catch (e: Exception) {
                 Log.e(TAG, "Web/Game generation failed", e)
                 _webGenState.value = GenState.Error(gemini.formatErrorMessage(e, "Failed to build app."))
+            }
+        }
+    }
+
+    fun generateOfflineGame(prompt: String, genre: GameGenre, variationSeed: Long? = null) {
+        if (_webGenState.value.isBusy) return
+        val label = prompt.trim().ifBlank { "${genre.label} Pulse" }
+        viewModelScope.launch {
+            _webGenState.value = GenState.Loading
+            try {
+                val seed = PromptCraftEngine.nextVariationSeed("game_offline", label, variationSeed)
+                val html = withContext(Dispatchers.Default) {
+                    ProceduralAssetEngine.buildProceduralGameHtml(genre, label, seed)
+                }
+                val title = formatProjectTitle(label, genre.label, maxLen = 36)
+                saveAndFocusProject(
+                    title = title,
+                    kind = ProjectKind.GAME,
+                    prompt = label,
+                    code = html,
+                    language = "html",
+                    modelName = "procedural-engine",
+                    tags = listOf("game", genre.id, "offline")
+                )
+                _webGenState.value = GenState.Success(html)
+                _toastMessage.value = "Offline ${genre.label} game ready! Tap Preview"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _webGenState.value = GenState.Error(e.localizedMessage ?: "Offline game build failed.")
             }
         }
     }
@@ -904,11 +1048,9 @@ class ForgeViewModel(
         viewModelScope.launch {
             _audioGenState.value = GenState.Loading
             try {
-                val style = if (twoSpeaker) {
-                    "Write a natural two-speaker dialogue podcast/voiceover script with Host A and Host B lines."
-                } else {
-                    "Write a crisp, expressive single-narrator voiceover script ready for Text-to-Speech playback."
-                }
+                val seed = PromptCraftEngine.nextVariationSeed("audio", clean)
+                val brainCtx = buildAiContextBlock(includeVisualRuntime = false, query = clean)
+                val style = PromptCraftEngine.buildAudioScriptInstruction(clean, twoSpeaker, seed, brainCtx)
                 val (result, modelUsed) = runTextPrompt(clean, style) { partial ->
                     _audioGenState.value = GenState.Streaming(partial)
                 }
@@ -988,6 +1130,44 @@ class ForgeViewModel(
         }
     }
 
+    fun generateOfflineMusic(prompt: String, variationSeed: Long? = null) {
+        if (_audioGenState.value.isBusy) return
+        val label = prompt.trim().ifBlank { "Studio Synth Sketch" }
+        viewModelScope.launch {
+            _audioGenState.value = GenState.Loading
+            try {
+                val seed = PromptCraftEngine.nextVariationSeed("music_offline", label, variationSeed)
+                val score = withContext(Dispatchers.Default) {
+                    ProceduralAssetEngine.composeOfflineMusicScore(label, seed)
+                }
+                _musicScore.value = score
+                val text = """
+                    Title: ${score.title}
+                    Key: ${score.key} · ${score.bpm} BPM · ${score.mood}
+                    Chords: ${score.chords}
+
+                    ABC Notation:
+                    ${score.abcNotation}
+                """.trimIndent()
+                _audioGenState.value = GenState.Success(text)
+                repository.saveProject(
+                    title = score.title,
+                    kind = ProjectKind.MUSIC_SCORE,
+                    prompt = label,
+                    code = text,
+                    language = "abc",
+                    modelName = "procedural-music",
+                    tags = listOf("music", score.key, "offline")
+                )
+                _toastMessage.value = "Offline melody composed (${score.key} · ${score.bpm} BPM)"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _audioGenState.value = GenState.Error(e.localizedMessage ?: "Offline composition failed.")
+            }
+        }
+    }
+
     fun togglePlayMusic() {
         val score = _musicScore.value ?: return
         if (_isPlayingMusic.value) {
@@ -1040,23 +1220,42 @@ class ForgeViewModel(
         }
     }
 
-    fun generateVideoStoryboard(prompt: String, aspectRatio: String) {
+    fun generateVideoStoryboard(
+        prompt: String,
+        aspectRatio: String,
+        angle: CameraAngle = CameraAngle.EYE_LEVEL,
+        variationSeed: Long? = null
+    ) {
         if (_videoGenState.value.isBusy) return
         val clean = prompt.trim()
         if (clean.isEmpty()) return
         viewModelScope.launch {
             _videoGenState.value = GenState.Loading
             try {
-                val visual = VisualLexiconEngine.selectVisualTerms(
-                    scene = clean,
-                    tags = activeTags(),
+                val seed = PromptCraftEngine.nextVariationSeed("video", clean, variationSeed)
+                val crafted = PromptCraftEngine.buildImagePrompt(
+                    userPrompt = clean,
+                    style = ArtStylePreset.PHOTOREAL,
+                    role = AssetRole.SCENE,
+                    direction = Direction8.SE,
+                    angle = angle,
                     tier = visualTier.value,
+                    presetTags = activeTags(),
+                    seed = seed,
+                    includeNegative = _lexiconNegativeEnabled.value,
                     budgetChars = 900
                 )
-                val ctxBlock = buildAiContextBlock(includeVisualRuntime = true)
-                val instruction = "Create a cinematic frame-by-frame video storyboard formatted for $aspectRatio video. " +
-                    "Include 5 shots with Duration, Camera Motion, Lighting, On-Screen Action, Narration, and an Image Generation Prompt for each frame. " +
-                    "Apply QEngine visual direction (900-char prompt budget): ${visual.prompt}. Avoid: ${visual.negativePrompt}.$ctxBlock"
+                val ctxBlock = buildAiContextBlock(includeVisualRuntime = true, query = clean)
+                val instruction = PromptCraftEngine.buildStoryboardInstruction(
+                    prompt = clean,
+                    aspectRatio = aspectRatio,
+                    angle = angle,
+                    tier = visualTier.value,
+                    visualPrompt = crafted.fullPrompt,
+                    negativePrompt = crafted.negativePrompt,
+                    seed = seed,
+                    brainContext = ctxBlock
+                )
                 val (out, modelUsed) = runTextPrompt(clean, instruction) { partial ->
                     _videoGenState.value = GenState.Streaming(partial)
                 }
@@ -1128,13 +1327,14 @@ class ForgeViewModel(
         viewModelScope.launch {
             _codexAiState.value = GenState.Loading
             try {
-                val ctx = buildAiContextBlock(includeVisualRuntime = true)
-                val fullPrompt = """
-                    User request: $clean
-                    Current file ($currentTitle):
-                    $current
-                    Produce a complete, clean, working single-file output optimized for mobile on low-entry devices. Return the updated file only.$ctx
-                """.trimIndent()
+                val ctx = buildAiContextBlock(includeVisualRuntime = true, query = clean)
+                val langLabel = detectCodeLanguage(currentTitle, current)
+                val fullPrompt = PromptCraftEngine.buildCodeInstruction(
+                    prompt = clean,
+                    language = langLabel,
+                    tier = visualTier.value,
+                    brainContext = ctx
+                ) + "\n\nCurrent file ($currentTitle):\n$current"
                 val (out, _) = runTextPrompt(fullPrompt) { partial ->
                     _codexAiState.value = GenState.Streaming(partial)
                 }
@@ -1832,39 +2032,38 @@ class ForgeViewModel(
         }
     }
 
-    fun rotateMasterVaultKey() {
+    private fun launchVaultTask(action: () -> String) {
         if (_vaultBusy.value) return
         viewModelScope.launch {
             _vaultBusy.value = true
             try {
-                val ok = withContext(Dispatchers.IO) { keyStore.rotateKey() }
-                _vaultHealth.value = withContext(Dispatchers.IO) { keyStore.inspectVaultHealth() }
-                _toastMessage.value = if (ok) {
-                    "Master Keystore key rotated cleanly"
-                } else {
-                    "Key rotation skipped; previous key & secrets preserved"
+                val message = withContext(Dispatchers.IO) {
+                    val text = action()
+                    _vaultHealth.value = keyStore.inspectVaultHealth()
+                    text
                 }
+                _toastMessage.value = message
             } finally {
                 _vaultBusy.value = false
             }
         }
     }
 
-    fun purgeOrphanedVaultKeys() {
-        if (_vaultBusy.value) return
-        viewModelScope.launch {
-            _vaultBusy.value = true
-            try {
-                val removed = withContext(Dispatchers.IO) { keyStore.purgeUnreadableEntries() }
-                _vaultHealth.value = withContext(Dispatchers.IO) { keyStore.inspectVaultHealth() }
-                _toastMessage.value = if (removed > 0) {
-                    "Purged $removed unreadable vault entr${if (removed == 1) "y" else "ies"}"
-                } else {
-                    "No unreadable entries removed"
-                }
-            } finally {
-                _vaultBusy.value = false
-            }
+    fun rotateMasterVaultKey() = launchVaultTask {
+        val ok = keyStore.rotateKey()
+        if (ok) {
+            "Master Keystore key rotated cleanly"
+        } else {
+            "Key rotation skipped; previous key & secrets preserved"
+        }
+    }
+
+    fun purgeOrphanedVaultKeys() = launchVaultTask {
+        val removed = keyStore.purgeUnreadableEntries()
+        if (removed > 0) {
+            "Purged $removed unreadable vault entr${if (removed == 1) "y" else "ies"}"
+        } else {
+            "No unreadable entries removed"
         }
     }
 

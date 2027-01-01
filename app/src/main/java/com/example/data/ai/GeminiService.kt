@@ -5,11 +5,13 @@ import android.util.Log
 import com.example.data.AiMode
 import com.example.data.CachedBrainItemEntity
 import com.example.data.MusicScoreResult
+import com.example.data.visual.PromptCraftEngine
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.AspectRatio
 import com.google.firebase.ai.type.Content
+import com.google.firebase.ai.type.GenerateContentResponse
 import com.google.firebase.ai.type.ImageConfig
 import com.google.firebase.ai.type.ImagePart
 import com.google.firebase.ai.type.ImageSize
@@ -27,6 +29,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 
@@ -110,6 +113,7 @@ class GeminiService {
             tools = if (groundWithSearch) listOf(Tool.googleSearch()) else null
         )
         synchronized(modelCacheLock) {
+            modelCache[key]?.let { return it }
             modelCache[key] = created
         }
         return created
@@ -192,12 +196,20 @@ class GeminiService {
         return withTimeout(FALLBACK_BUDGET_MS) { call(backup) }
     }
 
-    fun buildBrainInjection(items: List<CachedBrainItemEntity>): String {
-        val enabled = items.filter { it.enabled && it.content.isNotBlank() }.take(12)
-        if (enabled.isEmpty()) return ""
+    fun buildBrainInjection(
+        items: List<CachedBrainItemEntity>,
+        query: String = "",
+        maxItems: Int = 8
+    ): String {
+        val ranked = PromptCraftEngine.rankBrainItems(
+            items = items,
+            query = query,
+            maxItems = maxItems
+        )
+        if (ranked.isEmpty()) return ""
         return buildString {
-            append("\n\nActive Knowledge, Memory & Skills:\n")
-            for (entry in enabled) {
+            append("\n\nRelevant Knowledge, Memory & Skills:\n")
+            for (entry in ranked) {
                 val line = "- [${entry.category}] ${entry.title.trim()}: ${entry.content.trim().take(500)}\n"
                 if (length + line.length > MAX_BRAIN_CHARS) break
                 append(line)
@@ -245,7 +257,7 @@ class GeminiService {
     }
 
     private suspend fun collectStreamText(
-        stream: kotlinx.coroutines.flow.Flow<com.google.firebase.ai.type.GenerateContentResponse>,
+        stream: Flow<GenerateContentResponse>,
         onPartial: (String) -> Unit
     ): String {
         val buffer = StringBuilder()

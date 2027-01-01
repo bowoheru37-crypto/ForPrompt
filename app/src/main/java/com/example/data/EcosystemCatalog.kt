@@ -56,6 +56,12 @@ object EcosystemCatalog {
             title = "Clean Code & Security Standard",
             content = "Never hardcode API keys or export raw secrets in backups/Firestore. Validate inputs, bound file/memory sizes, prevent Zip-Slip, tear down WebViews cleanly, avoid dead code, and use zero-permission Android SAF / Photo Picker.",
             tags = listOf("security", "clean-code", "play-policy")
+        ),
+        EcosystemBrainSeed(
+            category = BrainCategory.KNOWLEDGE,
+            title = "Loomis & 8-Dir Game Asset Craft",
+            content = "For characters and sprites, apply Andrew Loomis cranial sphere/side-plane/brow-nose-chin thirds, ribcage-pelvis contrapposto, planar light-vs-shadow separation, and locked 8-direction compass turnarounds (N 0°, NE 45°, E 90°, SE 135°, S 180°, SW 225°, W 270°, NW 315°) matched to camera pitch & focal lens.",
+            tags = listOf("loomis", "character", "portrait", "sprite", "8-dir", "camera", "game", "asset")
         )
     )
 
