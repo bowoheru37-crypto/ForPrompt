@@ -188,8 +188,6 @@ jobs:
           project = config.get("project_info")
           if not isinstance(project, dict) or not isinstance(project.get("project_id"), str) or not project["project_id"]:
               raise SystemExit("Firebase Android config is missing project_info.project_id.")
-          if not isinstance(project.get("mobilesdk_app_id"), str) or not project["mobilesdk_app_id"]:
-              raise SystemExit("Firebase Android config is missing project_info.mobilesdk_app_id.")
 
           expected_app_id = os.environ["EXPECTED_APP_ID"]
           clients = config.get("client")
@@ -206,6 +204,10 @@ jobs:
               raise SystemExit(
                   f"Firebase Android config has no client matching applicationId {expected_app_id}."
               )
+
+          client_info = matching_clients[0]["client_info"]
+          if not isinstance(client_info.get("mobilesdk_app_id"), str) or not client_info["mobilesdk_app_id"]:
+              raise SystemExit("Firebase Android config is missing client_info.mobilesdk_app_id.")
 
           api_keys = matching_clients[0].get("api_key")
           if not isinstance(api_keys, list) or not any(
