@@ -140,34 +140,87 @@ jobs:
             echo "::notice::.github/scripts/tests/test-ensure-debug-app-installed.sh not present in this revision; skipping."
           fi
 
-      - name: Materialize optional Firebase Android config from secret
+      - name: Materialize and validate optional Firebase Android config
         env:
           FIREBASE_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_BASE64 }}
         shell: bash
         run: |
           set -euo pipefail
+          config_path="app/google-services.json"
+          config_source="repository"
           if [ -n "$FIREBASE_GOOGLE_SERVICES_JSON_BASE64" ]; then
             mkdir -p app
             tmp_cfg="$(mktemp)"
             trap 'rm -f "$tmp_cfg"' EXIT
             printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > "$tmp_cfg"
-            python3 -m json.tool "$tmp_cfg" > /dev/null
-            mv "$tmp_cfg" app/google-services.json
-            chmod 600 app/google-services.json
-            echo "Validated Firebase Android config supplied through Actions secret."
-          else
-            echo "::notice::No Firebase Actions secret supplied; continuing with repository config."
+            mv "$tmp_cfg" "$config_path"
+            chmod 600 "$config_path"
+            config_source="GitHub Actions secret"
           fi
 
-      - name: Validate optional Firebase Android configuration task (when defined)
-        shell: bash
-        run: |
-          set -euo pipefail
-          if grep -q 'verifyFirebaseAndroidConfiguration' app/build.gradle.kts; then
-            # Marked notCompatibleWithConfigurationCache because it reads an operator-supplied local JSON file.
-            ./gradlew --no-daemon --no-configuration-cache :app:verifyFirebaseAndroidConfiguration
+          if [ -f "$config_path" ]; then
+            expected_app_id="$(python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          build_file = Path("app/build.gradle.kts").read_text(encoding="utf-8")
+          matches = re.findall(r'applicationId\\s*=\\s*"([^"]+)"', build_file)
+          if len(matches) != 1:
+              raise SystemExit(
+                  f"Expected exactly one applicationId in app/build.gradle.kts; found {len(matches)}."
+              )
+          print(matches[0])
+          PY
+          )"
+            export EXPECTED_APP_ID="$expected_app_id"
+            python3 - "$config_path" <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+          try:
+              config = json.loads(path.read_text(encoding="utf-8"))
+          except (OSError, json.JSONDecodeError) as exc:
+              raise SystemExit(f"Firebase Android config is not valid JSON: {exc}")
+
+          project = config.get("project_info")
+          if not isinstance(project, dict) or not isinstance(project.get("project_id"), str) or not project["project_id"]:
+              raise SystemExit("Firebase Android config is missing project_info.project_id.")
+          if not isinstance(project.get("mobilesdk_app_id"), str) or not project["mobilesdk_app_id"]:
+              raise SystemExit("Firebase Android config is missing project_info.mobilesdk_app_id.")
+
+          expected_app_id = os.environ["EXPECTED_APP_ID"]
+          clients = config.get("client")
+          if not isinstance(clients, list):
+              raise SystemExit("Firebase Android config is missing the client array.")
+          matching_clients = [
+              client for client in clients
+              if isinstance(client, dict)
+              and isinstance(client.get("client_info"), dict)
+              and isinstance(client["client_info"].get("android_client_info"), dict)
+              and client["client_info"]["android_client_info"].get("package_name") == expected_app_id
+          ]
+          if not matching_clients:
+              raise SystemExit(
+                  f"Firebase Android config has no client matching applicationId {expected_app_id}."
+              )
+
+          api_keys = matching_clients[0].get("api_key")
+          if not isinstance(api_keys, list) or not any(
+              isinstance(item, dict) and isinstance(item.get("current_key"), str) and item["current_key"]
+              for item in api_keys
+          ):
+              raise SystemExit("Firebase Android config has no current API key for the matching client.")
+          print(
+              f"Firebase Android config validated for applicationId {expected_app_id} "
+              f"(project {project['project_id']})."
+          )
+          PY
+            echo "Firebase Android config source: $config_source."
           else
-            echo "::notice:::app:verifyFirebaseAndroidConfiguration task not defined in app/build.gradle.kts; skipping."
+            echo "::notice::No Firebase Android config supplied; Firebase-connected runtime checks are unavailable in this run. Gradle uses the configured missing-config WARN policy."
           fi
 
       - name: Generate ephemeral debug keystore (idempotent)
@@ -198,34 +251,41 @@ jobs:
       - name: Verify release signing fails closed without secrets
         shell: bash
         run: |
-          set -uo pipefail
+          set -euo pipefail
           strict_msg="Release signing is not configured."
           has_custom_guard="false"
           if grep -Fq "$strict_msg" app/build.gradle.kts; then
             has_custom_guard="true"
           fi
+
           for task in :app:assembleRelease :app:bundleRelease; do
-            output="$(env -u KEYSTORE_PATH -u STORE_PASSWORD -u KEY_PASSWORD -u KEY_ALIAS ./gradlew --no-daemon --no-configuration-cache "$task" 2>&1)"
-            status=$?
-            if [ "$status" -eq 0 ]; then
-              printf '%s\n' "$output"
+            # A non-zero Gradle result is expected here. Keep the command in an if-condition
+            # so Bash errexit does not terminate before its status and output are inspected.
+            if output="$(env -u KEYSTORE_PATH -u STORE_PASSWORD -u KEY_PASSWORD -u KEY_ALIAS ./gradlew --no-daemon --no-configuration-cache "$task" 2>&1)"; then
+              printf '%s\\n' "$output"
               echo "::error::$task unexpectedly succeeded without release signing secrets."
+              exit 1
+            else
+              status=$?
+            fi
+
+            if [ "$status" -eq 0 ]; then
+              echo "::error::$task returned an inconsistent release-signing status."
               exit 1
             fi
             if [ "$has_custom_guard" = "true" ]; then
-              if ! printf '%s\n' "$output" | grep -Fq "$strict_msg"; then
-                printf '%s\n' "$output"
-                echo "::error::$task failed for an unexpected reason (missing strict release signing guard message)."
+              if ! printf '%s\\n' "$output" | grep -Fq "$strict_msg"; then
+                printf '%s\\n' "$output"
+                echo "::error::$task failed without the expected strict release-signing guard message."
                 exit 1
               fi
-            else
-              if ! printf '%s\n' "$output" | grep -qiE 'keystore|signing|storePassword|keyPassword'; then
-                printf '%s\n' "$output"
-                echo "::error::$task failed for a reason unrelated to release signing."
-                exit 1
-              fi
+            elif ! printf '%s\\n' "$output" | grep -qiE 'keystore|signing|storePassword|keyPassword'; then
+              printf '%s\\n' "$output"
+              echo "::error::$task failed for a reason unrelated to missing release-signing configuration."
+              exit 1
             fi
-            echo "Release signing guard rejected $task without secrets as expected."
+
+            echo "PASS: $task rejects a build without release-signing credentials."
           done
 
       - name: Upload unit and Robolectric test reports
@@ -498,6 +558,9 @@ jobs:
     name: Firestore security rules verification
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      syntax_result: ${{ steps.rules-syntax.outcome }}
+      emulator_result: ${{ steps.rules-emulator.outcome }}
 
     steps:
       - name: Check out source
@@ -521,6 +584,7 @@ jobs:
           cache: ${{ steps.rules-probe.outputs.has_npm == 'true' && 'npm' || '' }}
 
       - name: Syntax check Firestore rules test suite
+        id: rules-syntax
         shell: bash
         run: |
           set -euo pipefail
@@ -540,6 +604,7 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Run Firestore security rules emulator tests
+        id: rules-emulator
         if: steps.rules-probe.outputs.has_npm == 'true'
         shell: bash
         run: |
@@ -599,7 +664,8 @@ jobs:
           VERIFY_RESULT: ${{ needs.android-verify.result }}
           E2E_RESULT: ${{ needs.android-e2e-api35.result }}
           API_COMPAT_RESULT: ${{ needs.android-api-compat.result }}
-          FIRESTORE_RESULT: ${{ needs.firestore-rules.result }}
+          FIRESTORE_SYNTAX_RESULT: ${{ needs.firestore-rules.outputs.syntax_result }}
+          FIRESTORE_EMULATOR_RESULT: ${{ needs.firestore-rules.outputs.emulator_result }}
           RUN_ID: ${{ github.run_id }}
           RUN_NUMBER: ${{ github.run_number }}
           COMMIT_SHA: ${{ github.sha }}
@@ -637,7 +703,8 @@ jobs:
               "Android build, policy, lint & unit/Robolectric": os.environ["VERIFY_RESULT"],
               "API 35 emulator & Maestro E2E": os.environ["E2E_RESULT"],
               "Android API 24/25 compatibility": os.environ["API_COMPAT_RESULT"],
-              "Firestore security rules": os.environ["FIRESTORE_RESULT"],
+              "Firestore rules source syntax": os.environ.get("FIRESTORE_SYNTAX_RESULT") or "not_run",
+              "Firestore emulator rules suite": os.environ.get("FIRESTORE_EMULATOR_RESULT") or "not_run",
           }
 
           files = sorted(p for p in artifacts.rglob("*") if p.is_file())
