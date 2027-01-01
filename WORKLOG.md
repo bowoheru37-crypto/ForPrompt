@@ -1425,3 +1425,13 @@ The canonical ledger now consistently defines the six allowed current task statu
 - Fix commit: `cd9e74c607597d53f23e68f1803deede23dcea22` on `integration/forprompt-comprehensive-audit`.
 - The new exact-head Android CI run must verify secret presence (without printing its value), JSON decode, exact application package/project identity, and the Gradle validator. No Firebase runtime acceptance, Google Sign-In, release signing or physical itel A70 acceptance is claimed until their separate evidence exists.
 - No main promotion, merge, force-push, history rewrite or file deletion.
+
+
+## Android CI configuration-cache remediation — 2027-01-02
+
+- Audited the active integration workflow `.github/workflows/android-ci.yml`; the user-linked `.github/workflows/android.yml` is a legacy workflow on `main` and is not the comprehensive integration pipeline.
+- Failure evidence: Android run `53140961176`, source SHA `1c6a242d13140f0441d2b33b081891dee111e93e`. `FIREBASE_GOOGLE_SERVICES_JSON_BASE64` was empty, so the build correctly entered offline mode; the actual task failure was Gradle Configuration Cache rejecting script-object references captured by `:app:verifyFirebaseAndroidConfiguration`. The same build script explicitly marks the Firebase validation/release guard tasks as not configuration-cache compatible.
+- Minimal workflow correction committed as `6ad29b12ba66f12412c389edb5674eb5797d46e6`: run the optional Firebase validator and release-signing fail-closed probes with `--no-configuration-cache`; normal unit, lint, APK and emulator tasks retain the configured cache.
+- Exact-source validation: Android CI run `53182620953` on `6ad29b12ba66f12412c389edb5674eb5797d46e6` is IN PROGRESS. Gitleaks, Android Kotlin/XML SAST and Firestore emulator jobs have completed SUCCESS at this checkpoint. Firebase validation, unit/Robolectric, lint, APK, signing guard, API24/API25, API35/Maestro and dependency-lock/OSV jobs are not yet accepted until the run completes.
+- Firebase secret is an owner-managed GitHub Actions setting; this workflow change does not create, reveal, or alter repository secrets. Offline-mode CI can pass without it, but live Firebase acceptance remains blocked until the correct approved Android config is supplied securely.
+- No change to `main`, no merge, no force-push, no history rewrite, and no file/branch deletion.
