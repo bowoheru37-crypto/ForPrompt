@@ -218,12 +218,16 @@ fun validateFirebaseConfig(required: Boolean) {
 val verifyFirebaseAndroidConfiguration = tasks.register("verifyFirebaseAndroidConfiguration") {
   group = "verification"
   description = "Validates optional Firebase config against the Android application ID."
+  // The validator intentionally reads a local, operator-supplied JSON file through
+  // the build script. It is a small configuration gate, not a cacheable task.
+  notCompatibleWithConfigurationCache("Reads local Firebase configuration through the Gradle build script.")
   doLast { validateFirebaseConfig(required = false) }
 }
 
 val verifyFirebaseReleaseConfiguration = tasks.register("verifyFirebaseReleaseConfiguration") {
   group = "verification"
   description = "Requires a valid Firebase Android client before a release build."
+  notCompatibleWithConfigurationCache("Reads local Firebase configuration through the Gradle build script.")
   doLast { validateFirebaseConfig(required = true) }
 }
 
