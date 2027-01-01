@@ -569,3 +569,12 @@ API24's first attempt failed before test execution during split-APK installation
 
 - Android CI 53075005778 on source 26d6260ace21cbe13de30c5760b080ec39e0fdfe passed 172/172 unit/Robolectric tests, lint, debug APK assembly, release-signing fail-closed, Firestore, Gitleaks, Kotlin/XML SAST, dependency locks and OSV. Its API25 instrumentation had 1 failure out of 10: a stale test expected "Knowledge & Memory" after the UI title changed to "Knowledge Base & Memory". Artifact 18376270838 confirms the single failure.
 - Corrected only the assertion in ExampleInstrumentedTest.kt; source commit 556e9fd857f77f932718270487619a0cea4e3929. New exact-source Android CI 53075782061 and Security 53075782057 are pending/in progress. The earlier run is not final acceptance.
+
+
+## Superseding exact-source QA acceptance — 2027-01-01
+
+- Android CI run [53075782061](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/53075782061) completed SUCCESS on source/test SHA `556e9fd857f77f932718270487619a0cea4e3929`. Current integration documentation HEAD `dba338465427fe606b797e2b840aa2faef8f57e5` is one documentation-only commit ahead; no application, test, workflow or dependency paths changed after the validated source.
+- Results: unit/Robolectric 27 suites / 172 tests, 0 failures/errors/skips; API24 10/10; API25 10/10; API35 10/10; Maestro 5/5; build and lint PASS. Firestore emulator, Gitleaks, Kotlin/XML SAST, dependency-lock reproducibility and OSV all PASS in the same workflow.
+- Consolidated evidence artifact [18377235035](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/53075782061) contains 148 files, five screenshots, test reports, logs, SARIF and SHA-256 manifest. Debug APK is 33,430,632 bytes; SHA-256 `affae03c253a28ef205decd3d0791fb8d26a0afc2888c5153f0dbc83c2cfb0ef`. Debug only; not a production-signed release.
+- FP-21/22/23 and the safe FP-24 reconciliation batch are DONE-VERIFIED. Six main-only files remain deliberately unported pending architecture/security/data-model adaptation. Main is unchanged; Issue #1 remains OPEN.
+- Hosted emulator and CI evidence does not establish physical itel A70 performance/thermal acceptance, live Firebase Auth/App Check, backup-policy approval or production signing/governance. Do not promote to main without those gates and explicit owner authorization.

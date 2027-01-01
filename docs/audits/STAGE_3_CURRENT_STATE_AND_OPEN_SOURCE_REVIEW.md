@@ -1510,3 +1510,12 @@ This README/Stage3 checkpoint is a snapshot of the source validation SHA and liv
 - API25 instrumented test job 164351298609 failed exactly one of ten tests. The failure is an outdated UI string assertion at ExampleInstrumentedTest.kt:91, expecting "Knowledge & Memory" while the updated Brain screen title is "Knowledge Base & Memory". JUnit artifact 18376270838 confirms 10 tests, 1 failure, 0 errors, 0 skipped.
 - Corrected the expected title only; commit 556e9fd857f77f932718270487619a0cea4e3929. No production code or test coverage was removed.
 - New exact-source Android CI 53075782061 and Security 53075782057 are pending/in progress. Parent run 53075005778 is not accepted as fully green; do not infer API24/API35/Maestro acceptance from unit/lint or earlier SHAs.
+
+
+## Superseding exact-source verification — 2027-01-01
+
+- Android CI [53075782061](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/53075782061) completed SUCCESS for source/test SHA `556e9fd857f77f932718270487619a0cea4e3929`. Current docs HEAD `dba338465427fe606b797e2b840aa2faef8f57e5` differs only by documentation paths (README, WORKLOG, canonical LEDGER and this Stage 3 report); no source/test/workflow/dependency changes followed the validated SHA.
+- JUnit: 27 suites, 172 tests, zero failures/errors/skips. Instrumentation: API24 10/10, API25 10/10, API35 10/10. Maestro: 5/5. Build/lint, Firestore emulator, Gitleaks, Kotlin/XML SAST, dependency locks and OSV all passed.
+- QA evidence artifact `18377235035` contains 148 files, five screenshots, one debug APK and a SHA-256 manifest. Debug APK SHA-256: `affae03c253a28ef205decd3d0791fb8d26a0afc2888c5153f0dbc83c2cfb0ef`; it is not production signed.
+- FP-21/22/23 and the safe selective FP-24 batch are verified. Six main-only files remain deferred because diagnostic/vault code references incompatible Room/sync/security contracts or duplicates canonical documentation. No unsafe copy/merge was attempted. Any adaptation of the diagnostic engine and vault-health surface requires owner approval before touching these boundaries.
+- Physical itel A70 telemetry, live Firebase/Auth/App Check, backup policy, release identity/signing/governance and outstanding security/coverage tasks remain open. Main unchanged; Issue #1 OPEN; no production promotion.
