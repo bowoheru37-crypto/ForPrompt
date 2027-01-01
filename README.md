@@ -46,7 +46,7 @@ The application includes nine runtime/compiler pathways with different execution
 
 | Runtime pathway | Execution model |
 |---|---|
-| JavaScript / Node-oriented sandbox | Sandboxed Android WebView |
+| JavaScript WebView sandbox | Sandboxed Android WebView |
 | WebAssembly | WAT assembler and bounded WASM binary execution in WebView |
 | Lua | Bounded pure-Kotlin interpreter |
 | Python-Lite | Bounded pure-Kotlin interpreter |
