@@ -17,6 +17,7 @@ name: Codex offline project save and persistence
     direction: DOWN
 - tapOn:
     id: "codex_editor_input"
+    point: "95%,95%"
 - eraseText: 500
 - inputText: "<!doctype html><html><body><h1>ForPrompt offline save marker</h1></body></html>"
 - hideKeyboard
@@ -32,7 +33,9 @@ name: Codex offline project save and persistence
     id: "nav_codex"
 - tapOn:
     id: "codex_tree_toggle"
-- assertVisible: "maestro-offline.html"
-- tapOn: "maestro-offline.html"
-- assertVisible: "ForPrompt offline save marker"
+- assertVisible:
+    id: "codex_project_file_maestro-offline\\.html"
+- tapOn:
+    id: "codex_project_file_maestro-offline\\.html"
+- assertVisible: ".*ForPrompt offline save marker.*"
 - takeScreenshot: 05-codex-persistence
