@@ -164,7 +164,7 @@ jobs:
           from pathlib import Path
 
           build_file = Path("app/build.gradle.kts").read_text(encoding="utf-8")
-          matches = re.findall(r'applicationId\\s*=\\s*"([^"]+)"', build_file)
+          matches = re.findall(r'applicationId\s*=\s*"([^"]+)"', build_file)
           if len(matches) != 1:
               raise SystemExit(
                   f"Expected exactly one applicationId in app/build.gradle.kts; found {len(matches)}."
