@@ -28,7 +28,7 @@ object SnapshotReconciler {
             id !in tombstoneIds && id !in unsyncedLocalIds
         }
         val toDelete = syncedLocalIds.filter { id ->
-            id !in remoteIds && id !in unsyncedLocalIds
+            (id !in remoteIds || id in tombstoneIds) && id !in unsyncedLocalIds
         }
         return ReconcilePlan(toUpsert = toUpsert, toDeleteIds = toDelete)
     }

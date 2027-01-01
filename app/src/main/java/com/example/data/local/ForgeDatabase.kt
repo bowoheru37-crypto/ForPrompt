@@ -256,9 +256,11 @@ abstract class ForgeDatabase : RoomDatabase() {
         val MIGRATION_2_3: Migration = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 // Rebuild each cached table with owner-scoped composite PRIMARY KEY(userId, id)
+                // and COALESCE safeguards against any legacy/corrupted NULL values.
+                db.execSQL("DROP TABLE IF EXISTS `cached_projects_v3`")
                 db.execSQL(
                     """
-                    CREATE TABLE IF NOT EXISTS `cached_projects_v3` (
+                    CREATE TABLE `cached_projects_v3` (
                         `id` TEXT NOT NULL, `userId` TEXT NOT NULL, `title` TEXT NOT NULL,
                         `kind` TEXT NOT NULL, `prompt` TEXT NOT NULL, `code` TEXT NOT NULL,
                         `language` TEXT NOT NULL, `aspectRatio` TEXT NOT NULL, `resolution` TEXT NOT NULL,
@@ -268,13 +270,33 @@ abstract class ForgeDatabase : RoomDatabase() {
                     )
                     """.trimIndent()
                 )
-                db.execSQL("INSERT OR REPLACE INTO `cached_projects_v3` SELECT `id`, `userId`, `title`, `kind`, `prompt`, `code`, `language`, `aspectRatio`, `resolution`, `modelName`, `tagsCsv`, `starred`, `updatedAtMs`, `synced` FROM `cached_projects`")
+                db.execSQL(
+                    """
+                    INSERT OR REPLACE INTO `cached_projects_v3`
+                    SELECT `id`, `userId`,
+                        COALESCE(`title`, 'Untitled Project'),
+                        COALESCE(`kind`, 'CODE'),
+                        COALESCE(`prompt`, ''),
+                        COALESCE(`code`, ''),
+                        COALESCE(`language`, 'html'),
+                        COALESCE(`aspectRatio`, ''),
+                        COALESCE(`resolution`, ''),
+                        COALESCE(`modelName`, 'gemini-4-hydrogen'),
+                        COALESCE(`tagsCsv`, ''),
+                        COALESCE(`starred`, 0),
+                        COALESCE(`updatedAtMs`, 0),
+                        COALESCE(`synced`, 0)
+                    FROM `cached_projects`
+                    WHERE `id` IS NOT NULL AND `userId` IS NOT NULL
+                    """.trimIndent()
+                )
                 db.execSQL("DROP TABLE `cached_projects`")
                 db.execSQL("ALTER TABLE `cached_projects_v3` RENAME TO `cached_projects`")
 
+                db.execSQL("DROP TABLE IF EXISTS `cached_messages_v3`")
                 db.execSQL(
                     """
-                    CREATE TABLE IF NOT EXISTS `cached_messages_v3` (
+                    CREATE TABLE `cached_messages_v3` (
                         `id` TEXT NOT NULL, `userId` TEXT NOT NULL, `sessionId` TEXT NOT NULL,
                         `role` TEXT NOT NULL, `text` TEXT NOT NULL, `modelName` TEXT NOT NULL,
                         `attachmentLabel` TEXT NOT NULL, `createdAtMs` INTEGER NOT NULL, `synced` INTEGER NOT NULL,
@@ -282,13 +304,28 @@ abstract class ForgeDatabase : RoomDatabase() {
                     )
                     """.trimIndent()
                 )
-                db.execSQL("INSERT OR REPLACE INTO `cached_messages_v3` SELECT `id`, `userId`, `sessionId`, `role`, `text`, `modelName`, `attachmentLabel`, `createdAtMs`, `synced` FROM `cached_messages`")
+                db.execSQL(
+                    """
+                    INSERT OR REPLACE INTO `cached_messages_v3`
+                    SELECT `id`, `userId`,
+                        COALESCE(`sessionId`, 'default'),
+                        COALESCE(`role`, 'user'),
+                        COALESCE(`text`, ' '),
+                        COALESCE(`modelName`, 'gemini-4-hydrogen'),
+                        COALESCE(`attachmentLabel`, ''),
+                        COALESCE(`createdAtMs`, 0),
+                        COALESCE(`synced`, 0)
+                    FROM `cached_messages`
+                    WHERE `id` IS NOT NULL AND `userId` IS NOT NULL
+                    """.trimIndent()
+                )
                 db.execSQL("DROP TABLE `cached_messages`")
                 db.execSQL("ALTER TABLE `cached_messages_v3` RENAME TO `cached_messages`")
 
+                db.execSQL("DROP TABLE IF EXISTS `cached_brain_items_v3`")
                 db.execSQL(
                     """
-                    CREATE TABLE IF NOT EXISTS `cached_brain_items_v3` (
+                    CREATE TABLE `cached_brain_items_v3` (
                         `id` TEXT NOT NULL, `userId` TEXT NOT NULL, `category` TEXT NOT NULL,
                         `title` TEXT NOT NULL, `content` TEXT NOT NULL, `enabled` INTEGER NOT NULL,
                         `tagsCsv` TEXT NOT NULL, `updatedAtMs` INTEGER NOT NULL, `synced` INTEGER NOT NULL,
@@ -296,13 +333,28 @@ abstract class ForgeDatabase : RoomDatabase() {
                     )
                     """.trimIndent()
                 )
-                db.execSQL("INSERT OR REPLACE INTO `cached_brain_items_v3` SELECT `id`, `userId`, `category`, `title`, `content`, `enabled`, `tagsCsv`, `updatedAtMs`, `synced` FROM `cached_brain_items`")
+                db.execSQL(
+                    """
+                    INSERT OR REPLACE INTO `cached_brain_items_v3`
+                    SELECT `id`, `userId`,
+                        COALESCE(`category`, 'KNOWLEDGE'),
+                        COALESCE(`title`, 'Untitled Entry'),
+                        COALESCE(`content`, '-'),
+                        COALESCE(`enabled`, 1),
+                        COALESCE(`tagsCsv`, ''),
+                        COALESCE(`updatedAtMs`, 0),
+                        COALESCE(`synced`, 0)
+                    FROM `cached_brain_items`
+                    WHERE `id` IS NOT NULL AND `userId` IS NOT NULL
+                    """.trimIndent()
+                )
                 db.execSQL("DROP TABLE `cached_brain_items`")
                 db.execSQL("ALTER TABLE `cached_brain_items_v3` RENAME TO `cached_brain_items`")
 
+                db.execSQL("DROP TABLE IF EXISTS `cached_connectors_v3`")
                 db.execSQL(
                     """
-                    CREATE TABLE IF NOT EXISTS `cached_connectors_v3` (
+                    CREATE TABLE `cached_connectors_v3` (
                         `id` TEXT NOT NULL, `userId` TEXT NOT NULL, `kind` TEXT NOT NULL,
                         `name` TEXT NOT NULL, `endpointOrRepo` TEXT NOT NULL, `modelId` TEXT NOT NULL,
                         `description` TEXT NOT NULL, `enabled` INTEGER NOT NULL, `hasKey` INTEGER NOT NULL,
@@ -311,13 +363,30 @@ abstract class ForgeDatabase : RoomDatabase() {
                     )
                     """.trimIndent()
                 )
-                db.execSQL("INSERT OR REPLACE INTO `cached_connectors_v3` SELECT `id`, `userId`, `kind`, `name`, `endpointOrRepo`, `modelId`, `description`, `enabled`, `hasKey`, `updatedAtMs`, `synced` FROM `cached_connectors`")
+                db.execSQL(
+                    """
+                    INSERT OR REPLACE INTO `cached_connectors_v3`
+                    SELECT `id`, `userId`,
+                        COALESCE(`kind`, 'PLUGIN'),
+                        COALESCE(`name`, 'Connector'),
+                        COALESCE(`endpointOrRepo`, 'local'),
+                        COALESCE(`modelId`, ''),
+                        COALESCE(`description`, ''),
+                        COALESCE(`enabled`, 1),
+                        COALESCE(`hasKey`, 0),
+                        COALESCE(`updatedAtMs`, 0),
+                        COALESCE(`synced`, 0)
+                    FROM `cached_connectors`
+                    WHERE `id` IS NOT NULL AND `userId` IS NOT NULL
+                    """.trimIndent()
+                )
                 db.execSQL("DROP TABLE `cached_connectors`")
                 db.execSQL("ALTER TABLE `cached_connectors_v3` RENAME TO `cached_connectors`")
 
+                db.execSQL("DROP TABLE IF EXISTS `cached_deploy_records_v3`")
                 db.execSQL(
                     """
-                    CREATE TABLE IF NOT EXISTS `cached_deploy_records_v3` (
+                    CREATE TABLE `cached_deploy_records_v3` (
                         `id` TEXT NOT NULL, `userId` TEXT NOT NULL, `projectTitle` TEXT NOT NULL,
                         `target` TEXT NOT NULL, `configText` TEXT NOT NULL, `status` TEXT NOT NULL,
                         `updatedAtMs` INTEGER NOT NULL, `synced` INTEGER NOT NULL,
@@ -325,7 +394,20 @@ abstract class ForgeDatabase : RoomDatabase() {
                     )
                     """.trimIndent()
                 )
-                db.execSQL("INSERT OR REPLACE INTO `cached_deploy_records_v3` SELECT `id`, `userId`, `projectTitle`, `target`, `configText`, `status`, `updatedAtMs`, `synced` FROM `cached_deploy_records`")
+                db.execSQL(
+                    """
+                    INSERT OR REPLACE INTO `cached_deploy_records_v3`
+                    SELECT `id`, `userId`,
+                        COALESCE(`projectTitle`, 'Project'),
+                        COALESCE(`target`, 'HTML_SINGLE'),
+                        COALESCE(`configText`, '# Config'),
+                        COALESCE(`status`, 'READY'),
+                        COALESCE(`updatedAtMs`, 0),
+                        COALESCE(`synced`, 0)
+                    FROM `cached_deploy_records`
+                    WHERE `id` IS NOT NULL AND `userId` IS NOT NULL
+                    """.trimIndent()
+                )
                 db.execSQL("DROP TABLE `cached_deploy_records`")
                 db.execSQL("ALTER TABLE `cached_deploy_records_v3` RENAME TO `cached_deploy_records`")
             }

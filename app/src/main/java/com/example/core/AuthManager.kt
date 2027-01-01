@@ -9,11 +9,13 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.google.firebase.Firebase
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
@@ -28,6 +30,14 @@ private tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+internal fun mapGoogleSignInError(error: Exception): String = when (error) {
+    is NoCredentialException ->
+        "No Google account is available on this device. Add a Google account in Settings and try again."
+    is GoogleIdTokenParsingException ->
+        "Received an invalid Google Sign-In token. Please try signing in again."
+    else -> error.localizedMessage ?: "Sign in failed"
 }
 
 fun attemptAutoSignIn(
@@ -71,6 +81,10 @@ fun attemptAutoSignIn(
             } else {
                 onUnauthenticated()
             }
+        } catch (_: NoCredentialException) {
+            onUnauthenticated()
+        } catch (_: GetCredentialCancellationException) {
+            onUnauthenticated()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -116,11 +130,17 @@ fun onGoogleSignInClicked(
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
             onAuthCancelled()
+        } catch (e: NoCredentialException) {
+            Log.w("Auth", "No Google credential available: ${e.message}")
+            onAuthError(mapGoogleSignInError(e))
+        } catch (e: GoogleIdTokenParsingException) {
+            Log.e("Auth", "Invalid Google ID token received", e)
+            onAuthError(mapGoogleSignInError(e))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Sign in failed")
+            onAuthError(mapGoogleSignInError(e))
         }
     }
 }

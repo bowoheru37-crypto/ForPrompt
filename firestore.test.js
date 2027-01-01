@@ -236,3 +236,175 @@ test("Messages, BrainItems, Connectors, and DeployRecords validate schemas", asy
     })
   );
 });
+
+test("All five families enforce update allowlists, immutable fields, and valid IDs", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const created = new Date(Date.now() - 5000);
+  const updated = new Date(Date.now() - 1000);
+  const base = aliceDb.collection("users").doc(ALICE_UID);
+
+  // Invalid doc ID rejected by isValidId regex (^[a-zA-Z0-9_\-]+$)
+  await assertFails(
+    base.collection("projects").doc("bad.doc id").set({
+      userId: ALICE_UID,
+      title: "Bad ID",
+      kind: "WEB_APP",
+      prompt: "p",
+      code: "c",
+      language: "html",
+      starred: false,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Immutable userId mutation rejected on projects
+  await assertSucceeds(
+    base.collection("projects").doc("p_imm").set({
+      userId: ALICE_UID,
+      title: "Owned",
+      kind: "CODE",
+      prompt: "p",
+      code: "x",
+      language: "kotlin",
+      starred: false,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertFails(
+    base.collection("projects").doc("p_imm").update({
+      userId: BOB_UID,
+      updatedAt: updated,
+    })
+  );
+
+  // Messages: allowlisted update succeeds; role/sessionId/modelName mutation fails
+  await assertSucceeds(
+    base.collection("messages").doc("m_upd").set({
+      userId: ALICE_UID,
+      sessionId: "default",
+      role: "user",
+      text: "Initial",
+      modelName: "gemini-4-hydrogen",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertSucceeds(
+    base.collection("messages").doc("m_upd").update({
+      text: "Edited",
+      attachmentLabel: "notes.txt",
+      updatedAt: updated,
+    })
+  );
+  await assertFails(
+    base.collection("messages").doc("m_upd").update({
+      role: "model",
+      updatedAt: updated,
+    })
+  );
+  await assertFails(
+    base.collection("messages").doc("m_upd").update({
+      sessionId: "other",
+      updatedAt: updated,
+    })
+  );
+  await assertFails(
+    base.collection("messages").doc("m_upd").update({
+      modelName: "other-model",
+      updatedAt: updated,
+    })
+  );
+
+  // BrainItems: allowlisted update succeeds; immutable userId mutation fails
+  await assertSucceeds(
+    base.collection("brainItems").doc("b_upd").set({
+      userId: ALICE_UID,
+      category: "KNOWLEDGE",
+      title: "Spec v1",
+      content: "Details",
+      enabled: true,
+      tags: ["spec"],
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertSucceeds(
+    base.collection("brainItems").doc("b_upd").update({
+      category: "MEMORY",
+      title: "Spec v2",
+      content: "Updated details",
+      enabled: false,
+      tags: ["spec", "v2"],
+      updatedAt: updated,
+    })
+  );
+  await assertFails(
+    base.collection("brainItems").doc("b_upd").update({
+      userId: BOB_UID,
+      updatedAt: updated,
+    })
+  );
+
+  // Connectors: allowlisted update succeeds; immutable kind mutation fails
+  await assertSucceeds(
+    base.collection("connectors").doc("c_upd").set({
+      userId: ALICE_UID,
+      kind: "PROVIDER",
+      name: "OpenRouter",
+      endpointOrRepo: "https://openrouter.ai/api/v1",
+      modelId: "meta-llama/llama-3.3-70b-instruct:free",
+      description: "Free router",
+      enabled: true,
+      hasKey: false,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertSucceeds(
+    base.collection("connectors").doc("c_upd").update({
+      name: "OpenRouter v2",
+      endpointOrRepo: "https://openrouter.ai/api/v1",
+      modelId: "qwen/qwen-2.5-coder-32b-instruct",
+      description: "Updated",
+      enabled: false,
+      hasKey: true,
+      updatedAt: updated,
+    })
+  );
+  await assertFails(
+    base.collection("connectors").doc("c_upd").update({
+      kind: "PLUGIN",
+      updatedAt: updated,
+    })
+  );
+
+  // DeployRecords: allowlisted update succeeds; invalid status enum fails
+  await assertSucceeds(
+    base.collection("deployRecords").doc("d_upd").set({
+      userId: ALICE_UID,
+      projectTitle: "Runner",
+      target: "HTML_SINGLE",
+      configText: "<html></html>",
+      status: "READY",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertSucceeds(
+    base.collection("deployRecords").doc("d_upd").update({
+      projectTitle: "Runner v2",
+      target: "DOCKER",
+      configText: "FROM nginx:alpine",
+      status: "EXPORTED",
+      updatedAt: updated,
+    })
+  );
+  await assertFails(
+    base.collection("deployRecords").doc("d_upd").update({
+      status: "INVALID_STATUS",
+      updatedAt: updated,
+    })
+  );
+});

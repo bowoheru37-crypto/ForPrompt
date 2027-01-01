@@ -69,7 +69,9 @@ import com.example.ui.AppTab
 import com.example.ui.ForgeViewModel
 import com.example.ui.SubScreen
 import com.example.ui.components.ForgeCard
+import com.example.ui.components.FullDiagnosticsCard
 import com.example.ui.components.StatusPill
+import com.example.ui.components.copyTextToClipboard
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -105,6 +107,10 @@ fun HubScreen(
     val codexTitle by viewModel.codexTitle.collectAsStateWithLifecycle()
     val codexCode by viewModel.codexCode.collectAsStateWithLifecycle()
     val visualTier by viewModel.visualTier.collectAsStateWithLifecycle()
+    val diagRunning by viewModel.diagRunning.collectAsStateWithLifecycle()
+    val diagProgress by viewModel.diagProgress.collectAsStateWithLifecycle()
+    val diagLabel by viewModel.diagLabel.collectAsStateWithLifecycle()
+    val diagReport by viewModel.diagReport.collectAsStateWithLifecycle()
 
     val providerCount = remember(connectors) {
         connectors.count { it.kind == ConnectorKind.PROVIDER.name }
@@ -183,6 +189,19 @@ fun HubScreen(
                         viewModel.showToast("Failed to save HTML file")
                     }
                 }
+            }
+        }
+    }
+
+    val exportDiagLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/markdown")
+    ) { uri ->
+        val md = diagReport?.toMarkdownReport()
+        if (uri != null && !md.isNullOrBlank()) {
+            scope.launch {
+                WorkspaceBundleIo.writeTextToUri(context, uri, md)
+                    .onSuccess { viewModel.showToast("Exported diagnostics report (.md)") }
+                    .onFailure { viewModel.showToast("Failed to save diagnostics report") }
             }
         }
     }
@@ -290,6 +309,27 @@ fun HubScreen(
                     )
                 }
             }
+        }
+
+        // ONE-TAP Comprehensive APK Diagnostics Card
+        item(key = "full_diagnostics") {
+            FullDiagnosticsCard(
+                isRunning = diagRunning,
+                progressCompleted = diagProgress.first,
+                progressTotal = diagProgress.second,
+                progressLabel = diagLabel,
+                report = diagReport,
+                onRunDiagnostics = { viewModel.runFullDeviceDiagnostics() },
+                onCopyReport = { md ->
+                    if (copyTextToClipboard(context, "Forge Studio Diagnostics Report", md)) {
+                        viewModel.showToast("Diagnostics report copied")
+                    }
+                },
+                onExportReport = {
+                    exportDiagLauncher.launch("forge-studio-diagnostics.md")
+                },
+                modifier = Modifier.widthIn(max = 760.dp)
+            )
         }
 
         // Dedicated Manager Navigation Cards

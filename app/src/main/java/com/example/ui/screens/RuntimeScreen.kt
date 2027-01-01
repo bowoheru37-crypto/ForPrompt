@@ -1,7 +1,5 @@
 package com.example.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -523,9 +521,9 @@ fun RuntimeConsoleCard(
     state: RuntimeRunState,
     onCopy: (String) -> Unit,
     onExport: (String) -> Unit,
+    modifier: Modifier = Modifier,
     onAiFix: ((String) -> Unit)? = null,
-    onDismiss: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    onDismiss: (() -> Unit)? = null
 ) {
     when (state) {
         is RuntimeRunState.Idle -> Unit
@@ -670,6 +668,5 @@ private fun resolveDisplayName(context: Context, uri: Uri): String =
     com.example.data.io.WorkspaceBundleIo.resolveDisplayName(context, uri, fallback = "file.txt")
 
 private fun copyText(context: Context, label: String, text: String) {
-    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-    cm.setPrimaryClip(ClipData.newPlainText(label, text))
+    com.example.ui.components.copyTextToClipboard(context, label, text)
 }

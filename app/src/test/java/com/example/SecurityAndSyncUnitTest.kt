@@ -266,4 +266,128 @@ class SecurityAndSyncUnitTest {
         val ipv6Loopback = okhttp3.HttpUrl.Builder().scheme("https").host("::1").build()
         assertTrue(EndpointPolicy.validatePublicHttps(ipv6Loopback).isFailure)
     }
+
+    @Test
+    fun mapGoogleSignInError_mapsNoCredentialAndParsingExceptions() {
+        val noCredMsg = com.example.core.mapGoogleSignInError(
+            androidx.credentials.exceptions.NoCredentialException("No credentials available")
+        )
+        assertTrue(noCredMsg.contains("Add a Google account", ignoreCase = true))
+
+        val parseMsg = com.example.core.mapGoogleSignInError(
+            com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException(
+                IllegalArgumentException("bad token")
+            )
+        )
+        assertTrue(parseMsg.contains("invalid Google Sign-In token", ignoreCase = true))
+
+        val fallbackMsg = com.example.core.mapGoogleSignInError(IllegalStateException())
+        assertEquals("Sign in failed", fallbackMsg)
+    }
+
+    @Test
+    fun endpointPolicy_blocksIpv4MappedLoopbackAndIpv6ZoneIds() {
+        val blockedUrls = listOf(
+            "https://[::ffff:127.0.0.1]/v1",
+            "http://[::ffff:127.0.0.1]:11434/v1",
+            "https://[0:0:0:0:0:ffff:7f00:1]/v1",
+            "https://[::ffff:10.0.0.1]/v1",
+            "https://[::ffff:192.168.1.1]/v1",
+            "https://[fe80::1%25eth0]/v1",
+            "https://[::1%25lo]/v1"
+        )
+        blockedUrls.forEach { url ->
+            assertFalse("Expected URL to be blocked: $url", EndpointPolicy.validate(url).isSuccess)
+        }
+        val mapped = okhttp3.HttpUrl.Builder().scheme("https").host("::ffff:127.0.0.1").build()
+        assertTrue(EndpointPolicy.validatePublicHttps(mapped).isFailure)
+        assertTrue(EndpointPolicy.isBlockedPrivateOrSpecialIp("fe80::1%eth0"))
+        assertTrue(EndpointPolicy.isBlockedPrivateOrSpecialIp("::1%lo"))
+    }
+
+    @Test
+    fun guardedDns_enforcesStrictLoopbackAndBlocksIpv6TransitionRebinding() {
+        val strictV4 = java.net.InetAddress.getByAddress("localhost", byteArrayOf(127, 0, 0, 1))
+        val nonStrictV4 = java.net.InetAddress.getByAddress("localhost", byteArrayOf(127, 0, 0, 2))
+        val strictV6 = java.net.InetAddress.getByName("::1")
+        val publicV4 = java.net.InetAddress.getByAddress("api.example.com", byteArrayOf(93.toByte(), 184.toByte(), 216.toByte(), 34))
+
+        assertEquals(listOf(strictV4), EndpointPolicy.guardedDns(fakeDns(listOf(strictV4))).lookup("localhost"))
+        assertEquals(listOf(strictV6), EndpointPolicy.guardedDns(fakeDns(listOf(strictV6))).lookup("localhost"))
+        assertTrue(
+            "127.0.0.2 must not pass strict loopback DNS",
+            runCatching { EndpointPolicy.guardedDns(fakeDns(listOf(nonStrictV4))).lookup("localhost") }.exceptionOrNull() is java.net.UnknownHostException
+        )
+
+        val blockedRebindTargets = listOf(
+            "64:ff9b::169.254.169.254", // NAT64 to metadata
+            "2001:0:4136:e378:8000:63bf:3fff:fdd2", // Teredo
+            "2001:20::1", // ORCHIDv2
+            "2002:c0a8:0101::1", // 6to4 private
+            "fd00:ec2::254" // ULA IMDSv6
+        )
+        blockedRebindTargets.forEach { ip ->
+            val badAddr = java.net.InetAddress.getByName(ip)
+            val dns = EndpointPolicy.guardedDns(fakeDns(listOf(publicV4, badAddr)))
+            assertTrue(
+                "Mixed DNS answer with $ip must be rejected",
+                runCatching { dns.lookup("api.example.com") }.exceptionOrNull() is java.net.UnknownHostException
+            )
+        }
+
+        assertTrue(
+            runCatching { EndpointPolicy.guardedDns(fakeDns(listOf(publicV4))).lookup("metadata.google.internal.") }.exceptionOrNull() is java.net.UnknownHostException
+        )
+        assertTrue(
+            runCatching { EndpointPolicy.guardedDns(fakeDns(listOf(publicV4))).lookup("printer.local") }.exceptionOrNull() is java.net.UnknownHostException
+        )
+    }
+
+    @Test
+    fun validateRedirectTarget_blocksCrossOriginLoopbackAndDowngrades() {
+        val publicOrigin = okhttp3.HttpUrl.Builder().scheme("https").host("api.example.com").build()
+        val publicDest = okhttp3.HttpUrl.Builder().scheme("https").host("cdn.example.com").build()
+        val loopbackHttps = okhttp3.HttpUrl.Builder().scheme("https").host("127.0.0.1").port(11434).build()
+        val loopbackHttp = okhttp3.HttpUrl.Builder().scheme("http").host("127.0.0.1").port(11434).build()
+        val httpDowngrade = okhttp3.HttpUrl.Builder().scheme("http").host("cdn.example.com").build()
+        val metadata = okhttp3.HttpUrl.Builder().scheme("https").host("169.254.169.254").build()
+
+        assertTrue(EndpointPolicy.validateRedirectTarget(publicOrigin, publicDest).isSuccess)
+        assertTrue(EndpointPolicy.validateRedirectTarget(publicOrigin, loopbackHttps).isFailure)
+        assertTrue(EndpointPolicy.validateRedirectTarget(publicOrigin, loopbackHttp).isFailure)
+        assertTrue(EndpointPolicy.validateRedirectTarget(publicOrigin, httpDowngrade).isFailure)
+        assertTrue(EndpointPolicy.validateRedirectTarget(publicOrigin, metadata).isFailure)
+        assertTrue(EndpointPolicy.validateRedirectTarget(loopbackHttp, loopbackHttp).isSuccess)
+    }
+
+    @Test
+    fun polyglotRuntimeEngine_httpClientWrapsDnsDisablesTlsDowngradeAndAddsNetworkInterceptor() {
+        val privateAddr = java.net.InetAddress.getByAddress("wandbox.org", byteArrayOf(10, 0, 0, 9))
+        val client = com.example.data.runtime.PolyglotRuntimeEngine.createHttpClient(
+            systemDns = fakeDns(listOf(privateAddr))
+        )
+        assertFalse("SSL downgrade redirects must be disabled", client.followSslRedirects)
+        assertTrue("Per-hop redirect guard interceptor must be installed", client.networkInterceptors.isNotEmpty())
+        assertTrue(
+            "Wrapper must block private DNS even when delegate returns one",
+            runCatching { client.dns.lookup("wandbox.org") }.exceptionOrNull() is java.net.UnknownHostException
+        )
+    }
+
+    @Test
+    fun endpointPolicy_publicOnlyRedirectAndGitHubSlugNormalization() {
+        val loopbackHttp = okhttp3.HttpUrl.Builder().scheme("http").host("127.0.0.1").port(11434).build()
+        val loopbackHttps = okhttp3.HttpUrl.Builder().scheme("https").host("127.0.0.1").port(8443).build()
+        assertTrue(EndpointPolicy.validateRedirectTarget(loopbackHttp, loopbackHttp, publicOnly = true).isFailure)
+        assertTrue(EndpointPolicy.validateRedirectTarget(loopbackHttps, loopbackHttps, publicOnly = true).isFailure)
+
+        val clonerClient = com.example.data.github.GitHubRepoCloner.createHttpClient()
+        assertTrue("GitHubRepoCloner must install pre-connect redirect interceptor", clonerClient.networkInterceptors.isNotEmpty())
+        assertFalse("GitHubRepoCloner must disable SSL downgrade redirects", clonerClient.followSslRedirects)
+
+        val integrations = com.example.data.network.IntegrationsClient()
+        assertEquals("owner/repo", integrations.normalizeGitHubSlug("https://www.github.com/owner/repo.git"))
+        assertEquals("owner/repo", integrations.normalizeGitHubSlug("http://www.github.com/owner/repo"))
+        assertEquals("owner/repo", integrations.normalizeGitHubSlug("www.github.com/owner/repo.git"))
+    }
 }

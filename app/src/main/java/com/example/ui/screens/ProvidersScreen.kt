@@ -37,12 +37,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -53,10 +55,13 @@ import com.example.data.CachedConnectorEntity
 import com.example.data.ConnectorKind
 import com.example.data.FreeProviderTemplates
 import com.example.ui.ForgeViewModel
+import com.example.ui.components.ApiKeySlotRow
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ForgeCard
 import com.example.ui.components.StatusPill
 import com.example.ui.components.SubScreenTopBar
+import com.example.ui.components.VaultHealthCard
+import com.example.ui.components.copyTextToClipboard
 
 @Composable
 fun ProvidersScreen(
@@ -67,6 +72,13 @@ fun ProvidersScreen(
     val connectors by viewModel.connectors.collectAsStateWithLifecycle()
     val testResults by viewModel.providerTestResult.collectAsStateWithLifecycle()
     val activeProviderId by viewModel.activeProviderId.collectAsStateWithLifecycle()
+    val vaultHealth by viewModel.vaultHealth.collectAsStateWithLifecycle()
+    val vaultBusy by viewModel.vaultBusy.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    LaunchedEffect(connectors.size) {
+        viewModel.refreshVaultHealth()
+    }
 
     val providers = remember(connectors) {
         connectors.filter { it.kind == ConnectorKind.PROVIDER.name }
@@ -143,6 +155,23 @@ fun ProvidersScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+
+            // Encrypted Vault Health & Master Key Controls
+            item(key = "vault_health") {
+                VaultHealthCard(
+                    summary = vaultHealth,
+                    isBusy = vaultBusy,
+                    onRotateMasterKey = {
+                        revealedKeyIds = emptySet()
+                        viewModel.rotateMasterVaultKey()
+                    },
+                    onPurgeOrphaned = {
+                        revealedKeyIds = emptySet()
+                        viewModel.purgeOrphanedVaultKeys()
+                    },
+                    modifier = Modifier.widthIn(max = 760.dp)
+                )
             }
 
             // Security Vault Note + Add Provider Form
@@ -308,30 +337,24 @@ fun ProvidersScreen(
                             }
                         }
                         Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Key: $keyDisplay",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            IconButton(
-                                onClick = {
-                                    revealedKeyIds = if (isRevealed) revealedKeyIds - p.id else revealedKeyIds + p.id
+                        ApiKeySlotRow(
+                            keyDisplay = keyDisplay,
+                            isRevealed = isRevealed,
+                            hasSavedKey = p.hasKey,
+                            onToggleReveal = {
+                                revealedKeyIds = if (isRevealed) revealedKeyIds - p.id else revealedKeyIds + p.id
+                            },
+                            onCopyKey = {
+                                val raw = viewModel.keyStore.getKey(keyId)
+                                if (!raw.isNullOrBlank()) {
+                                    if (copyTextToClipboard(context, "${p.name} API Key", raw, sensitive = true)) {
+                                        viewModel.showToast("API key copied (marked sensitive)")
+                                    }
+                                } else {
+                                    viewModel.showToast("No readable key saved for ${p.name}")
                                 }
-                            ) {
-                                Icon(
-                                    imageVector = if (isRevealed) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                    contentDescription = "Toggle key visibility"
-                                )
                             }
-                        }
+                        )
                         if (!testMsg.isNullOrBlank()) {
                             Text(
                                 text = testMsg,

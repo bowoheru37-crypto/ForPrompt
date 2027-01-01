@@ -764,8 +764,7 @@ fun CodexScreen(
                 RuntimeConsoleCard(
                     state = codexRunState,
                     onCopy = { text ->
-                        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                        cm?.setPrimaryClip(android.content.ClipData.newPlainText("Codex Output", text))
+                        com.example.ui.components.copyTextToClipboard(context, "Codex Output", text)
                         viewModel.showToast("Output copied")
                     },
                     onExport = { text ->

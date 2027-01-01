@@ -11,7 +11,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 
 /**
  * Unified polyglot execution engine for Node.js, Python, Lua, Go, Rust, WebAssembly, C, Blood, and Mungil.
@@ -24,21 +23,10 @@ import java.util.concurrent.TimeUnit
  *                  OR a user-configured self-hosted Piston/Wandbox endpoint.
  * - AUTO: Uses instant on-device engine for Node.js/WASM/Lua/Python/Blood/Mungil and cloud compiler for Go/Rust/C.
  */
-class PolyglotRuntimeEngine(context: Context) {
+class PolyglotRuntimeEngine(context: Context, dnsDelegate: okhttp3.Dns = okhttp3.Dns.SYSTEM) {
 
     private val jsWasm = JsWasmSandboxRunner(context.applicationContext)
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .dns(com.example.data.network.EndpointPolicy.guardedDns())
-        .followRedirects(true)
-        .followSslRedirects(false)
-        .addNetworkInterceptor { chain ->
-            val req = chain.request()
-            com.example.data.network.EndpointPolicy.validate(req.url.toString()).getOrThrow()
-            chain.proceed(req)
-        }
-        .build()
+    private val client = createHttpClient(dnsDelegate)
 
     // Cached Wandbox compiler identifiers discovered live via GET /api/list.json
     private val wandboxCompilers = ConcurrentHashMap<String, String>()
@@ -47,6 +35,14 @@ class PolyglotRuntimeEngine(context: Context) {
         const val DEFAULT_WANDBOX_BASE = "https://wandbox.org"
         private const val MAX_CODE_CHARS = 100_000
         private const val MAX_RESPONSE_BYTES = 2_097_152 // 2 MB cap
+
+        internal fun createHttpClient(systemDns: okhttp3.Dns = okhttp3.Dns.SYSTEM): OkHttpClient =
+            com.example.data.network.EndpointPolicy.createGuardedHttpClient(
+                systemDns = systemDns,
+                allowStrictLoopback = true,
+                connectTimeoutSeconds = 12L,
+                readTimeoutSeconds = 30L
+            )
     }
 
     suspend fun execute(

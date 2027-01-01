@@ -310,3 +310,185 @@ Directly addressed items pasted from `bowoheru37-crypto/ForPrompt/issues/1`:
 - Static secret/auth/permission/`!!`/unbounded-body audit (`grep -rnIE`): **PASSED (`STATIC_AUDIT_CLEAN`)**
 - Full Android Build (`compile_applet`): **PASSED (`Build succeeded - the applet is compiled`)**
 - Full unit + Robolectric suite (`./gradlew :app:testDebugUnitTest --stacktrace`, 61 `@Test` methods across 8 files): **PASSED (`BUILD SUCCESSFUL in 35s`, 33 actionable tasks: 5 executed, 28 up-to-date, zero warnings)**
+
+---
+
+# Pass 14 — 2026-12-31 (Fase 0/1 Baseline, Canonical Ledger & Batch `FP-018`)
+
+## Canonical Ledger & Fase 0/1 Baseline
+- Created `/docs/audits/RECONCILIATION_LEDGER.md` with stable IDs (`FP-001`–`FP-033`), reconciling Pass 1–13 `DONE-VERIFIED` items, `OPEN` findings, doc-vs-code conflicts (`FP-021`, `FP-024`), and `BLOCKED-EXTERNAL` gates (`FP-025`–`FP-033`).
+- Verified `NO_GIT_DIR` in workspace (Git/GitHub claims `78fb3b56...` vs `ffe58302...`, PR #2, Issue #1, CI #123/#126 remain `BLOCKED-EXTERNAL`).
+- Verified `TODO/FIXME/HACK/XXX`: `NONE`. Verified `RECORD_AUDIO` actively used via runtime permission flow (`CreateScreen.kt:772-773`, `ChatScreen.kt:384-386`). Verified all 5 `Models.kt` `toUpdateMap()` allowlists match `firestore.rules`.
+- Baseline commands (sebelum edit):
+  - `./gradlew :app:testDebugUnitTest --stacktrace` → **PASS** (`BUILD SUCCESSFUL in 50s`, 61 `@Test` methods)
+  - `./gradlew :app:assembleDebug --stacktrace` → **PASS** (`BUILD SUCCESSFUL in 4s`)
+  - `./gradlew :app:lintDebug --stacktrace` → **PASS** (`BUILD SUCCESSFUL in 2m 4s`, **0 errors, 63 warnings**, 2× `CredentialManagerMisuse`)
+
+## Batch `FP-018` (P1 — Auth `CredentialManager` Exception Handling)
+| File | Perubahan | Status |
+|---|---|---|
+| `app/src/main/java/com/example/core/AuthManager.kt` | Tangani `NoCredentialException` dan `GetCredentialCancellationException` di `attemptAutoSignIn`, serta `NoCredentialException` dan `GoogleIdTokenParsingException` di `onGoogleSignInClicked` via helper `internal mapGoogleSignInError()` | `DONE-VERIFIED` |
+| `app/src/test/java/com/example/SecurityAndSyncUnitTest.kt` | Tambah `mapGoogleSignInError_mapsNoCredentialAndParsingExceptions` (62 total `@Test` methods across 8 files) | `DONE-VERIFIED` |
+
+### Verification Results (Pass 14 / Batch `FP-018`)
+- `./gradlew :app:testDebugUnitTest --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 22s`, 33 actionable tasks: 3 executed, 30 up-to-date) — gagal pertama kali karena konstruktor `GoogleIdTokenParsingException` menerima `Throwable?`, diperbaiki lalu lulus
+- `./gradlew :app:assembleDebug --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 5s`, 39 actionable tasks: 3 executed, 36 up-to-date)
+- `./gradlew :app:lintDebug --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 1m 16s`, 31 actionable tasks: 8 executed, 23 up-to-date, **0 errors, 61 warnings** — turun dari 63; `CredentialManagerMisuse`: **2 → 0**)
+
+### Boundary Preserved
+- Tidak ada `.git`, tidak ada koneksi GitHub/PR/Issue/CI, tidak ada `@firebase/rules-unit-testing` di `node_modules/`, tidak ada emulator/perangkat fisik itel A70 di workspace ini. Seluruh gate eksternal tetap `BLOCKED-EXTERNAL` di `RECONCILIATION_LEDGER.md`.
+
+---
+
+# Pass 15 — 2026-12-31 (Batch `FP-019`: `.gitignore` Keystore & Secret Hygiene)
+| File | Perubahan | Status |
+|---|---|---|
+| `.gitignore` | Tambah `.env.local`, `*.keystore`, `*.jks`, `*.p12`, `*.pfx` (melindungi `my-upload-key.jks` dari `app/build.gradle.kts:29` tanpa memengaruhi `.env.example` atau `debug.keystore.base64`) | `DONE-VERIFIED` |
+
+### Verification Results (Pass 15 / Batch `FP-019`)
+- `find` file signing di workspace: hanya `./debug.keystore` (sudah ter-ignore).
+- Verifikasi aturan `.gitignore` & static check: **PASS** (pola mencakup `*.jks`, `*.keystore`, `*.p12`, `*.pfx`, `.env.local`; `.env.example` dan `debug.keystore.base64` tidak terdampak). Tidak mengubah kode sumber/XML aplikasi sehingga build/lint Gradle tidak perlu diulang.
+
+### Risiko Sisa
+- Workspace tidak memiliki `.git` sehingga `git check-ignore` langsung dan audit riwayat commit lama tetap bagian dari `FP-025`/`FP-031` (`BLOCKED-EXTERNAL`).
+
+---
+
+# Pass 16 — 2026-12-31 (Batch `FP-020`: Perluasan Cakupan `firestore.test.js`)
+| File | Perubahan | Status |
+|---|---|---|
+| `firestore.test.js` | Tambah blok test ke-5: penolakan `isValidId` (`"bad.doc id"`), mutasi immutable `userId` (`projects`, `brainItems`), `.update()` parity `toUpdateMap()` untuk `messages`/`brainItems`/`connectors`/`deployRecords`, penolakan mutasi `role`/`sessionId`/`modelName`/`connector.kind`, dan enum `status` tidak valid | `DONE-UNVERIFIED` |
+
+### Verification Results (Pass 16 / Batch `FP-020`)
+- `node --check firestore.test.js` → **`SYNTAX_OK`** (5 blok `test(...)`).
+- Cek `grep -n 'affectedKeys()' firestore.rules` → seluruh kunci `.update()` baru cocok dengan baris `118, 136, 154, 172, 190`. Tidak mengubah kode Kotlin/XML sehingga Gradle build/test/lint tidak diulang.
+
+### Risiko Sisa
+- Ditandai `DONE-UNVERIFIED` (bukan `DONE-VERIFIED`) karena `node_modules/@firebase/rules-unit-testing` tidak tersedia di workspace (`NO_RULES_TEST_PKG`); wajib dijalankan lewat `firebase emulators:exec --only firestore "node --test firestore.test.js"` pada `FP-027` (`BLOCKED-EXTERNAL`).
+
+---
+
+# Pass 17 — 2026-12-31 (Live Read-Only GitHub Ref Verification + Batch `FP-021`..`FP-024`)
+
+## Live Remote GitHub Audit (Read-Only, `/tmp/forprompt_audit` Cleaned Up)
+- `HEAD` & `refs/heads/main`: **`ffe58302e0efd9139029c04d5ac4bb5ade87f076`** (4 commits: `dfcec16`, `42ecbfe`, `78fb3b5`, `ffe5830`).
+- `refs/pull/2/head`: **`78fb3b56c879edf456d967cd83cebf7873793282`** (ancestor terkonfirmasi dari `main`).
+- `refs/pull/3/head`: **`ffe58302e0efd9139029c04d5ac4bb5ade87f076`** (sesuai `main`).
+- `refs/heads/integration/forprompt-comprehensive-audit`: **`565b688e88fede8ac4d2bc008828618e72266e1c`** (**0 behind / 586 ahead** dari `main`, merge-base `ffe58302...`; tema checkpoint terbaru `FP-23` bounded Brain relevance ranking).
+- Catatan batas: `/app/applet` tidak memiliki `.git` maupun kredensial push/API GitHub. Tidak ada push, merge PR, penutupan Issue #1, atau klaim run CI baru di sini.
+
+## Perubahan Workspace (`FP-021`, `FP-022`, `FP-023`, `FP-024`)
+| ID | File | Perubahan | Status |
+|---|---|---|---|
+| `FP-021` | `README.md` | Selaraskan batas `.wasm` `<= 4 MB` → `<= 1 MB` dan perbarui seksi External Repo Status dengan ref live terverifikasi 2026-12-31 | `DONE-VERIFIED` |
+| `FP-022` | `app/src/main/java/com/example/core/AppCheckInit.kt` | Ganti `getIdentifier("recaptcha_site_key")` dengan `R.string.recaptcha_site_key` langsung; `.commit()` sinkron tetap dipertahankan | `DONE-VERIFIED` |
+| `FP-023` | `app/src/main/java/com/example/ui/screens/RuntimeScreen.kt`, `app/src/main/AndroidManifest.xml`, `app/src/main/res/values/colors.xml` | Pindahkan parameter `modifier` ke posisi opsional pertama di `RuntimeConsoleCard`, hapus `android:label` redundan di `MainActivity`, hapus 7 warna template tak terpakai di `colors.xml` | `DONE-VERIFIED` |
+| `FP-024` | `app/src/main/java/com/example/data/github/GitHubRepoCloner.kt`, `app/src/main/res/xml/data_extraction_rules.xml` | Tambah `availableStorageBytes()` memakai `StorageManager.getAllocatableBytes` (API 26+) dengan fallback `usableSpace` (API 24–25); kecualikan `forge_studio_offline.db` (`-shm`/`-wal`) pada `<device-transfer>` | `DONE-VERIFIED` |
+
+### Verification Results (Pass 17)
+- `./gradlew :app:testDebugUnitTest --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 1m 2s`, 33 actionable tasks: 23 executed, 10 up-to-date, 62 `@Test` methods across 8 files)
+- `./gradlew :app:assembleDebug --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 10s`, 39 actionable tasks: 3 executed, 36 up-to-date)
+- `./gradlew :app:lintDebug --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 2m 43s`, 31 actionable tasks: 9 executed, 22 up-to-date, **0 errors, 49 warnings** — turun dari baseline 63 → 61 → **49**; `ALL_TARGETED_LINTS_CLEAN` untuk `DiscouragedApi`, `UnusedResources`, `RedundantLabel`, `ModifierParameter`, `UsableSpace`, `CredentialManagerMisuse`)
+
+### Sisa Pekerjaan
+- Seluruh item `OPEN` yang dapat diselesaikan di workspace (`FP-018`–`FP-024`) kini selesai (`FP-020` `DONE-UNVERIFIED` menunggu emulator Firestore). Seluruh gate eksternal (`FP-025`–`FP-033`) tetap `BLOCKED-EXTERNAL`.
+
+---
+
+# Pass 18 — 2026-12-31 (Batch `FP-034`..`FP-036`: Firestore Replay, Room `v1→v3` Null-Safety, Guarded DNS & SSRF Closure)
+
+## Live Remote Check (Read-Only Re-verification)
+- Ref GitHub `bowoheru37-crypto/ForPrompt` terkonfirmasi identik dengan Pass 17: `HEAD`/`main` = `ffe58302e0efd9139029c04d5ac4bb5ade87f076`, `integration/forprompt-comprehensive-audit` = `565b688e88fede8ac4d2bc008828618e72266e1c`, `refs/pull/2/head` = `78fb3b56c879edf456d967cd83cebf7873793282`, `refs/pull/3/head` = `ffe58302e0efd9139029c04d5ac4bb5ade87f076`.
+
+## Celah Nyata Ditemukan & Diperbaiki
+| ID | File | Temuan & Perbaikan | Status |
+|---|---|---|---|
+| `FP-034` | `ForgeRepository.kt`, `SnapshotReconciler.kt` | `saveProject` update kehilangan `aspectRatio`/`resolution`/`modelName` & tidak menyamakan `take(24)` tag; `save*`/`toggle*` selain `saveProject` tidak memanggil `refreshPendingCount()`; `saveMessage` tidak menyamakan batas `sessionId`/`modelName`; `pushPendingToCloud` belum memvalidasi `collectionName`/`docId` tombstone; `SnapshotReconciler.computePlan` belum mem-prune baris `synced` yang masih ber-tombstone pada snapshot basi. Semua disatukan ke `replayUpsert` + `toUpdateMap()`, `ALLOWED_COLLECTIONS` + `isValidFirestoreDocId`, sanitasi lokal, dan `refreshPendingCount()` di seluruh jalur tulis. | `DONE-VERIFIED` |
+| `FP-035` | `ForgeDatabase.kt`, `SyncReconciliationRobolectricTest.kt` | `MIGRATION_2_3` ditambah `DROP TABLE IF EXISTS *_v3`, `COALESCE(...)` di setiap kolom non-PK, dan filter `WHERE id IS NOT NULL AND userId IS NOT NULL` di seluruh 5 tabel. Ditambah uji berantai `fullChainedMigration1To3_passesRoomSchemaValidationAndNullSafeguards` yang membuka DB v1 mentah berisi data `NULL` & PK `NULL` melalui `Room.databaseBuilder` (`onValidateSchema` penuh di 6 tabel v3). | `DONE-VERIFIED` |
+| `FP-036` | `EndpointPolicy.kt`, `IntegrationsClient.kt`, `PolyglotRuntimeEngine.kt`, `SecurityAndSyncUnitTest.kt` | Uji regresi baru membuktikan `https://[::ffff:127.0.0.1]/v1` lolos karena OkHttp menormalkan host menjadi `127.0.0.1` sebelum validasi! Diperbaiki dengan `extractRawHost()` sebelum kanonikalisasi, penolakan IPv6 zone ID (`%`), `allowStrictLoopback = false` pada `isBlockedIpv6Bytes`, pengecekan byte ketat `127.0.0.1`/`::1` di `guardedDns` (menolak `127.0.0.2`), serta `validateRedirectTarget()` yang memeriksa header `Location` pada `IntegrationsClient` & `PolyglotRuntimeEngine` (mencegah redirect HTTPS publik → loopback). | `DONE-VERIFIED` |
+
+### Verification Results (Pass 18)
+- `./gradlew :app:testDebugUnitTest --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 24s`, **69/69 tests across 8 suites**, `0 failures, 0 errors`; `SecurityAndSyncUnitTest` **19/19**, `SyncReconciliationRobolectricTest` **10/10**)
+- `./gradlew :app:assembleDebug --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 14s`)
+- `./gradlew :app:lintDebug --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 1m 37s`, **0 errors, 49 warnings**)
+- `node --check firestore.test.js`: **`FIRESTORE_TEST_SYNTAX_OK`**
+- Static policy/secret grep (`signInAnonymously`, broad storage perms, `.body.string()`, DCL): **`STATIC_POLICY_CLEAN`**
+
+### Risiko Sisa
+- `FP-020` (`firestore.test.js`) tetap `DONE-UNVERIFIED` (menunggu `@firebase/rules-unit-testing` di emulator); `FP-025`–`FP-033` tetap `BLOCKED-EXTERNAL`.
+
+---
+
+# Pass 19 — 2026-12-31 (Batch `FP-037`..`FP-039`: HTTP Security Client Centralization, `ForgeRepository` Deduplication & Keystore/PII/GitHub URL Hardening)
+
+## Live Remote Check (Read-Only Re-verification)
+- Ref GitHub `bowoheru37-crypto/ForPrompt` terkonfirmasi **tidak berubah**: `HEAD`/`main` = `ffe58302e0efd9139029c04d5ac4bb5ade87f076`, `integration/forprompt-comprehensive-audit` = `565b688e88fede8ac4d2bc008828618e72266e1c` (**0 behind / 586 ahead**), `refs/pull/2/head` = `78fb3b56c879edf456d967cd83cebf7873793282`, `refs/pull/3/head` = `ffe58302e0efd9139029c04d5ac4bb5ade87f076`.
+
+## Penyederhanaan, Perbaikan Bug Nyata & Pengujian
+| ID | File | Temuan & Perbaikan | Status |
+|---|---|---|---|
+| `FP-037` | `EndpointPolicy.kt`, `GitHubRepoCloner.kt`, `IntegrationsClient.kt`, `PolyglotRuntimeEngine.kt`, `SecurityAndSyncUnitTest.kt` | Satukan pembuatan `OkHttpClient` terproteksi ke `EndpointPolicy.createGuardedHttpClient(...)` (guarded DNS, `followSslRedirects(false)`, validasi header redirect `Location` pra-koneksi), tambah `publicOnly: Boolean` pada `validateRedirectTarget(...)` (`GitHubRepoCloner` kini memakai proteksi redirect pra-koneksi publik penuh), dan hapus 3 import `TimeUnit` tak terpakai. | `DONE-VERIFIED` |
+| `FP-038` | `ForgeRepository.kt` | Deduplikasi 5 metode `sync*FromCloud()`, 3 `toggle*()`, dan 3 `delete*()` lewat 3 helper privat (`syncCollectionFromCloud`, `toggleEntity`, `deleteSingleDoc`); ukuran file turun **1.033 → 942 baris** dengan paritas penuh terhadap Room v3 composite PK, tombstone, `markSyncedIfMatches`, dan `toUpdateMap()`. | `DONE-VERIFIED` |
+| `FP-039` | `SecureKeyStore.kt`, `FirestoreErrorHandler.kt`, `IntegrationsClient.kt`, `ArchiveAndVaultRobolectricTest.kt`, `SecurityAndSyncUnitTest.kt` | Tutup 2 bug kehilangan data `SecureKeyStore` saat gangguan sementara Keystore (`purgeUnreadableEntries()` keluar aman alih-alih menghapus seluruh secret; `rotateKey()` menolak rotasi jika `oldKey == null` saat entri ada), redaksi email mentah dari log `FirestoreErrorHandler.kt`, validasi `html_url` GitHub API via `EndpointPolicy.validate`, dan normalisasi prefix `www.github.com` di `normalizeGitHubSlug()`. | `DONE-VERIFIED` |
+
+### Verification Results (Pass 19)
+- `./gradlew :app:testDebugUnitTest --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 51s`, **71/71 tests across 8 suites**, `0 failures, 0 errors, 0 skipped`: `ArchiveAndVaultRobolectricTest` 6, `CodecCompilerInterpreterUnitTest` 6, `ExampleRobolectricTest` 1, `ExampleUnitTest` 1, `ForgeCoreUnitTest` 23, `PromptProviderModelRobolectricTest` 4, `SecurityAndSyncUnitTest` 20, `SyncReconciliationRobolectricTest` 10)
+- `./gradlew :app:assembleDebug --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 17s`)
+- `./gradlew :app:lintDebug --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 2m 29s`, **0 errors, 49 warnings**)
+- `node --check firestore.test.js`: **`FIRESTORE_TEST_SYNTAX_OK`**
+- Static policy & code hygiene grep: **`STATIC_POLICY_CLEAN`**, **`CODE_HYGIENE_CLEAN`**
+
+### Risiko Sisa
+- `FP-020` (`firestore.test.js`) tetap `DONE-UNVERIFIED` (menunggu `@firebase/rules-unit-testing` di emulator Firestore); `FP-025`–`FP-033` tetap `BLOCKED-EXTERNAL`. Tidak ada push, merge PR, penutupan Issue #1, atau klaim CI/perangkat fisik yang dilakukan dari workspace ini.
+
+---
+
+# Pass 20 — 2026-12-31 (Batch `FP-040`..`FP-042`: Knowledge Base Polish, Reusable API Key Manager & One-Tap 22-Check On-Device Diagnostics)
+
+## Live Remote Check (Read-Only `git ls-remote`)
+- Ref GitHub `bowoheru37-crypto/ForPrompt` terkonfirmasi **tidak berubah**: `HEAD`/`main` = `ffe58302e0efd9139029c04d5ac4bb5ade87f076`, `integration/forprompt-comprehensive-audit` = `565b688e88fede8ac4d2bc008828618e72266e1c`, `refs/pull/2/head` = `78fb3b56c879edf456d967cd83cebf7873793282`, `refs/pull/3/head` = `ffe58302e0efd9139029c04d5ac4bb5ade87f076`.
+
+## Pengembangan & Polish
+| ID | File | Perubahan | Status |
+|---|---|---|---|
+| `FP-040` | `BrainScreen.kt`, `CommonComponents.kt` | Sempurnakan layar Knowledge Base & Memory (berbasis Room v3 `CachedBrainItemEntity`): chip urutan (`Recent`/`A–Z`/`Active First` via `mutableIntStateOf`), clear pencarian, expand/collapse preview dokumen, token badge per entri, salin konteks/snippet via `copyTextToClipboard()`, dan `testTag` lengkap. | `DONE-VERIFIED` |
+| `FP-041` | `ApiKeyManager.kt`, `SecureKeyStore.kt`, `ProvidersScreen.kt`, `ForgeViewModel.kt` | Tambah `SecureKeyStore.inspectVaultHealth()` non-destruktif; ekstrak `VaultHealthCard` (rotasi master key + purge orphan) & `ApiKeySlotRow` (reveal/mask monospace/salin bertanda `EXTRA_IS_SENSITIVE` API 33+); hilangkan 3 warning deprecation `LocalClipboardManager`. | `DONE-VERIFIED` |
+| `FP-042` | `OnDeviceDiagnosticEngine.kt`, `FullDiagnosticsCard.kt`, `HubScreen.kt`, `GitHubRepoCloner.kt`, `ForgeViewModel.kt`, `DiagnosticsAndVaultHealthRobolectricTest.kt` | Tambah **satu tombol pemeriksaan lengkap** di `HubScreen` (`run_full_diagnostics_button`) yang menjalankan **22 pemeriksaan nyata non-destruktif & zero-secret** (hardware, baterai/thermal, RAM/heap, storage API 26+, jaringan tervalidasi, Room v3 live read-only + CAS/reconciler in-memory + migrasi `v1→v2→v3`, Keystore AES-256-GCM round-trip slot sementara, vault health, SSRF/DNS/redirect/body guard, Zip-Slip/null-byte, JSON round-trip, `WAT`/`.wasm`, Python/Lua, Audio PCM/WAV senyap, paritas field immutable Firestore, `WebView`, serta micro-benchmark latensi & heapΔ), lengkap dengan progress bar, filter, salin & ekspor `.md` via SAF. | `DONE-VERIFIED` |
+
+### Verification Results (Pass 20)
+- `./gradlew :app:testDebugUnitTest --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 39s`, **73/73 tests across 9 suites**, `0 failures, 0 errors, 0 skipped`; `DiagnosticsAndVaultHealthRobolectricTest` **2/2**)
+- `./gradlew :app:lintDebug --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 1m 12s`, **0 errors, 49 warnings, 0 hints** — 3 warning & 2 hint baru dari draf awal berhasil dibersihkan seluruhnya)
+- `./gradlew :app:assembleDebug --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 9s`)
+- `node --check firestore.test.js`: **`FIRESTORE_TEST_SYNTAX_OK`**
+- Static policy & hygiene grep: **`STATIC_POLICY_CLEAN`**, **`CODE_HYGIENE_CLEAN`**
+
+### Risiko Sisa
+- `FP-020` (`firestore.test.js`) tetap `DONE-UNVERIFIED` (emulator required); `FP-025`–`FP-033` tetap `BLOCKED-EXTERNAL`. Tombol diagnostik satu-klik kini siap dijalankan langsung di perangkat fisik **itel A70** untuk menghasilkan laporan uji nyata bagi `FP-028`.
+
+---
+
+# Pass 21 — 2026-12-31 (Batch `FP-043`..`FP-044`: Clipboard Deduplication, KTX, Monochrome Icons & Final Workspace Closure)
+
+## Live Remote Check (Read-Only `git ls-remote`)
+- Ref GitHub `bowoheru37-crypto/ForPrompt` terkonfirmasi **tidak berubah**: `HEAD`/`main` = `ffe58302e0efd9139029c04d5ac4bb5ade87f076`, `integration/forprompt-comprehensive-audit` = `565b688e88fede8ac4d2bc008828618e72266e1c` (**0 behind / 586 ahead**), `refs/pull/2/head` = `78fb3b56c879edf456d967cd83cebf7873793282`, `refs/pull/3/head` = `ffe58302e0efd9139029c04d5ac4bb5ade87f076`.
+
+## Penyempurnaan & Penutupan Batch Workspace
+| ID | File | Perubahan | Status |
+|---|---|---|---|
+| `FP-043` | `RuntimeScreen.kt`, `CodexScreen.kt`, `AppCheckInit.kt`, `ForgeViewModel.kt`, `ic_launcher.xml`, `ic_launcher_round.xml` | Satukan clipboard `RuntimeScreen`/`CodexScreen` ke `copyTextToClipboard()`; migrasikan `AppCheckInit.kt` ke `prefs.edit(commit = true)` (tetap sinkron wajib) dan `ForgeViewModel.kt` ke `raw.scale(..., filter = true)` + `import androidx.core.graphics.scale`; tambahkan `<monochrome>` pada adaptive launcher icon. | `DONE-VERIFIED` |
+| `FP-044` | `README.md`, `docs/audits/RECONCILIATION_LEDGER.md`, `WORKLOG.md`, `docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md` | Tambahkan Ringkasan Eksekutif Status (`DONE-VERIFIED: 34`, `DONE-UNVERIFIED: 1`, `BLOCKED-EXTERNAL: 9`, `OPEN: 0`, `IN-PROGRESS: 0`) dan selaraskan seluruh catatan & baseline verifikasi. | `DONE-VERIFIED` |
+
+### Verification Results (Pass 21)
+- `./gradlew :app:testDebugUnitTest --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 41s`, **73/73 tests across 9 suites**, `0 failures, 0 errors, 0 skipped`: `ArchiveAndVaultRobolectricTest` 6, `CodecCompilerInterpreterUnitTest` 6, `DiagnosticsAndVaultHealthRobolectricTest` 2, `ExampleRobolectricTest` 1, `ExampleUnitTest` 1, `ForgeCoreUnitTest` 23, `PromptProviderModelRobolectricTest` 4, `SecurityAndSyncUnitTest` 20, `SyncReconciliationRobolectricTest` 10)
+- `./gradlew :app:lintDebug --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 1m 43s`, **0 errors, 44 warnings, 0 hints** — turun dari **63 → 61 → 49 → 44**; rincian sisa: `23 [GradleDependency]`, `9 [NewerVersionAvailable]`, `2 [AndroidGradlePluginVersion]`, `5 [IconLauncherShape]`, `3 [IconLocation]`, `2 [ApplySharedPref]` di `SecureKeyStore.kt`; `MonochromeLauncherIcon` 2→0, `UseKtx` 2→0)
+- `./gradlew :app:assembleDebug --stacktrace`: **PASS** (`BUILD SUCCESSFUL in 9s`, 39 actionable tasks: 3 executed, 36 up-to-date)
+- `node --check firestore.test.js`: **`FIRESTORE_TEST_SYNTAX_OK`**
+- Static policy & hygiene grep: **`STATIC_POLICY_CLEAN`**, **`CODE_HYGIENE_CLEAN`**
+
+### Risiko Sisa & Batas Eksternal
+- Seluruh item yang dapat diselesaikan di workspace (`FP-001`–`FP-019`, `FP-021`–`FP-024`, `FP-034`–`FP-044`) kini **`DONE-VERIFIED`** (`OPEN: 0`, `IN-PROGRESS: 0`).
+- `FP-020` (`firestore.test.js`) tetap **`DONE-UNVERIFIED`** sampai `@firebase/rules-unit-testing` + Firestore emulator dijalankan (`FP-027`).
+- `FP-025`–`FP-033` tetap **`BLOCKED-EXTERNAL`** (tidak ada `.git`/kredensial push GitHub, emulator/Maestro, perangkat fisik itel A70, key rilis, atau SCA/SAST CI di workspace ini).
+
+
+

@@ -231,12 +231,13 @@ class SecureKeyStore(
     fun purgeUnreadableEntries(): Int = synchronized(vaultLock) {
         val entries = prefs.all.filterKeys { it.startsWith(keyPrefix) }
         if (entries.isEmpty()) return 0
+        // Bail out cleanly on transient Keystore unavailability instead of wiping all user secrets.
+        val key = runCatching { getOrCreateSecretKey() }.getOrNull() ?: return 0
         val editor = prefs.edit()
         var evicted = 0
-        val key = runCatching { getOrCreateSecretKey() }.getOrNull()
         for ((prefKey, value) in entries) {
             val encoded = value as? String
-            val readable = if (encoded == null || key == null) {
+            val readable = if (encoded == null) {
                 false
             } else {
                 runCatching { decryptWithKey(key, encoded) != null }.getOrElse { false }
@@ -255,19 +256,24 @@ class SecureKeyStore(
      * 2. Re-encrypts every readable secret with the new key.
      * 3. Commits all re-encrypted entries + the new active alias together.
      * 4. Deletes the previous Keystore alias only after the commit succeeds.
-     * On any failure, leaves the existing active alias and ciphertext untouched.
+     * On any failure (or if existing secrets exist without a retrievable old key),
+     * leaves the existing active alias and ciphertext untouched.
      */
     fun rotateKey(newAlias: String = "${defaultAlias}_${System.currentTimeMillis()}"): Boolean =
         synchronized(vaultLock) {
             val oldAlias = activeKeyAlias()
             if (newAlias.isBlank() || newAlias == oldAlias) return false
             return try {
+                val existingEntries = prefs.all.filterKeys { it.startsWith(keyPrefix) }
                 val oldKey = keyProvider.getExistingKey(oldAlias)
+                if (oldKey == null && existingEntries.isNotEmpty()) {
+                    Log.w("SecureKeyStore", "Skipping key rotation: existing key unavailable while secrets are present.")
+                    return false
+                }
                 val newKey = keyProvider.getOrCreateKey(newAlias)
                 val editor = prefs.edit()
                 var reEncrypted = 0
-                for ((prefKey, rawVal) in prefs.all) {
-                    if (!prefKey.startsWith(keyPrefix)) continue
+                for ((prefKey, rawVal) in existingEntries) {
                     val encoded = rawVal as? String ?: continue
                     val plain = if (oldKey != null) {
                         runCatching { decryptWithKey(oldKey, encoded) }.getOrNull()
@@ -297,6 +303,55 @@ class SecureKeyStore(
                 false
             }
         }
+
+    /**
+     * Non-destructive snapshot of encrypted vault health (never reveals or deletes secrets).
+     */
+    data class VaultHealthSummary(
+        val activeAlias: String,
+        val totalEntries: Int,
+        val readableEntries: Int,
+        val unreadableEntries: Int,
+        val keyAvailable: Boolean
+    )
+
+    fun inspectVaultHealth(): VaultHealthSummary = synchronized(vaultLock) {
+        val alias = activeKeyAlias()
+        val entries = prefs.all.filterKeys { it.startsWith(keyPrefix) }
+        if (entries.isEmpty()) {
+            return VaultHealthSummary(
+                activeAlias = alias,
+                totalEntries = 0,
+                readableEntries = 0,
+                unreadableEntries = 0,
+                keyAvailable = runCatching { keyProvider.getExistingKey(alias) != null }.getOrDefault(false)
+            )
+        }
+        val key = runCatching { keyProvider.getExistingKey(alias) }.getOrNull()
+        if (key == null) {
+            return VaultHealthSummary(
+                activeAlias = alias,
+                totalEntries = entries.size,
+                readableEntries = 0,
+                unreadableEntries = entries.size,
+                keyAvailable = false
+            )
+        }
+        var readable = 0
+        var unreadable = 0
+        for ((_, rawVal) in entries) {
+            val encoded = rawVal as? String
+            val ok = encoded != null && runCatching { decryptWithKey(key, encoded) != null }.getOrDefault(false)
+            if (ok) readable++ else unreadable++
+        }
+        VaultHealthSummary(
+            activeAlias = alias,
+            totalEntries = entries.size,
+            readableEntries = readable,
+            unreadableEntries = unreadable,
+            keyAvailable = true
+        )
+    }
 
     fun getMaskedHint(providerId: String): String {
         val value = getKey(providerId) ?: return "No key saved"

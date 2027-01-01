@@ -285,4 +285,31 @@ class ArchiveAndVaultRobolectricTest {
         assertFalse(failingVault.removeKey("x"))
         assertNotNull(failingVault.activeKeyAlias())
     }
+
+    @Test
+    fun vault_preservesSecretsOnTransientKeystoreOutageDuringPurgeAndRotation() {
+        val base = ApplicationProvider.getApplicationContext<Context>()
+        val prefName = "forge_key_vault"
+        base.getSharedPreferences(prefName, Context.MODE_PRIVATE).edit().clear().commit()
+
+        val provider = InMemoryVaultKeyProvider()
+        val vault = SecureKeyStore(base, provider)
+        assertTrue(vault.saveKey("anthropic", "sk-ant-keep-me-123"))
+        val savedAlias = vault.activeKeyAlias()
+        val savedKey = provider.keys.getValue(savedAlias)
+
+        // Simulate transient Keystore outage: key temporarily missing/throwing on fresh instance
+        provider.keys.remove(savedAlias)
+        provider.failCreateForAlias = savedAlias
+        val outageVault = SecureKeyStore(base, provider)
+
+        assertEquals(0, outageVault.purgeUnreadableEntries())
+        assertFalse(outageVault.rotateKey("forge_studio_vault_key_v9"))
+        assertEquals(savedAlias, outageVault.activeKeyAlias())
+
+        // Keystore recovers: original secret is intact and readable
+        provider.failCreateForAlias = null
+        provider.keys[savedAlias] = savedKey
+        assertEquals("sk-ant-keep-me-123", outageVault.getKey("anthropic"))
+    }
 }

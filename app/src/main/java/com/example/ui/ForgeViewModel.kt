@@ -8,6 +8,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.util.Log
+import androidx.core.graphics.scale
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -15,6 +16,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.core.SecureKeyStore
 import com.example.core.StudioPreferences
+import com.example.core.diagnostics.DiagReport
+import com.example.core.diagnostics.OnDeviceDiagnosticEngine
 import com.example.data.AiMode
 import com.example.data.BrainCategory
 import com.example.data.CachedBrainItemEntity
@@ -335,6 +338,32 @@ class ForgeViewModel(
     private val _providerTestResult = MutableStateFlow<Map<String, String>>(emptyMap())
     val providerTestResult: StateFlow<Map<String, String>> = _providerTestResult.asStateFlow()
 
+    private val _vaultHealth = MutableStateFlow(
+        SecureKeyStore.VaultHealthSummary(
+            activeAlias = "forge_studio_vault_key",
+            totalEntries = 0,
+            readableEntries = 0,
+            unreadableEntries = 0,
+            keyAvailable = false
+        )
+    )
+    val vaultHealth: StateFlow<SecureKeyStore.VaultHealthSummary> = _vaultHealth.asStateFlow()
+
+    private val _vaultBusy = MutableStateFlow(false)
+    val vaultBusy: StateFlow<Boolean> = _vaultBusy.asStateFlow()
+
+    private val _diagRunning = MutableStateFlow(false)
+    val diagRunning: StateFlow<Boolean> = _diagRunning.asStateFlow()
+
+    private val _diagProgress = MutableStateFlow(0 to 22)
+    val diagProgress: StateFlow<Pair<Int, Int>> = _diagProgress.asStateFlow()
+
+    private val _diagLabel = MutableStateFlow("")
+    val diagLabel: StateFlow<String> = _diagLabel.asStateFlow()
+
+    private val _diagReport = MutableStateFlow<DiagReport?>(null)
+    val diagReport: StateFlow<DiagReport?> = _diagReport.asStateFlow()
+
     // --- Polyglot Runtime Lab State (Node.js, Python, Lua, Go, Rust, WASM, C, Blood, Mungil) ---
     private val _runtimeLanguage = MutableStateFlow(RuntimeLanguage.NODE_JS)
     val runtimeLanguage: StateFlow<RuntimeLanguage> = _runtimeLanguage.asStateFlow()
@@ -358,6 +387,7 @@ class ForgeViewModel(
     val codexSandboxHistory: StateFlow<List<CodexDebugRun>> = _codexSandboxHistory.asStateFlow()
 
     private var codexRunJob: Job? = null
+    private var diagJob: Job? = null
     private var codexRunCounter: Int = 0
     private var syncJob: Job? = null
     private val listenerJobs = mutableListOf<Job>()
@@ -1769,6 +1799,7 @@ class ForgeViewModel(
                 hasKey = true
             )
             _toastMessage.value = "Updated encrypted key for ${item.name}"
+            refreshVaultHealth()
         }
     }
 
@@ -1791,6 +1822,81 @@ class ForgeViewModel(
                 hasKey = false
             )
             _toastMessage.value = "Removed local key for ${item.name}"
+            refreshVaultHealth()
+        }
+    }
+
+    fun refreshVaultHealth() {
+        viewModelScope.launch {
+            _vaultHealth.value = withContext(Dispatchers.IO) { keyStore.inspectVaultHealth() }
+        }
+    }
+
+    fun rotateMasterVaultKey() {
+        if (_vaultBusy.value) return
+        viewModelScope.launch {
+            _vaultBusy.value = true
+            try {
+                val ok = withContext(Dispatchers.IO) { keyStore.rotateKey() }
+                _vaultHealth.value = withContext(Dispatchers.IO) { keyStore.inspectVaultHealth() }
+                _toastMessage.value = if (ok) {
+                    "Master Keystore key rotated cleanly"
+                } else {
+                    "Key rotation skipped; previous key & secrets preserved"
+                }
+            } finally {
+                _vaultBusy.value = false
+            }
+        }
+    }
+
+    fun purgeOrphanedVaultKeys() {
+        if (_vaultBusy.value) return
+        viewModelScope.launch {
+            _vaultBusy.value = true
+            try {
+                val removed = withContext(Dispatchers.IO) { keyStore.purgeUnreadableEntries() }
+                _vaultHealth.value = withContext(Dispatchers.IO) { keyStore.inspectVaultHealth() }
+                _toastMessage.value = if (removed > 0) {
+                    "Purged $removed unreadable vault entr${if (removed == 1) "y" else "ies"}"
+                } else {
+                    "No unreadable entries removed"
+                }
+            } finally {
+                _vaultBusy.value = false
+            }
+        }
+    }
+
+    fun runFullDeviceDiagnostics() {
+        if (_diagRunning.value) return
+        diagJob?.cancel()
+        diagJob = viewModelScope.launch {
+            _diagRunning.value = true
+            _diagProgress.value = 0 to 22
+            _diagLabel.value = "Starting full APK self-check…"
+            try {
+                val report = OnDeviceDiagnosticEngine.runAll(
+                    context = appContext,
+                    keyStore = keyStore,
+                    userId = userId,
+                    isCloudAuthorized = repository.isCloudAuthorized,
+                    pendingSyncCount = syncStatus.value.pendingCount,
+                    onProgress = { completed, total, label ->
+                        _diagProgress.value = completed to total
+                        _diagLabel.value = label
+                    }
+                )
+                _diagReport.value = report
+                _vaultHealth.value = withContext(Dispatchers.IO) { keyStore.inspectVaultHealth() }
+                _toastMessage.value = "Diagnostics complete: ${report.passCount} PASS · ${report.warnCount} WARN · ${report.failCount} FAIL"
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                _toastMessage.value = "Diagnostics stopped: ${e.localizedMessage ?: "unexpected error"}"
+            } finally {
+                _diagRunning.value = false
+            }
         }
     }
 
@@ -2029,11 +2135,10 @@ class ForgeViewModel(
 
         val scale = minOf(1f, maxDim.toFloat() / maxOf(raw.width, raw.height))
         if (scale < 1f) {
-            val scaled = Bitmap.createScaledBitmap(
-                raw,
+            val scaled = raw.scale(
                 (raw.width * scale).toInt().coerceAtLeast(1),
                 (raw.height * scale).toInt().coerceAtLeast(1),
-                true
+                filter = true
             )
             if (scaled !== raw) raw.recycle()
             scaled
@@ -2062,6 +2167,7 @@ class ForgeViewModel(
         stopCloudListeners()
         syncJob?.cancel()
         codexRunJob?.cancel()
+        diagJob?.cancel()
         networkCallback?.let { cb ->
             runCatching { connectivityManager?.unregisterNetworkCallback(cb) }
         }

@@ -28,6 +28,8 @@ import java.net.UnknownHostException
 object EndpointPolicy {
 
     private val STRICT_LOOPBACK_HOSTS = setOf("127.0.0.1", "localhost", "::1")
+    private val IPV4_LOOPBACK_BYTES = byteArrayOf(127, 0, 0, 1)
+    private val IPV6_LOOPBACK_BYTES = ByteArray(16).also { it[15] = 1 }
     private val RESERVED_ZONES = setOf(
         "local",
         "internal",
@@ -70,10 +72,13 @@ object EndpointPolicy {
         }
         if (looksLikeAmbiguousOctalIpv4(host)) return true
 
-        // IPv6 literal check via raw bytes (handles compressed, expanded, and mapped forms)
+        // IPv6 literal check via raw bytes (handles compressed, expanded, and mapped forms).
+        // Reject zone IDs (%) and disallow IPv4-mapped loopback bypasses here; only exact
+        // strict loopback host literals pass on line 63 above.
+        if (host.contains('%')) return true
         if (host.contains(':')) {
             val bytes = parseIpv6Bytes(host)
-            if (bytes != null) return isBlockedIpv6Bytes(bytes, allowStrictLoopback = true)
+            if (bytes != null) return isBlockedIpv6Bytes(bytes, allowStrictLoopback = false)
             // Fail closed on unparseable colon-containing host literal
             return true
         }
@@ -206,6 +211,20 @@ object EndpointPolicy {
         }.getOrNull()
     }
 
+    private fun extractRawHost(trimmedUrl: String): String {
+        val afterScheme = trimmedUrl.substringAfter("://", missingDelimiterValue = "")
+        val authority = afterScheme
+            .substringBefore('/')
+            .substringBefore('?')
+            .substringBefore('#')
+            .substringAfterLast('@')
+        return if (authority.startsWith('[')) {
+            authority.substringAfter('[').substringBefore(']')
+        } else {
+            authority.substringBefore(':')
+        }
+    }
+
     /**
      * Validates a provider, webhook, or runtime sandbox base URL.
      * Allows public `https://` and strict loopback `http://` (`127.0.0.1`, `localhost`, `::1`).
@@ -223,8 +242,19 @@ object EndpointPolicy {
         if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) {
             return Result.failure(SecurityException("Embedded credentials in URLs are not allowed."))
         }
+        val rawHostNorm = normalizeHost(extractRawHost(trimmed))
         val host = parsed.host
         val isLoopback = isStrictLoopbackHost(host)
+        if (rawHostNorm.isNotEmpty() && isLoopback && rawHostNorm !in STRICT_LOOPBACK_HOSTS) {
+            return Result.failure(
+                SecurityException("Obfuscated or mapped loopback host ($rawHostNorm) is blocked.")
+            )
+        }
+        if (rawHostNorm.isNotEmpty() && isBlockedPrivateOrSpecialIp(rawHostNorm)) {
+            return Result.failure(
+                SecurityException("Private, LAN, reserved, or link-local endpoints ($rawHostNorm) are blocked.")
+            )
+        }
         if (isBlockedPrivateOrSpecialIp(host)) {
             return Result.failure(
                 SecurityException("Private, LAN, reserved, or link-local endpoints ($host) are blocked. Use https:// or local loopback (127.0.0.1 / localhost).")
@@ -256,11 +286,77 @@ object EndpointPolicy {
     }
 
     /**
+     * Validates a redirect hop from [previousUrl] to [nextUrl].
+     * Prevents cross-origin SSRF redirects from a public host to loopback/private hosts
+     * (even over HTTPS) while permitting direct user-configured loopback flows.
+     */
+    fun validateRedirectTarget(
+        previousUrl: HttpUrl?,
+        nextUrl: HttpUrl,
+        publicOnly: Boolean = false
+    ): Result<HttpUrl> {
+        if (publicOnly || (previousUrl != null && !isLoopbackUrl(previousUrl))) {
+            return validatePublicHttps(nextUrl)
+        }
+        return validate(nextUrl.toString())
+    }
+
+    /**
+     * Builds a hardened [OkHttpClient] with guarded DNS, TLS-downgrade redirects disabled,
+     * per-hop URL validation, and pre-connect redirect `Location` validation.
+     * Shared across `GitHubRepoCloner`, `IntegrationsClient`, and `PolyglotRuntimeEngine`.
+     */
+    fun createGuardedHttpClient(
+        systemDns: Dns = Dns.SYSTEM,
+        allowStrictLoopback: Boolean = true,
+        connectTimeoutSeconds: Long = 12L,
+        readTimeoutSeconds: Long = 25L
+    ): okhttp3.OkHttpClient =
+        okhttp3.OkHttpClient.Builder()
+            .connectTimeout(connectTimeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(readTimeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)
+            .dns(guardedDns(delegate = systemDns, allowStrictLoopback = allowStrictLoopback))
+            .followRedirects(true)
+            .followSslRedirects(false)
+            .addNetworkInterceptor { chain ->
+                val req = chain.request()
+                val hopCheck = if (allowStrictLoopback) {
+                    validate(req.url.toString())
+                } else {
+                    validatePublicHttps(req.url)
+                }
+                hopCheck.getOrThrow()
+                val response = chain.proceed(req)
+                if (response.isRedirect) {
+                    val location = response.header("Location")
+                    val target = location?.let { req.url.resolve(it) }
+                    if (target != null) {
+                        val redirectCheck = validateRedirectTarget(
+                            previousUrl = req.url,
+                            nextUrl = target,
+                            publicOnly = !allowStrictLoopback
+                        )
+                        if (redirectCheck.isFailure) {
+                            response.close()
+                            throw redirectCheck.exceptionOrNull()
+                                ?: SecurityException("Blocked unsafe redirect target.")
+                        }
+                    }
+                }
+                response
+            }
+            .build()
+
+    private fun isStrictLoopbackAddress(addr: InetAddress): Boolean =
+        (addr is Inet4Address && addr.address.contentEquals(IPV4_LOOPBACK_BYTES)) ||
+            (addr is Inet6Address && addr.address.contentEquals(IPV6_LOOPBACK_BYTES))
+
+    /**
      * Wraps a [Dns] resolver to block:
      * - Reserved local/internal DNS zones
      * - Empty DNS responses
      * - Mixed public + private/special DNS answers (anti-rebinding)
-     * - Non-loopback answers for strict loopback hostnames
+     * - Non-loopback or non-strict loopback answers for strict loopback hostnames
      */
     fun guardedDns(
         delegate: Dns = Dns.SYSTEM,
@@ -284,8 +380,8 @@ object EndpointPolicy {
             }
             for (addr in addresses) {
                 if (isLoopbackName) {
-                    if (!addr.isLoopbackAddress) {
-                        throw UnknownHostException("Loopback host $hostname resolved to non-loopback address.")
+                    if (!isStrictLoopbackAddress(addr)) {
+                        throw UnknownHostException("Loopback host $hostname resolved to non-strict-loopback address.")
                     }
                 } else if (isBlockedResolvedAddress(addr, allowLoopback = false)) {
                     throw UnknownHostException("Blocked non-public DNS answer for $hostname")

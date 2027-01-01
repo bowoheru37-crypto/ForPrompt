@@ -403,4 +403,147 @@ class SyncReconciliationRobolectricTest {
         assertEquals(0, db.pendingDeleteDao().countForUser(bob))
         assertEquals(3, db.pendingDeleteDao().countForUser(alice))
     }
+
+    @Test
+    fun fullChainedMigration1To3_passesRoomSchemaValidationAndNullSafeguards() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "chained_migration_1_3.db"
+        context.deleteDatabase(dbName)
+
+        // Create a raw v1 schema containing all 5 legacy tables (relaxed nullability to exercise COALESCE safeguards)
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(object : SupportSQLiteOpenHelper.Callback(1) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL("CREATE TABLE `cached_projects` (`id` TEXT, `userId` TEXT, `title` TEXT, `kind` TEXT, `prompt` TEXT, `code` TEXT, `language` TEXT, `aspectRatio` TEXT, `resolution` TEXT, `modelName` TEXT, `tagsCsv` TEXT, `starred` INTEGER, `updatedAtMs` INTEGER, `synced` INTEGER, PRIMARY KEY(`id`))")
+                        db.execSQL("CREATE TABLE `cached_messages` (`id` TEXT, `userId` TEXT, `sessionId` TEXT, `role` TEXT, `text` TEXT, `modelName` TEXT, `attachmentLabel` TEXT, `createdAtMs` INTEGER, `synced` INTEGER, PRIMARY KEY(`id`))")
+                        db.execSQL("CREATE TABLE `cached_brain_items` (`id` TEXT, `userId` TEXT, `category` TEXT, `title` TEXT, `content` TEXT, `enabled` INTEGER, `tagsCsv` TEXT, `updatedAtMs` INTEGER, `synced` INTEGER, PRIMARY KEY(`id`))")
+                        db.execSQL("CREATE TABLE `cached_connectors` (`id` TEXT, `userId` TEXT, `kind` TEXT, `name` TEXT, `endpointOrRepo` TEXT, `modelId` TEXT, `description` TEXT, `enabled` INTEGER, `hasKey` INTEGER, `updatedAtMs` INTEGER, `synced` INTEGER, PRIMARY KEY(`id`))")
+                        db.execSQL("CREATE TABLE `cached_deploy_records` (`id` TEXT, `userId` TEXT, `projectTitle` TEXT, `target` TEXT, `configText` TEXT, `status` TEXT, `updatedAtMs` INTEGER, `synced` INTEGER, PRIMARY KEY(`id`))")
+
+                        // Valid rows across all 5 tables + nullable legacy values to test COALESCE + one corrupt null-PK row
+                        db.execSQL("INSERT INTO cached_projects VALUES ('p1','u1',NULL,NULL,'prompt','<html/>',NULL,NULL,NULL,NULL,NULL,1,1000,1)")
+                        db.execSQL("INSERT INTO cached_projects VALUES (NULL,'u1','DropMe','CODE','','','html','','','','',0,1000,0)")
+                        db.execSQL("INSERT INTO cached_messages VALUES ('m1','u1',NULL,'user',NULL,NULL,NULL,1001,1)")
+                        db.execSQL("INSERT INTO cached_brain_items VALUES ('b1','u1',NULL,NULL,NULL,NULL,NULL,1002,1)")
+                        db.execSQL("INSERT INTO cached_connectors VALUES ('c1','u1',NULL,NULL,NULL,NULL,NULL,NULL,NULL,1003,1)")
+                        db.execSQL("INSERT INTO cached_deploy_records VALUES ('d1','u1',NULL,NULL,NULL,NULL,1004,1)")
+                    }
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                })
+                .build()
+        )
+        helper.writableDatabase.close()
+        helper.close()
+
+        // Opening through Room triggers MIGRATION_1_2 -> MIGRATION_2_3 AND Room's full onValidateSchema across all 6 tables
+        val migrated = Room.databaseBuilder(context, ForgeDatabase::class.java, dbName)
+            .addMigrations(ForgeDatabase.MIGRATION_1_2, ForgeDatabase.MIGRATION_2_3)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val projects = migrated.projectDao().observeAll("u1").first()
+            assertEquals("Null-PK corrupt row must be dropped", 1, projects.size)
+            assertEquals("Untitled Project", projects.first().title)
+            assertEquals("CODE", projects.first().kind)
+            assertEquals("html", projects.first().language)
+            assertTrue(projects.first().starred)
+
+            val msg = migrated.messageDao().getById("u1", "m1")!!
+            assertEquals("default", msg.sessionId)
+            assertEquals(" ", msg.text)
+
+            val brain = migrated.brainDao().getById("u1", "b1")!!
+            assertEquals("KNOWLEDGE", brain.category)
+            assertEquals("Untitled Entry", brain.title)
+
+            val conn = migrated.connectorDao().getById("u1", "c1")!!
+            assertEquals("PLUGIN", conn.kind)
+            assertEquals("local", conn.endpointOrRepo)
+
+            val dep = migrated.deployRecordDao().getById("u1", "d1")!!
+            assertEquals("HTML_SINGLE", dep.target)
+            assertEquals("READY", dep.status)
+
+            // Composite PK allows identical docId for u2 without overwriting u1
+            migrated.projectDao().upsert(project("p1", "User 2 Project", synced = true, uid = "u2"))
+            assertEquals("Untitled Project", migrated.projectDao().getById("u1", "p1")?.title)
+            assertEquals("User 2 Project", migrated.projectDao().getById("u2", "p1")?.title)
+
+            // pending_deletes created by MIGRATION_1_2 is usable
+            migrated.pendingDeleteDao().upsert(
+                com.example.data.PendingDeleteEntity("u1", "projects", "p_old", 999L)
+            )
+            assertEquals(1, migrated.pendingDeleteDao().countForUser("u1"))
+        } finally {
+            migrated.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun snapshotReconciler_prunesLeftoverSyncedRowIfTombstonedEvenInStaleSnapshot() {
+        val plan = SnapshotReconciler.computePlan(
+            incoming = listOf("tombstoned", "keep"),
+            idOf = { it },
+            tombstoneIds = setOf("tombstoned"),
+            unsyncedLocalIds = emptySet(),
+            syncedLocalIds = setOf("tombstoned", "keep")
+        )
+        assertEquals(listOf("keep"), plan.toUpsert)
+        assertEquals(listOf("tombstoned"), plan.toDeleteIds)
+    }
+
+    @Test
+    fun allFiveEntities_createUpdateMapParityAndTombstoneAllowlist() {
+        val pModel = com.example.data.ForgeProject(
+            title = "App",
+            kind = "IMAGE",
+            prompt = "p",
+            code = "c",
+            language = "html",
+            aspectRatio = "16:9",
+            resolution = "2K",
+            modelName = "gemini-4-hydrogen",
+            tags = listOf("tag1"),
+            starred = true
+        )
+        val pUpd = pModel.toUpdateMap()
+        assertEquals(
+            setOf("title", "kind", "prompt", "code", "language", "aspectRatio", "resolution", "modelName", "tags", "starred", "updatedAt"),
+            pUpd.keys
+        )
+        assertTrue(pModel.toCreateMap("u1").keys.containsAll(setOf("userId", "createdAt", "updatedAt")))
+
+        assertEquals(
+            setOf("userId", "sessionId", "role", "text", "modelName", "attachmentLabel", "createdAt", "updatedAt"),
+            com.example.data.ChatMessage(text = "hi", attachmentLabel = "a.txt").toCreateMap("u1").keys
+        )
+        assertEquals(
+            setOf("text", "attachmentLabel", "updatedAt"),
+            com.example.data.ChatMessage(text = "hi", attachmentLabel = "a.txt").toUpdateMap().keys
+        )
+        assertEquals(
+            setOf("category", "title", "content", "enabled", "tags", "updatedAt"),
+            com.example.data.BrainItem(title = "T", content = "C").toUpdateMap().keys
+        )
+        assertEquals(
+            setOf("name", "endpointOrRepo", "modelId", "description", "enabled", "hasKey", "updatedAt"),
+            com.example.data.ConnectorItem(kind = "PROVIDER", name = "N", endpointOrRepo = "https://example.com").toUpdateMap().keys
+        )
+        assertEquals(
+            setOf("projectTitle", "target", "configText", "status", "updatedAt"),
+            com.example.data.DeployRecord(projectTitle = "P", configText = "cfg").toUpdateMap().keys
+        )
+
+        assertEquals(
+            setOf("projects", "messages", "brainItems", "connectors", "deployRecords"),
+            com.example.data.repository.ForgeRepository.ALLOWED_COLLECTIONS
+        )
+        assertTrue(com.example.data.repository.ForgeRepository.isValidFirestoreDocId("abc_123-XYZ"))
+        assertFalse(com.example.data.repository.ForgeRepository.isValidFirestoreDocId("bad/doc id"))
+        assertFalse(com.example.data.repository.ForgeRepository.isValidFirestoreDocId("bad.doc"))
+        assertFalse(com.example.data.repository.ForgeRepository.isValidFirestoreDocId(""))
+    }
 }

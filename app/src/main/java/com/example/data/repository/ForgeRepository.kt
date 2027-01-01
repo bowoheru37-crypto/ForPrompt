@@ -59,6 +59,20 @@ class ForgeRepository(
         userId = userId
     )
 
+    companion object {
+        internal val ALLOWED_COLLECTIONS = setOf(
+            "projects",
+            "messages",
+            "brainItems",
+            "connectors",
+            "deployRecords"
+        )
+        private val VALID_DOC_ID_REGEX = Regex("^[a-zA-Z0-9_-]{1,128}$")
+
+        internal fun isValidFirestoreDocId(docId: String): Boolean =
+            VALID_DOC_ID_REGEX.matches(docId)
+    }
+
     private val auth = Firebase.auth
     private val _syncStatus = MutableStateFlow(
         SyncStatus(
@@ -93,44 +107,36 @@ class ForgeRepository(
 
     // --- Cloud Snapshot Sync Listeners (Mirror Firestore -> Room) ---
 
-    fun syncProjectsFromCloud(): Flow<Unit> = flow {
+    private fun <T : Any, E> syncCollectionFromCloud(
+        collectionName: String,
+        modelClass: Class<T>,
+        mapItem: (uid: String, item: T) -> E,
+        idOf: (E) -> String,
+        getUnsyncedIds: suspend (String) -> Set<String>,
+        getSyncedIds: suspend (String) -> Set<String>,
+        upsertAll: suspend (List<E>) -> Unit,
+        deleteById: suspend (String, String) -> Unit
+    ): Flow<Unit> = flow {
         if (!isCloudAuthorized) return@flow
         val uid = requireUserId()
-        val path = "users/$uid/projects"
+        val path = "users/$uid/$collectionName"
         emitAll(
-            userRoot(uid).collection("projects").snapshots()
+            userRoot(uid).collection(collectionName).snapshots()
                 .map { snapshot ->
                     val items = snapshot.toObjects(
-                        ForgeProject::class.java,
+                        modelClass,
                         DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).map { p ->
-                        CachedProjectEntity(
-                            id = p.id,
-                            userId = uid,
-                            title = p.title,
-                            kind = ProjectKind.safeParse(p.kind).name,
-                            prompt = p.prompt,
-                            code = p.code,
-                            language = p.language,
-                            aspectRatio = p.aspectRatio,
-                            resolution = p.resolution,
-                            modelName = p.modelName,
-                            tagsCsv = p.tags.joinToString(","),
-                            starred = p.starred,
-                            updatedAtMs = p.updatedAt?.toDate()?.time ?: System.currentTimeMillis(),
-                            synced = true
-                        )
-                    }
+                    ).map { mapItem(uid, it) }
                     SnapshotReconciler.reconcileCollection(
                         db = localDb,
                         userId = uid,
-                        collectionName = "projects",
+                        collectionName = collectionName,
                         incoming = items,
-                        idOf = { it.id },
-                        getUnsyncedIds = { localDb.projectDao().getUnsynced(uid).mapTo(mutableSetOf()) { it.id } },
-                        getSyncedIds = { localDb.projectDao().getSyncedIds(uid).toSet() },
-                        upsertAll = { localDb.projectDao().upsertAll(it) },
-                        deleteById = { localDb.projectDao().deleteById(uid, it) }
+                        idOf = idOf,
+                        getUnsyncedIds = { getUnsyncedIds(uid) },
+                        getSyncedIds = { getSyncedIds(uid) },
+                        upsertAll = upsertAll,
+                        deleteById = { deleteById(uid, it) }
                     )
                     refreshPendingCount()
                     markCloudConnected()
@@ -139,170 +145,126 @@ class ForgeRepository(
         )
     }
 
-    fun syncMessagesFromCloud(): Flow<Unit> = flow {
-        if (!isCloudAuthorized) return@flow
-        val uid = requireUserId()
-        val path = "users/$uid/messages"
-        emitAll(
-            userRoot(uid).collection("messages").snapshots()
-                .map { snapshot ->
-                    val items = snapshot.toObjects(
-                        ChatMessage::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).map { m ->
-                        CachedMessageEntity(
-                            id = m.id,
-                            userId = uid,
-                            sessionId = m.sessionId,
-                            role = m.role,
-                            text = m.text,
-                            modelName = m.modelName,
-                            attachmentLabel = m.attachmentLabel,
-                            createdAtMs = m.createdAt?.toDate()?.time ?: System.currentTimeMillis(),
-                            synced = true
-                        )
-                    }
-                    SnapshotReconciler.reconcileCollection(
-                        db = localDb,
-                        userId = uid,
-                        collectionName = "messages",
-                        incoming = items,
-                        idOf = { it.id },
-                        getUnsyncedIds = { localDb.messageDao().getUnsynced(uid).mapTo(mutableSetOf()) { it.id } },
-                        getSyncedIds = { localDb.messageDao().getSyncedIds(uid).toSet() },
-                        upsertAll = { localDb.messageDao().upsertAll(it) },
-                        deleteById = { localDb.messageDao().deleteById(uid, it) }
-                    )
-                    refreshPendingCount()
-                    markCloudConnected()
-                }
-                .catch { error -> handleStreamError(error, uid, path) }
-        )
-    }
+    fun syncProjectsFromCloud(): Flow<Unit> = syncCollectionFromCloud(
+        collectionName = "projects",
+        modelClass = ForgeProject::class.java,
+        mapItem = { uid, p ->
+            CachedProjectEntity(
+                id = p.id,
+                userId = uid,
+                title = p.title,
+                kind = ProjectKind.safeParse(p.kind).name,
+                prompt = p.prompt,
+                code = p.code,
+                language = p.language,
+                aspectRatio = p.aspectRatio,
+                resolution = p.resolution,
+                modelName = p.modelName,
+                tagsCsv = p.tags.joinToString(","),
+                starred = p.starred,
+                updatedAtMs = p.updatedAt?.toDate()?.time ?: System.currentTimeMillis(),
+                synced = true
+            )
+        },
+        idOf = { it.id },
+        getUnsyncedIds = { localDb.projectDao().getUnsynced(it).mapTo(mutableSetOf()) { row -> row.id } },
+        getSyncedIds = { localDb.projectDao().getSyncedIds(it).toSet() },
+        upsertAll = { localDb.projectDao().upsertAll(it) },
+        deleteById = { uid, id -> localDb.projectDao().deleteById(uid, id) }
+    )
 
-    fun syncBrainFromCloud(): Flow<Unit> = flow {
-        if (!isCloudAuthorized) return@flow
-        val uid = requireUserId()
-        val path = "users/$uid/brainItems"
-        emitAll(
-            userRoot(uid).collection("brainItems").snapshots()
-                .map { snapshot ->
-                    val items = snapshot.toObjects(
-                        BrainItem::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).map { b ->
-                        CachedBrainItemEntity(
-                            id = b.id,
-                            userId = uid,
-                            category = BrainCategory.safeParse(b.category).name,
-                            title = b.title,
-                            content = b.content,
-                            enabled = b.enabled,
-                            tagsCsv = b.tags.joinToString(","),
-                            updatedAtMs = b.updatedAt?.toDate()?.time ?: System.currentTimeMillis(),
-                            synced = true
-                        )
-                    }
-                    SnapshotReconciler.reconcileCollection(
-                        db = localDb,
-                        userId = uid,
-                        collectionName = "brainItems",
-                        incoming = items,
-                        idOf = { it.id },
-                        getUnsyncedIds = { localDb.brainDao().getUnsynced(uid).mapTo(mutableSetOf()) { it.id } },
-                        getSyncedIds = { localDb.brainDao().getSyncedIds(uid).toSet() },
-                        upsertAll = { localDb.brainDao().upsertAll(it) },
-                        deleteById = { localDb.brainDao().deleteById(uid, it) }
-                    )
-                    refreshPendingCount()
-                    markCloudConnected()
-                }
-                .catch { error -> handleStreamError(error, uid, path) }
-        )
-    }
+    fun syncMessagesFromCloud(): Flow<Unit> = syncCollectionFromCloud(
+        collectionName = "messages",
+        modelClass = ChatMessage::class.java,
+        mapItem = { uid, m ->
+            CachedMessageEntity(
+                id = m.id,
+                userId = uid,
+                sessionId = m.sessionId,
+                role = m.role,
+                text = m.text,
+                modelName = m.modelName,
+                attachmentLabel = m.attachmentLabel,
+                createdAtMs = m.createdAt?.toDate()?.time ?: System.currentTimeMillis(),
+                synced = true
+            )
+        },
+        idOf = { it.id },
+        getUnsyncedIds = { localDb.messageDao().getUnsynced(it).mapTo(mutableSetOf()) { row -> row.id } },
+        getSyncedIds = { localDb.messageDao().getSyncedIds(it).toSet() },
+        upsertAll = { localDb.messageDao().upsertAll(it) },
+        deleteById = { uid, id -> localDb.messageDao().deleteById(uid, id) }
+    )
 
-    fun syncConnectorsFromCloud(): Flow<Unit> = flow {
-        if (!isCloudAuthorized) return@flow
-        val uid = requireUserId()
-        val path = "users/$uid/connectors"
-        emitAll(
-            userRoot(uid).collection("connectors").snapshots()
-                .map { snapshot ->
-                    val items = snapshot.toObjects(
-                        ConnectorItem::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).map { c ->
-                        CachedConnectorEntity(
-                            id = c.id,
-                            userId = uid,
-                            kind = ConnectorKind.safeParse(c.kind).name,
-                            name = c.name,
-                            endpointOrRepo = c.endpointOrRepo,
-                            modelId = c.modelId,
-                            description = c.description,
-                            enabled = c.enabled,
-                            hasKey = c.hasKey,
-                            updatedAtMs = c.updatedAt?.toDate()?.time ?: System.currentTimeMillis(),
-                            synced = true
-                        )
-                    }
-                    SnapshotReconciler.reconcileCollection(
-                        db = localDb,
-                        userId = uid,
-                        collectionName = "connectors",
-                        incoming = items,
-                        idOf = { it.id },
-                        getUnsyncedIds = { localDb.connectorDao().getUnsynced(uid).mapTo(mutableSetOf()) { it.id } },
-                        getSyncedIds = { localDb.connectorDao().getSyncedIds(uid).toSet() },
-                        upsertAll = { localDb.connectorDao().upsertAll(it) },
-                        deleteById = { localDb.connectorDao().deleteById(uid, it) }
-                    )
-                    refreshPendingCount()
-                    markCloudConnected()
-                }
-                .catch { error -> handleStreamError(error, uid, path) }
-        )
-    }
+    fun syncBrainFromCloud(): Flow<Unit> = syncCollectionFromCloud(
+        collectionName = "brainItems",
+        modelClass = BrainItem::class.java,
+        mapItem = { uid, b ->
+            CachedBrainItemEntity(
+                id = b.id,
+                userId = uid,
+                category = BrainCategory.safeParse(b.category).name,
+                title = b.title,
+                content = b.content,
+                enabled = b.enabled,
+                tagsCsv = b.tags.joinToString(","),
+                updatedAtMs = b.updatedAt?.toDate()?.time ?: System.currentTimeMillis(),
+                synced = true
+            )
+        },
+        idOf = { it.id },
+        getUnsyncedIds = { localDb.brainDao().getUnsynced(it).mapTo(mutableSetOf()) { row -> row.id } },
+        getSyncedIds = { localDb.brainDao().getSyncedIds(it).toSet() },
+        upsertAll = { localDb.brainDao().upsertAll(it) },
+        deleteById = { uid, id -> localDb.brainDao().deleteById(uid, id) }
+    )
 
-    fun syncDeployRecordsFromCloud(): Flow<Unit> = flow {
-        if (!isCloudAuthorized) return@flow
-        val uid = requireUserId()
-        val path = "users/$uid/deployRecords"
-        emitAll(
-            userRoot(uid).collection("deployRecords").snapshots()
-                .map { snapshot ->
-                    val items = snapshot.toObjects(
-                        DeployRecord::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).map { d ->
-                        CachedDeployRecordEntity(
-                            id = d.id,
-                            userId = uid,
-                            projectTitle = d.projectTitle,
-                            target = DeployTarget.safeParse(d.target).name,
-                            configText = d.configText,
-                            status = d.status,
-                            updatedAtMs = d.updatedAt?.toDate()?.time ?: System.currentTimeMillis(),
-                            synced = true
-                        )
-                    }
-                    SnapshotReconciler.reconcileCollection(
-                        db = localDb,
-                        userId = uid,
-                        collectionName = "deployRecords",
-                        incoming = items,
-                        idOf = { it.id },
-                        getUnsyncedIds = { localDb.deployRecordDao().getUnsynced(uid).mapTo(mutableSetOf()) { it.id } },
-                        getSyncedIds = { localDb.deployRecordDao().getSyncedIds(uid).toSet() },
-                        upsertAll = { localDb.deployRecordDao().upsertAll(it) },
-                        deleteById = { localDb.deployRecordDao().deleteById(uid, it) }
-                    )
-                    refreshPendingCount()
-                    markCloudConnected()
-                }
-                .catch { error -> handleStreamError(error, uid, path) }
-        )
-    }
+    fun syncConnectorsFromCloud(): Flow<Unit> = syncCollectionFromCloud(
+        collectionName = "connectors",
+        modelClass = ConnectorItem::class.java,
+        mapItem = { uid, c ->
+            CachedConnectorEntity(
+                id = c.id,
+                userId = uid,
+                kind = ConnectorKind.safeParse(c.kind).name,
+                name = c.name,
+                endpointOrRepo = c.endpointOrRepo,
+                modelId = c.modelId,
+                description = c.description,
+                enabled = c.enabled,
+                hasKey = c.hasKey,
+                updatedAtMs = c.updatedAt?.toDate()?.time ?: System.currentTimeMillis(),
+                synced = true
+            )
+        },
+        idOf = { it.id },
+        getUnsyncedIds = { localDb.connectorDao().getUnsynced(it).mapTo(mutableSetOf()) { row -> row.id } },
+        getSyncedIds = { localDb.connectorDao().getSyncedIds(it).toSet() },
+        upsertAll = { localDb.connectorDao().upsertAll(it) },
+        deleteById = { uid, id -> localDb.connectorDao().deleteById(uid, id) }
+    )
+
+    fun syncDeployRecordsFromCloud(): Flow<Unit> = syncCollectionFromCloud(
+        collectionName = "deployRecords",
+        modelClass = DeployRecord::class.java,
+        mapItem = { uid, d ->
+            CachedDeployRecordEntity(
+                id = d.id,
+                userId = uid,
+                projectTitle = d.projectTitle,
+                target = DeployTarget.safeParse(d.target).name,
+                configText = d.configText,
+                status = d.status,
+                updatedAtMs = d.updatedAt?.toDate()?.time ?: System.currentTimeMillis(),
+                synced = true
+            )
+        },
+        idOf = { it.id },
+        getUnsyncedIds = { localDb.deployRecordDao().getUnsynced(it).mapTo(mutableSetOf()) { row -> row.id } },
+        getSyncedIds = { localDb.deployRecordDao().getSyncedIds(it).toSet() },
+        upsertAll = { localDb.deployRecordDao().upsertAll(it) },
+        deleteById = { uid, id -> localDb.deployRecordDao().deleteById(uid, id) }
+    )
 
     private fun handleStreamError(error: Throwable, uid: String, path: String) {
         val firestoreError = generateSequence(error) { it.cause }
@@ -363,6 +325,7 @@ class ForgeRepository(
     ): Result<String> {
         val id = existingId?.takeIf { it.isNotBlank() } ?: newDocId()
         val now = System.currentTimeMillis()
+        val cleanTags = tags.map { it.trim().take(24) }.filter { it.isNotEmpty() }.take(10)
         val entity = CachedProjectEntity(
             id = id,
             userId = userId,
@@ -374,7 +337,7 @@ class ForgeRepository(
             aspectRatio = aspectRatio.take(16),
             resolution = resolution.take(16),
             modelName = modelName.take(80),
-            tagsCsv = tags.take(10).joinToString(","),
+            tagsCsv = cleanTags.joinToString(","),
             starred = starred,
             updatedAtMs = now,
             synced = false
@@ -387,33 +350,22 @@ class ForgeRepository(
         return try {
             val uid = requireUserId()
             val docRef = userRoot(uid).collection("projects").document(id)
+            val model = ForgeProject(
+                title = entity.title,
+                kind = entity.kind,
+                prompt = entity.prompt,
+                code = entity.code,
+                language = entity.language,
+                aspectRatio = entity.aspectRatio,
+                resolution = entity.resolution,
+                modelName = entity.modelName,
+                tags = cleanTags,
+                starred = entity.starred
+            )
             if (existingId.isNullOrBlank()) {
-                val model = ForgeProject(
-                    title = entity.title,
-                    kind = entity.kind,
-                    prompt = entity.prompt,
-                    code = entity.code,
-                    language = entity.language,
-                    aspectRatio = entity.aspectRatio,
-                    resolution = entity.resolution,
-                    modelName = entity.modelName,
-                    tags = tags.take(10),
-                    starred = entity.starred
-                )
                 docRef.set(model.toCreateMap(uid)).await()
             } else {
-                docRef.update(
-                    mapOf(
-                        "title" to entity.title,
-                        "kind" to entity.kind,
-                        "prompt" to entity.prompt,
-                        "code" to entity.code,
-                        "language" to entity.language,
-                        "tags" to tags.take(10),
-                        "starred" to entity.starred,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+                replayUpsert(docRef, model.toCreateMap(uid), model.toUpdateMap())
             }
             localDb.projectDao().markSyncedIfMatches(entity)
             refreshPendingCount()
@@ -432,53 +384,21 @@ class ForgeRepository(
 
     suspend fun toggleProjectStar(project: CachedProjectEntity): Result<Unit> {
         val updated = project.copy(starred = !project.starred, updatedAtMs = System.currentTimeMillis(), synced = false)
-        localDb.projectDao().upsert(updated)
-        if (!isCloudAuthorized) return Result.success(Unit)
-        val path = "users/$userId/projects/${project.id}"
-        return try {
-            val uid = requireUserId()
-            userRoot(uid).collection("projects").document(project.id)
-                .update(mapOf("starred" to updated.starred, "updatedAt" to FieldValue.serverTimestamp()))
-                .await()
-            localDb.projectDao().markSyncedIfMatches(updated)
-            refreshPendingCount()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
+        return toggleEntity(
+            collectionName = "projects",
+            docId = project.id,
+            updated = updated,
+            updateFields = mapOf("starred" to updated.starred, "updatedAt" to FieldValue.serverTimestamp()),
+            upsertLocal = { localDb.projectDao().upsert(it) },
+            markSynced = { localDb.projectDao().markSyncedIfMatches(it) }
+        )
     }
 
-    suspend fun deleteProject(projectId: String): Result<Unit> {
-        SnapshotReconciler.queueDeleteAndRemoveLocal(
-            db = localDb,
-            userId = userId,
-            collectionName = "projects",
-            docIds = listOf(projectId),
-            queueTombstones = isCloudAuthorized,
-            deleteLocal = { localDb.projectDao().deleteById(userId, it) }
-        )
-        refreshPendingCount()
-        if (!isCloudAuthorized) return Result.success(Unit)
-        val path = "users/$userId/projects/$projectId"
-        return try {
-            val uid = requireUserId()
-            userRoot(uid).collection("projects").document(projectId).delete().await()
-            localDb.pendingDeleteDao().delete(uid, "projects", projectId)
-            refreshPendingCount()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, path)
-            _syncStatus.value = _syncStatus.value.copy(
-                lastError = "Delete queued offline (will sync when online)"
-            )
-            Result.failure(e)
-        }
-    }
+    suspend fun deleteProject(projectId: String): Result<Unit> = deleteSingleDoc(
+        collectionName = "projects",
+        docId = projectId,
+        deleteLocal = { localDb.projectDao().deleteById(userId, it) }
+    )
 
     // --- Chat Messages ---
 
@@ -490,25 +410,27 @@ class ForgeRepository(
         attachmentLabel: String = ""
     ): Result<String> {
         val id = newDocId()
+        val safeSessionId = sessionId.trim().take(64).ifBlank { "default" }
         val safeText = text.take(40000).ifBlank { " " }
         val entity = CachedMessageEntity(
             id = id,
             userId = userId,
-            sessionId = sessionId,
+            sessionId = safeSessionId,
             role = if (role == "model") "model" else "user",
             text = safeText,
-            modelName = modelName.take(80),
+            modelName = modelName.take(80).ifBlank { "gemini-4-hydrogen" },
             attachmentLabel = attachmentLabel.take(160),
             createdAtMs = System.currentTimeMillis(),
             synced = false
         )
         localDb.messageDao().upsert(entity)
+        refreshPendingCount()
         if (!isCloudAuthorized) return Result.success(id)
         val path = "users/$userId/messages/$id"
         return try {
             val uid = requireUserId()
             val model = ChatMessage(
-                sessionId = sessionId,
+                sessionId = safeSessionId,
                 role = entity.role,
                 text = entity.text,
                 modelName = entity.modelName,
@@ -579,6 +501,7 @@ class ForgeRepository(
         tags: List<String> = emptyList()
     ): Result<String> {
         val id = existingId?.takeIf { it.isNotBlank() } ?: newDocId()
+        val cleanTags = tags.map { it.trim().take(24) }.filter { it.isNotEmpty() }.take(10)
         val entity = CachedBrainItemEntity(
             id = id,
             userId = userId,
@@ -586,36 +509,28 @@ class ForgeRepository(
             title = title.trim().take(120).ifBlank { "Untitled" },
             content = content.trim().take(24000).ifBlank { "-" },
             enabled = enabled,
-            tagsCsv = tags.take(10).joinToString(","),
+            tagsCsv = cleanTags.joinToString(","),
             updatedAtMs = System.currentTimeMillis(),
             synced = false
         )
         localDb.brainDao().upsert(entity)
+        refreshPendingCount()
         if (!isCloudAuthorized) return Result.success(id)
         val path = "users/$userId/brainItems/$id"
         return try {
             val uid = requireUserId()
             val docRef = userRoot(uid).collection("brainItems").document(id)
+            val model = BrainItem(
+                category = entity.category,
+                title = entity.title,
+                content = entity.content,
+                enabled = entity.enabled,
+                tags = cleanTags
+            )
             if (existingId.isNullOrBlank()) {
-                val model = BrainItem(
-                    category = entity.category,
-                    title = entity.title,
-                    content = entity.content,
-                    enabled = entity.enabled,
-                    tags = tags.take(10)
-                )
                 docRef.set(model.toCreateMap(uid)).await()
             } else {
-                docRef.update(
-                    mapOf(
-                        "category" to entity.category,
-                        "title" to entity.title,
-                        "content" to entity.content,
-                        "enabled" to entity.enabled,
-                        "tags" to tags.take(10),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+                replayUpsert(docRef, model.toCreateMap(uid), model.toUpdateMap())
             }
             localDb.brainDao().markSyncedIfMatches(entity)
             refreshPendingCount()
@@ -631,53 +546,21 @@ class ForgeRepository(
 
     suspend fun toggleBrainItem(item: CachedBrainItemEntity): Result<Unit> {
         val updated = item.copy(enabled = !item.enabled, updatedAtMs = System.currentTimeMillis(), synced = false)
-        localDb.brainDao().upsert(updated)
-        if (!isCloudAuthorized) return Result.success(Unit)
-        val path = "users/$userId/brainItems/${item.id}"
-        return try {
-            val uid = requireUserId()
-            userRoot(uid).collection("brainItems").document(item.id)
-                .update(mapOf("enabled" to updated.enabled, "updatedAt" to FieldValue.serverTimestamp()))
-                .await()
-            localDb.brainDao().markSyncedIfMatches(updated)
-            refreshPendingCount()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
+        return toggleEntity(
+            collectionName = "brainItems",
+            docId = item.id,
+            updated = updated,
+            updateFields = mapOf("enabled" to updated.enabled, "updatedAt" to FieldValue.serverTimestamp()),
+            upsertLocal = { localDb.brainDao().upsert(it) },
+            markSynced = { localDb.brainDao().markSyncedIfMatches(it) }
+        )
     }
 
-    suspend fun deleteBrainItem(id: String): Result<Unit> {
-        SnapshotReconciler.queueDeleteAndRemoveLocal(
-            db = localDb,
-            userId = userId,
-            collectionName = "brainItems",
-            docIds = listOf(id),
-            queueTombstones = isCloudAuthorized,
-            deleteLocal = { localDb.brainDao().deleteById(userId, it) }
-        )
-        refreshPendingCount()
-        if (!isCloudAuthorized) return Result.success(Unit)
-        val path = "users/$userId/brainItems/$id"
-        return try {
-            val uid = requireUserId()
-            userRoot(uid).collection("brainItems").document(id).delete().await()
-            localDb.pendingDeleteDao().delete(uid, "brainItems", id)
-            refreshPendingCount()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, path)
-            _syncStatus.value = _syncStatus.value.copy(
-                lastError = "Delete queued offline (will sync when online)"
-            )
-            Result.failure(e)
-        }
-    }
+    suspend fun deleteBrainItem(id: String): Result<Unit> = deleteSingleDoc(
+        collectionName = "brainItems",
+        docId = id,
+        deleteLocal = { localDb.brainDao().deleteById(userId, it) }
+    )
 
     // --- Connectors (Providers, Plugins, GitHub Repos — no raw secrets in Firestore!) ---
 
@@ -706,34 +589,25 @@ class ForgeRepository(
             synced = false
         )
         localDb.connectorDao().upsert(entity)
+        refreshPendingCount()
         if (!isCloudAuthorized) return Result.success(id)
         val path = "users/$userId/connectors/$id"
         return try {
             val uid = requireUserId()
             val docRef = userRoot(uid).collection("connectors").document(id)
+            val model = ConnectorItem(
+                kind = entity.kind,
+                name = entity.name,
+                endpointOrRepo = entity.endpointOrRepo,
+                modelId = entity.modelId,
+                description = entity.description,
+                enabled = entity.enabled,
+                hasKey = entity.hasKey
+            )
             if (existingId.isNullOrBlank()) {
-                val model = ConnectorItem(
-                    kind = entity.kind,
-                    name = entity.name,
-                    endpointOrRepo = entity.endpointOrRepo,
-                    modelId = entity.modelId,
-                    description = entity.description,
-                    enabled = entity.enabled,
-                    hasKey = entity.hasKey
-                )
                 docRef.set(model.toCreateMap(uid)).await()
             } else {
-                docRef.update(
-                    mapOf(
-                        "name" to entity.name,
-                        "endpointOrRepo" to entity.endpointOrRepo,
-                        "modelId" to entity.modelId,
-                        "description" to entity.description,
-                        "enabled" to entity.enabled,
-                        "hasKey" to entity.hasKey,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+                replayUpsert(docRef, model.toCreateMap(uid), model.toUpdateMap())
             }
             localDb.connectorDao().markSyncedIfMatches(entity)
             refreshPendingCount()
@@ -749,53 +623,21 @@ class ForgeRepository(
 
     suspend fun toggleConnector(item: CachedConnectorEntity): Result<Unit> {
         val updated = item.copy(enabled = !item.enabled, updatedAtMs = System.currentTimeMillis(), synced = false)
-        localDb.connectorDao().upsert(updated)
-        if (!isCloudAuthorized) return Result.success(Unit)
-        val path = "users/$userId/connectors/${item.id}"
-        return try {
-            val uid = requireUserId()
-            userRoot(uid).collection("connectors").document(item.id)
-                .update(mapOf("enabled" to updated.enabled, "updatedAt" to FieldValue.serverTimestamp()))
-                .await()
-            localDb.connectorDao().markSyncedIfMatches(updated)
-            refreshPendingCount()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
+        return toggleEntity(
+            collectionName = "connectors",
+            docId = item.id,
+            updated = updated,
+            updateFields = mapOf("enabled" to updated.enabled, "updatedAt" to FieldValue.serverTimestamp()),
+            upsertLocal = { localDb.connectorDao().upsert(it) },
+            markSynced = { localDb.connectorDao().markSyncedIfMatches(it) }
+        )
     }
 
-    suspend fun deleteConnector(id: String): Result<Unit> {
-        SnapshotReconciler.queueDeleteAndRemoveLocal(
-            db = localDb,
-            userId = userId,
-            collectionName = "connectors",
-            docIds = listOf(id),
-            queueTombstones = isCloudAuthorized,
-            deleteLocal = { localDb.connectorDao().deleteById(userId, it) }
-        )
-        refreshPendingCount()
-        if (!isCloudAuthorized) return Result.success(Unit)
-        val path = "users/$userId/connectors/$id"
-        return try {
-            val uid = requireUserId()
-            userRoot(uid).collection("connectors").document(id).delete().await()
-            localDb.pendingDeleteDao().delete(uid, "connectors", id)
-            refreshPendingCount()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, path)
-            _syncStatus.value = _syncStatus.value.copy(
-                lastError = "Delete queued offline (will sync when online)"
-            )
-            Result.failure(e)
-        }
-    }
+    suspend fun deleteConnector(id: String): Result<Unit> = deleteSingleDoc(
+        collectionName = "connectors",
+        docId = id,
+        deleteLocal = { localDb.connectorDao().deleteById(userId, it) }
+    )
 
     // --- Deploy Records ---
 
@@ -817,6 +659,7 @@ class ForgeRepository(
             synced = false
         )
         localDb.deployRecordDao().upsert(entity)
+        refreshPendingCount()
         if (!isCloudAuthorized) return Result.success(id)
         val path = "users/$userId/deployRecords/$id"
         return try {
@@ -860,8 +703,12 @@ class ForgeRepository(
             val uid = requireUserId()
             val root = userRoot(uid)
 
-            // Flush durable offline deletes FIRST; isolate failures so one bad tombstone never starves the outbox.
+            // Flush durable offline deletes FIRST; isolate failures and reject invalid paths so one bad tombstone never starves the outbox.
             localDb.pendingDeleteDao().getAllForUser(uid).forEach { pending ->
+                if (pending.collectionName !in ALLOWED_COLLECTIONS || !isValidFirestoreDocId(pending.docId)) {
+                    failedDeletes++
+                    return@forEach
+                }
                 try {
                     root.collection(pending.collectionName).document(pending.docId).delete().await()
                     localDb.pendingDeleteDao().delete(uid, pending.collectionName, pending.docId)
@@ -1019,6 +866,67 @@ class ForgeRepository(
                 tx.set(ref, createMap)
             }
         }.await()
+    }
+
+    private suspend fun <E> toggleEntity(
+        collectionName: String,
+        docId: String,
+        updated: E,
+        updateFields: Map<String, Any>,
+        upsertLocal: suspend (E) -> Unit,
+        markSynced: suspend (E) -> Boolean
+    ): Result<Unit> {
+        upsertLocal(updated)
+        refreshPendingCount()
+        if (!isCloudAuthorized) return Result.success(Unit)
+        val path = "users/$userId/$collectionName/$docId"
+        return try {
+            val uid = requireUserId()
+            userRoot(uid).collection(collectionName).document(docId)
+                .update(updateFields)
+                .await()
+            markSynced(updated)
+            refreshPendingCount()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun deleteSingleDoc(
+        collectionName: String,
+        docId: String,
+        deleteLocal: suspend (String) -> Unit
+    ): Result<Unit> {
+        SnapshotReconciler.queueDeleteAndRemoveLocal(
+            db = localDb,
+            userId = userId,
+            collectionName = collectionName,
+            docIds = listOf(docId),
+            queueTombstones = isCloudAuthorized,
+            deleteLocal = deleteLocal
+        )
+        refreshPendingCount()
+        if (!isCloudAuthorized) return Result.success(Unit)
+        val path = "users/$userId/$collectionName/$docId"
+        return try {
+            val uid = requireUserId()
+            userRoot(uid).collection(collectionName).document(docId).delete().await()
+            localDb.pendingDeleteDao().delete(uid, collectionName, docId)
+            refreshPendingCount()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            _syncStatus.value = _syncStatus.value.copy(
+                lastError = "Delete queued offline (will sync when online)"
+            )
+            Result.failure(e)
+        }
     }
 
     private suspend fun refreshPendingCount() {

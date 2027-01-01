@@ -13,7 +13,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
-import java.util.concurrent.TimeUnit
 
 /**
  * Real HTTP client for:
@@ -31,18 +30,12 @@ class IntegrationsClient(dnsDelegate: Dns = Dns.SYSTEM) {
         private val SLUG_PART_REGEX = Regex("^[A-Za-z0-9._-]+$")
 
         internal fun createHttpClient(systemDns: Dns = Dns.SYSTEM): OkHttpClient =
-            OkHttpClient.Builder()
-                .connectTimeout(12, TimeUnit.SECONDS)
-                .readTimeout(25, TimeUnit.SECONDS)
-                .dns(EndpointPolicy.guardedDns(delegate = systemDns, allowStrictLoopback = true))
-                .followRedirects(true)
-                .followSslRedirects(false)
-                .addNetworkInterceptor { chain ->
-                    val req = chain.request()
-                    EndpointPolicy.validate(req.url.toString()).getOrThrow()
-                    chain.proceed(req)
-                }
-                .build()
+            EndpointPolicy.createGuardedHttpClient(
+                systemDns = systemDns,
+                allowStrictLoopback = true,
+                connectTimeoutSeconds = 12L,
+                readTimeoutSeconds = 25L
+            )
     }
 
     suspend fun fetchGitHubRepo(input: String): Result<GitHubRepoInfo> = withContext(Dispatchers.IO) {
@@ -134,13 +127,20 @@ class IntegrationsClient(dnsDelegate: Dns = Dns.SYSTEM) {
                 }
             }.onFailure { if (it is CancellationException) throw it }
 
+            val safeFallbackUrl = "https://github.com/$slug"
+            val rawHtmlUrl = meta.optString("html_url", safeFallbackUrl)
+            val validHtmlUrl = EndpointPolicy.validate(rawHtmlUrl)
+                .getOrNull()
+                ?.takeIf { it.scheme == "https" && !EndpointPolicy.isLoopbackUrl(it) }
+                ?.toString()
+                ?: safeFallbackUrl
             GitHubRepoInfo(
                 fullName = meta.optString("full_name", slug),
                 description = meta.optString("description", "No description").ifBlank { "No description" },
                 language = meta.optString("language", "Mixed").ifBlank { "Mixed" },
                 stars = meta.optInt("stargazers_count", 0),
                 defaultBranch = meta.optString("default_branch", "main"),
-                htmlUrl = meta.optString("html_url", "https://github.com/$slug"),
+                htmlUrl = validHtmlUrl,
                 readmePreview = readme.ifBlank { "# ${meta.optString("full_name", slug)}\nNo README found." },
                 files = files
             )
@@ -277,6 +277,9 @@ class IntegrationsClient(dnsDelegate: Dns = Dns.SYSTEM) {
         val cleaned = raw.trim()
             .substringBefore("?")
             .substringBefore("#")
+            .removePrefix("https://www.github.com/")
+            .removePrefix("http://www.github.com/")
+            .removePrefix("www.github.com/")
             .removePrefix("https://github.com/")
             .removePrefix("http://github.com/")
             .removePrefix("github.com/")

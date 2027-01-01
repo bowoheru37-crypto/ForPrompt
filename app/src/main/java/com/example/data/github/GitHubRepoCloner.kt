@@ -1,6 +1,8 @@
 package com.example.data.github
 
 import android.content.Context
+import android.os.Build
+import android.os.storage.StorageManager
 import com.example.data.ClonedFileEntry
 import com.example.data.ClonedRepoSummary
 import com.example.data.network.EndpointPolicy
@@ -20,7 +22,6 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
 /**
@@ -66,18 +67,12 @@ class GitHubRepoCloner(
          * Always wraps [systemDns] so callers and tests cannot bypass the DNS guard.
          */
         internal fun createHttpClient(systemDns: Dns = Dns.SYSTEM): OkHttpClient =
-            OkHttpClient.Builder()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(45, TimeUnit.SECONDS)
-                .dns(EndpointPolicy.guardedDns(delegate = systemDns, allowStrictLoopback = false))
-                .followRedirects(true)
-                .followSslRedirects(false)
-                .addNetworkInterceptor { chain ->
-                    val req = chain.request()
-                    EndpointPolicy.validatePublicHttps(req.url).getOrThrow()
-                    chain.proceed(req)
-                }
-                .build()
+            EndpointPolicy.createGuardedHttpClient(
+                systemDns = systemDns,
+                allowStrictLoopback = false,
+                connectTimeoutSeconds = 15L,
+                readTimeoutSeconds = 45L
+            )
 
         internal fun friendlyStorageError(error: IOException): String {
             val msg = error.message.orEmpty().lowercase()
@@ -228,7 +223,7 @@ class GitHubRepoCloner(
                 val tempZip = File(context.cacheDir, "gh_${safeDirName}_$stamp.zip")
 
                 try {
-                    val freeBytes = reposRoot.usableSpace
+                    val freeBytes = availableStorageBytes(reposRoot)
                     if (freeBytes in 1 until MIN_FREE_SPACE_BYTES) {
                         throw IOException("Not enough storage space to clone repository (free ${freeBytes / (1024 * 1024)} MB).")
                     }
@@ -419,4 +414,22 @@ class GitHubRepoCloner(
             if (dir.exists()) dir.deleteRecursively() else true
         }
     }
+
+    internal fun availableStorageBytes(dir: File): Long =
+        Companion.queryAvailableStorageBytes(context, dir)
+}
+
+internal fun GitHubRepoCloner.Companion.queryAvailableStorageBytes(context: Context, dir: File): Long {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val sm = context.getSystemService(StorageManager::class.java)
+        if (sm != null) {
+            val allocatable = runCatching {
+                sm.getAllocatableBytes(sm.getUuidForPath(dir))
+            }.getOrNull()
+            if (allocatable != null && allocatable >= 0L) {
+                return allocatable
+            }
+        }
+    }
+    return dir.usableSpace
 }

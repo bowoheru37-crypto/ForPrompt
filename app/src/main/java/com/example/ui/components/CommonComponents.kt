@@ -74,6 +74,31 @@ import com.example.R
 import com.example.core.onGoogleSignInClicked
 import com.example.ui.GenState
 
+/**
+ * Copies text safely via Android ClipboardManager with zero Compose deprecation warnings.
+ * When [sensitive] is true, marks the clip with EXTRA_IS_SENSITIVE on API 33+ so secrets
+ * do not leak in floating clipboard previews.
+ */
+fun copyTextToClipboard(
+    context: android.content.Context,
+    label: String,
+    text: String,
+    sensitive: Boolean = false
+): Boolean {
+    val cm = context.getSystemService(android.content.ClipboardManager::class.java) ?: return false
+    val clip = android.content.ClipData.newPlainText(label, text)
+    if (sensitive && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+        val extras = android.os.PersistableBundle().apply {
+            putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+        }
+        clip.description.extras = extras
+    }
+    return runCatching {
+        cm.setPrimaryClip(clip)
+        true
+    }.getOrDefault(false)
+}
+
 @Composable
 fun AuthScreen(
     onAuthSuccess: () -> Unit,

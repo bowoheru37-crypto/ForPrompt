@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -44,11 +45,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +64,7 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ForgeCard
 import com.example.ui.components.StatusPill
 import com.example.ui.components.SubScreenTopBar
+import com.example.ui.components.copyTextToClipboard
 
 @Composable
 fun BrainScreen(
@@ -70,9 +74,12 @@ fun BrainScreen(
 ) {
     val items by viewModel.brainItems.collectAsStateWithLifecycle()
     val customInstruction by viewModel.customInstruction.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     var searchQuery by remember { mutableStateOf("") }
     var filterCat by remember { mutableStateOf<BrainCategory?>(null) }
+    var sortMode by remember { mutableIntStateOf(0) } // 0=Recent, 1=Title, 2=Active first
+    var expandedItemIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showComposer by remember { mutableStateOf(false) }
     var showPreview by remember { mutableStateOf(false) }
     var instructionDraft by remember(customInstruction) { mutableStateOf(customInstruction) }
@@ -94,17 +101,22 @@ fun BrainScreen(
     }
     val estimatedTokens = (totalChars / 4).coerceAtLeast(0)
 
-    val visible by remember(items, filterCat, searchQuery) {
+    val visible by remember(items, filterCat, searchQuery, sortMode) {
         derivedStateOf {
             val q = searchQuery.trim().lowercase()
             val activeCat = filterCat
-            items.filter { item ->
+            val filtered = items.filter { item ->
                 val catOk = activeCat == null || item.category == activeCat.name
                 val qOk = q.isEmpty() ||
                     item.title.lowercase().contains(q) ||
                     item.content.lowercase().contains(q) ||
                     item.tagsCsv.lowercase().contains(q)
                 catOk && qOk
+            }
+            when (sortMode) {
+                1 -> filtered.sortedBy { it.title.lowercase() }
+                2 -> filtered.sortedWith(compareByDescending<CachedBrainItemEntity> { it.enabled }.thenByDescending { it.updatedAtMs })
+                else -> filtered.sortedByDescending { it.updatedAtMs }
             }
         }
     }
@@ -119,8 +131,8 @@ fun BrainScreen(
             )
     ) {
         SubScreenTopBar(
-            title = "Knowledge & Memory",
-            subtitle = "${enabledItems.size}/${items.size} active · ~$estimatedTokens tokens",
+            title = "Knowledge Base & Memory",
+            subtitle = "Room v3 · ${enabledItems.size}/${items.size} active · ~$estimatedTokens tokens",
             onBack = onBack,
             trailing = {
                 IconButton(
@@ -238,6 +250,21 @@ fun BrainScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    if (copyTextToClipboard(context, "Forge AI Context", previewText.trim())) {
+                                        viewModel.showToast("Active AI context copied")
+                                    }
+                                },
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("copy_brain_context_button")
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Copy Active Context")
+                            }
                         }
                     }
                 }
@@ -353,8 +380,18 @@ fun BrainScreen(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search knowledge, memory, prompts…") },
+                        placeholder = { Text("Search knowledge, memory, snippets…") },
                         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { searchQuery = "" },
+                                    modifier = Modifier.testTag("brain_clear_search_button")
+                                ) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                                }
+                            }
+                        },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -378,6 +415,18 @@ fun BrainScreen(
                             )
                         }
                     }
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("Recent", "A–Z", "Active First").forEachIndexed { idx, label ->
+                            FilterChip(
+                                selected = sortMode == idx,
+                                onClick = { sortMode = idx },
+                                label = { Text("Sort: $label") }
+                            )
+                        }
+                    }
                 }
             }
 
@@ -392,6 +441,8 @@ fun BrainScreen(
                 }
             } else {
                 items(visible, key = { it.id }) { entry ->
+                    val isExpanded = entry.id in expandedItemIds
+                    val entryTokens = ((entry.title.length + entry.content.length) / 4).coerceAtLeast(1)
                     ForgeCard(modifier = Modifier.widthIn(max = 760.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -408,6 +459,7 @@ fun BrainScreen(
                                 Text(
                                     text = buildString {
                                         append(BrainCategory.safeParse(entry.category).label)
+                                        append(" · ~$entryTokens tok")
                                         append(if (entry.synced) " · Cloud" else " · Local")
                                         if (entry.tagsCsv.isNotBlank()) append(" · ${entry.tagsCsv}")
                                     },
@@ -419,23 +471,56 @@ fun BrainScreen(
                             }
                             Switch(
                                 checked = entry.enabled,
-                                onCheckedChange = { viewModel.toggleBrainItem(entry) }
+                                onCheckedChange = { viewModel.toggleBrainItem(entry) },
+                                modifier = Modifier.testTag("brain_toggle_${entry.id}")
                             )
-                            IconButton(onClick = { editingItem = entry }) {
-                                Icon(Icons.Rounded.Edit, contentDescription = "Edit entry")
-                            }
-                            IconButton(onClick = { viewModel.deleteBrainItem(entry.id) }) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete entry")
-                            }
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = entry.content,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = if (isExpanded) Int.MAX_VALUE else 4,
+                            overflow = if (isExpanded) TextOverflow.Clip else TextOverflow.Ellipsis
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (entry.content.length > 180 || entry.content.count { it == '\n' } >= 3) {
+                                TextButton(
+                                    onClick = {
+                                        expandedItemIds = if (isExpanded) expandedItemIds - entry.id else expandedItemIds + entry.id
+                                    },
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Text(if (isExpanded) "Less" else "Read more")
+                                }
+                            }
+                            IconButton(
+                                onClick = {
+                                    if (copyTextToClipboard(context, entry.title, "${entry.title}\n\n${entry.content}")) {
+                                        viewModel.showToast("Snippet copied")
+                                    }
+                                },
+                                modifier = Modifier.testTag("brain_copy_${entry.id}")
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy snippet", modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(
+                                onClick = { editingItem = entry },
+                                modifier = Modifier.testTag("brain_edit_${entry.id}")
+                            ) {
+                                Icon(Icons.Rounded.Edit, contentDescription = "Edit entry", modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(
+                                onClick = { viewModel.deleteBrainItem(entry.id) },
+                                modifier = Modifier.testTag("brain_delete_${entry.id}")
+                            ) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete entry", modifier = Modifier.size(18.dp))
+                            }
+                        }
                     }
                 }
             }
