@@ -500,6 +500,33 @@ jobs:
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
+      - name: Preinstall API ${{ matrix.api-level }} Google APIs system image with retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          package_id="system-images;android-${{ matrix.api-level }};google_apis;x86_64"
+          image_dir="${ANDROID_HOME:?ANDROID_HOME is required}/system-images/android-${{ matrix.api-level }}/google_apis/x86_64"
+
+          for attempt in 1 2 3; do
+            echo "Installing ${package_id} (attempt ${attempt}/3)."
+            if sdkmanager --install "${package_id}" &&
+              sdkmanager --list_installed | grep -Fq "${package_id}"; then
+              echo "Verified installed SDK package: ${package_id}."
+              exit 0
+            fi
+
+            echo "::warning::SDK image installation attempt ${attempt} did not complete."
+            if [ -d "${image_dir}" ]; then
+              rm -rf -- "${image_dir}"
+            fi
+            if [ "${attempt}" -lt 3 ]; then
+              sleep "$((attempt * 5))"
+            fi
+          done
+
+          echo "::error::Unable to install and verify ${package_id} after three attempts."
+          exit 1
+
       - name: Generate ephemeral debug keystore (idempotent)
         shell: bash
         run: |
