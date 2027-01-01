@@ -176,38 +176,30 @@ jobs:
         run: |
           set -euo pipefail
           strict_msg="Release signing is not configured."
-          has_custom_guard="false"
-          if grep -Fq "$strict_msg" app/build.gradle.kts; then
-            has_custom_guard="true"
+          build_file="app/build.gradle.kts"
+
+          if ! grep -Fq "$strict_msg" "$build_file"; then
+            echo "::error::Release build configuration is missing its fail-closed signing guard."
+            exit 1
           fi
 
           for task in :app:assembleRelease :app:bundleRelease; do
-            # A non-zero Gradle result is expected here. Keep the command in an if-condition
-            # so Bash errexit does not terminate before its status and output are inspected.
-            if output="$(env -u KEYSTORE_PATH -u STORE_PASSWORD -u KEY_PASSWORD -u KEY_ALIAS ./gradlew --no-daemon --no-configuration-cache "$task" 2>&1)"; then
-              printf '%s\n' "$output"
+            log_file="$(mktemp)"
+            if env -u KEYSTORE_PATH -u STORE_PASSWORD -u KEY_PASSWORD -u KEY_ALIAS ./gradlew --no-daemon --no-configuration-cache "$task" >"$log_file" 2>&1; then
+              cat "$log_file"
+              rm -f "$log_file"
               echo "::error::$task unexpectedly succeeded without release signing secrets."
               exit 1
-            else
-              status=$?
             fi
 
-            if [ "$status" -eq 0 ]; then
-              echo "::error::$task returned an inconsistent release-signing status."
-              exit 1
-            fi
-            if [ "$has_custom_guard" = "true" ]; then
-              if ! printf '%s\n' "$output" | grep -Fq "$strict_msg"; then
-                printf '%s\n' "$output"
-                echo "::error::$task failed without the expected strict release-signing guard message."
-                exit 1
-              fi
-            elif ! printf '%s\n' "$output" | grep -qiE 'keystore|signing|storePassword|keyPassword'; then
-              printf '%s\n' "$output"
-              echo "::error::$task failed for a reason unrelated to missing release-signing configuration."
+            if ! grep -Fq "$strict_msg" "$log_file"; then
+              cat "$log_file"
+              rm -f "$log_file"
+              echo "::error::$task failed for a reason unrelated to the release-signing guard."
               exit 1
             fi
 
+            rm -f "$log_file"
             echo "PASS: $task rejects a build without release-signing credentials."
           done
 
