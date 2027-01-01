@@ -4,9 +4,11 @@ set -eu
 config_path="${FORPROMPT_GOOGLE_SERVICES_CONFIG:-app/google-services.json}"
 config_dir=$(dirname "$config_path")
 secret_payload="${FIREBASE_GOOGLE_SERVICES_JSON_BASE64:-}"
+config_source="repository"
 
 if [ -n "$secret_payload" ]; then
   mkdir -p "$config_dir"
+  config_source="github-actions-secret"
   tmp_config=$(mktemp "${TMPDIR:-/tmp}/forprompt-google-services.XXXXXX")
   trap 'rm -f "$tmp_config"' EXIT HUP INT TERM
   if ! printf '%s' "$secret_payload" | base64 --decode > "$tmp_config"; then
@@ -15,6 +17,51 @@ if [ -n "$secret_payload" ]; then
   fi
   chmod 600 "$tmp_config"
   mv "$tmp_config" "$config_path"
+elif [ ! -f "$config_path" ] && [ "${FORPROMPT_ALLOW_FIREBASE_STUB:-false}" = "true" ]; then
+  mkdir -p "$config_dir"
+  application_id=$(python3 - <<'PY'
+import re
+from pathlib import Path
+
+build_text = Path("app/build.gradle.kts").read_text(encoding="utf-8")
+matches = re.findall(
+    r'^\\s*applicationId\\s*=\\s*"([^"]+)"', build_text, flags=re.MULTILINE
+)
+if len(matches) != 1:
+    raise SystemExit(f"Expected exactly one applicationId; found {len(matches)}.")
+print(matches[0])
+PY
+)
+  python3 - "$config_path" "$application_id" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+application_id = sys.argv[2]
+placeholder = {
+    "project_info": {
+        "project_number": "1234567890",
+        "project_id": "forprompt-ci-compile-only",
+        "storage_bucket": "forprompt-ci-compile-only.appspot.com",
+    },
+    "client": [{
+        "client_info": {
+            "mobilesdk_app_id": "1:1234567890:android:compileonly",
+            "android_client_info": {"package_name": application_id},
+        },
+        "api_key": [{"current_key": "CI_COMPILE_ONLY_NOT_A_REAL_API_KEY"}],
+        "oauth_client": [{
+            "client_id": "ci-compile-only.apps.googleusercontent.com",
+            "client_type": 3,
+        }],
+    }],
+}
+path.write_text(json.dumps(placeholder, indent=2) + "\\n", encoding="utf-8")
+path.chmod(0o600)
+PY
+  config_source="compile-only-placeholder"
+  echo "::warning::No Firebase secret is available (for example, a forked pull request); a synthetic compile-only google-services.json was generated. Firebase connectivity and Google Sign-In are NOT validated."
 elif [ ! -f "$config_path" ]; then
   echo "::error::Firebase Android configuration is required. Provide FIREBASE_GOOGLE_SERVICES_JSON_BASE64 or a repository app/google-services.json." >&2
   exit 1
@@ -103,3 +150,8 @@ print(
     f"{expected_application_id} (project {project_info['project_id']})."
 )
 PY
+
+echo "Firebase Android config source: $config_source."
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  printf 'firebase_config_mode=%s\\n' "$config_source" >> "$GITHUB_OUTPUT"
+fi
