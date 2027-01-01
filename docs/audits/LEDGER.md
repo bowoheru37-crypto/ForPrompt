@@ -252,3 +252,13 @@ repository owner's explicit authorization and required evidence.
 - Consolidated QA bundle artifact `18377235035`: 148 files, five screenshots, one debug APK and a SHA-256 manifest. Debug APK size 33,430,632 bytes; SHA-256 `affae03c253a28ef205decd3d0791fb8d26a0afc2888c5153f0dbc83c2cfb0ef`. Artifact contains test XML, device logs, Maestro logs/screenshots, Firestore logs and SARIF.
 - FP-21, FP-22 and FP-23 are DONE-VERIFIED on the exact source/test SHA above. FP-24 safe selective reconciliation batch is DONE-VERIFIED; this does not claim that the six deliberately deferred main-only files were ported. Those files remain held pending an owner-approved architecture/security/data-model review.
 - Issue #1 remains OPEN. Main remains unchanged. Physical itel A70 profiling (FP-18), live non-production Firebase acceptance (FP-19), production identity/signing/governance (FP-20), backup policy and remaining audit coverage are not proven by hosted CI.
+
+
+## Android CI configuration-cache remediation — 2027-01-02
+
+- **Scope:** `.github/workflows/android-ci.yml` on `integration/forprompt-comprehensive-audit`; the user-provided `android.yml` link resolves to a legacy workflow on `main`, not the comprehensive integration workflow.
+- **Root cause evidence:** run `53140961176`, source SHA `1c6a242d13140f0441d2b33b081891dee111e93e`. Secret `FIREBASE_GOOGLE_SERVICES_JSON_BASE64` was empty and optional Firebase config correctly selected offline mode. The failure itself was Gradle Configuration Cache serialization: task `:app:verifyFirebaseAndroidConfiguration` captured Gradle script object references. The Firebase validation and release-signing guard tasks are explicitly marked incompatible with configuration cache in `app/build.gradle.kts`.
+- **Change:** commit `6ad29b12ba66f12412c389edb5674eb5797d46e6` adds `--no-configuration-cache` only to those non-cacheable validation invocations. Normal test/lint/build/emulator invocations keep configuration cache enabled.
+- **Exact-source CI:** run `53182620953` on SHA `6ad29b12ba66f12412c389edb5674eb5797d46e6` is IN PROGRESS. At this checkpoint Gitleaks, Kotlin/XML SAST and Firestore emulator are SUCCESS; all other suites remain pending/in progress and are not marked verified.
+- **External dependency:** the Actions secret is not writable/readable through the available repository API. CI may validate local/offline mode without it; live Firebase Auth/App Check/Firestore acceptance remains BLOCKED-EXTERNAL pending owner-supplied approved configuration.
+- **Disposition:** no main promotion, merge, branch/history rewrite, or deletion. Final status awaits exact-source run completion and artifact inspection.
