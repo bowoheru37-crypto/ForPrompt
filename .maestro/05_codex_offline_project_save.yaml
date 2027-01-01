@@ -22,7 +22,7 @@ name: Codex offline project save and persistence
 - hideKeyboard
 - tapOn:
     id: "codex_save_button"
-- assertVisible: "Saved locally; sign in to enable cloud sync."
+# Verify durable persistence rather than a transient snackbar/toast string.
 - tapOn:
     id: "codex_tree_toggle"
 - assertVisible: "maestro-offline.html"
@@ -33,4 +33,6 @@ name: Codex offline project save and persistence
 - tapOn:
     id: "codex_tree_toggle"
 - assertVisible: "maestro-offline.html"
+- tapOn: "maestro-offline.html"
+- assertVisible: "ForPrompt offline save marker"
 - takeScreenshot: 05-codex-persistence
