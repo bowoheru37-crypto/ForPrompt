@@ -150,6 +150,87 @@ secrets {
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
+// Debug builds may intentionally run as local/offline-only when no Firebase project is
+// configured. If a config file is supplied, validate that it belongs to this exact app.
+// Release builds are Firebase-enabled and must never be produced with a missing or
+// mismatched Android client configuration.
+val firebaseConfigFile = rootProject.file("app/google-services.json")
+val expectedFirebasePackage = android.defaultConfig.applicationId
+
+fun validateFirebaseConfig(required: Boolean) {
+  if (!firebaseConfigFile.isFile) {
+    if (required) {
+      throw GradleException(
+        "Firebase release configuration is missing: app/google-services.json. " +
+          "Register Android app $expectedFirebasePackage in the approved Firebase project " +
+          "and provide its unmodified google-services.json through the secure build path."
+      )
+    }
+    logger.lifecycle(
+      "Firebase Android config absent; this build is local/offline-only. " +
+        "Cloud Firebase features remain unavailable."
+    )
+    return
+  }
+
+  val root = groovy.json.JsonSlurper().parse(firebaseConfigFile) as? Map<*, *>
+    ?: throw GradleException("Firebase config is not a JSON object.")
+  val projectInfo = root["project_info"] as? Map<*, *>
+    ?: throw GradleException("Firebase config is missing project_info.")
+  val projectId = projectInfo["project_id"]?.toString()?.trim().orEmpty()
+  if (projectId.isEmpty()) {
+    throw GradleException("Firebase config is missing project_info.project_id.")
+  }
+
+  val clients = root["client"] as? List<*>
+    ?: throw GradleException("Firebase config is missing the Android client list.")
+  val matchingClient = clients
+    .filterIsInstance<Map<*, *>>()
+    .firstOrNull { client ->
+      val clientInfo = client["client_info"] as? Map<*, *>
+      val androidInfo = clientInfo?.get("android_client_info") as? Map<*, *>
+      androidInfo?.get("package_name")?.toString() == expectedFirebasePackage
+    }
+
+  if (matchingClient == null) {
+    val registeredPackages = clients.mapNotNull { client ->
+      val clientInfo = (client as? Map<*, *>)?.get("client_info") as? Map<*, *>
+      val androidInfo = clientInfo?.get("android_client_info") as? Map<*, *>
+      androidInfo?.get("package_name")?.toString()
+    }.distinct().sorted()
+    throw GradleException(
+      "Firebase config project '$projectId' has no Android client for " +
+        "'$expectedFirebasePackage'. Registered packages: " +
+        (registeredPackages.joinToString().ifEmpty { "(none)" })
+    )
+  }
+
+  val appId = (matchingClient["client_info"] as? Map<*, *>)?.get("mobilesdk_app_id")
+    ?.toString()?.trim().orEmpty()
+  if (appId.isEmpty()) {
+    throw GradleException("Matching Firebase Android client is missing mobilesdk_app_id.")
+  }
+  logger.lifecycle(
+    "Firebase Android config validated for $expectedFirebasePackage (project $projectId)."
+  )
+}
+
+val verifyFirebaseAndroidConfiguration = tasks.register("verifyFirebaseAndroidConfiguration") {
+  group = "verification"
+  description = "Validates optional Firebase config against the Android application ID."
+  doLast { validateFirebaseConfig(required = false) }
+}
+
+val verifyFirebaseReleaseConfiguration = tasks.register("verifyFirebaseReleaseConfiguration") {
+  group = "verification"
+  description = "Requires a valid Firebase Android client before a release build."
+  doLast { validateFirebaseConfig(required = true) }
+}
+
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+  dependsOn(verifyFirebaseReleaseConfiguration)
+}
+
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
