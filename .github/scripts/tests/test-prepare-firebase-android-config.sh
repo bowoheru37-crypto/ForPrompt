@@ -8,6 +8,7 @@ tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT HUP INT TERM
 
 cd "$repo_root"
+unset GITHUB_OUTPUT 2>/dev/null || true
 application_id=$(python3 - <<'PY'
 import re
 from pathlib import Path
