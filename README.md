@@ -1,58 +1,264 @@
+<div align="center">
+
 # Forge Studio
 
-Mobile-first AI multimedia, web/game, code, and polyglot runtime studio built with Kotlin, Jetpack Compose (Material 3), Room, and Firebase.
+**An offline-first Android workspace for AI-assisted creation, prompt engineering, procedural assets, code, and multi-language experimentation.**
 
-## Architecture Overview
-- **UI (`app/src/main/java/com/example/ui/`)**: Compose Material 3 adaptive shell (`NavigationBar` on compact, `NavigationRail` on >=600dp) with monochrome adaptive launcher icons. Screens: `Studio` (clean visual style & performance controls), `Chat`, `Create` (Image Studio with Art Style, Asset Role, **8-Direction Pose**, **Camera Angle**, shuffle variation & offline 8-dir Loomis / PBR texture generators; Web/Game with 6 genre chips + instant offline playable HTML5 game; Audio with offline procedural synth + WAV; Video with camera anchor), `Codex`, `Runtime Lab`, `Brain` (Room v3-backed Knowledge Base & Memory with sort chips, clear search, expandable previews, token badges & copy helpers), `Skills`, `Providers` (with reusable `ApiKeyManager`: `VaultHealthCard` + `ApiKeySlotRow`, key rotation, orphan purge & `EXTRA_IS_SENSITIVE` copy on API 33+), `Plugins & GitHub`, and `Hub` (includes **one-tap 22-check Full On-Device Diagnostics** with progress bar, filters, copy & SAF `.md` export).
-- **State (`ForgeViewModel.kt`)**: Unidirectional state flows (`StateFlow` + `collectAsStateWithLifecycle`) backed by `ForgeRepository`.
-- **Offline-First Sync (`data/local/ForgeDatabase.kt`, `data/repository/ForgeRepository.kt`, `SnapshotReconciler.kt`)**:
-  - UI always reads local Room cache (`forge_studio_offline.db`, schema **v3** with owner-scoped composite primary keys `(userId, id)`, `userId`-scoped `deleteById(uid, id)`, atomic `markSyncedIfMatches` compare-and-mark guards across all 5 DAOs, and non-destructive `MIGRATION_1_2` + `MIGRATION_2_3`).
-  - Durable `pending_deletes` tombstone outbox queues deletes before removing local rows, prevents stale Firestore snapshots from resurrecting deleted items, and isolates individual delete failures during flush.
-  - Explicit `toUpdateMap()` allowlists on all 5 Firestore models match `firestore.rules` (keeping `userId`, `createdAt`, and connector `kind` immutable) with transactional create-vs-update offline replay.
-  - Validated default-network reconnect sync (`NET_CAPABILITY_INTERNET` + `NET_CAPABILITY_VALIDATED`) shares one `syncJob` with manual sync and unregisters cleanly in `onCleared()`.
-  - `SnapshotReconciler` protects unsynced local edits (`synced = 0`) and prunes remotely deleted synced rows (including empty snapshots).
-- **AI, Prompt Craft & Procedural Assets (`data/ai/`, `data/visual/`, `data/game/`)**: Firebase AI Logic (`AiModelCatalog`: `gemini-4-hydrogen`, `gemini-3.5-flash-lite`, Nano Banana image models) with `requireDefaultFirebaseApp()` readiness check, `BoundedTextAccumulator` streaming snapshot throttling, `BrainContextBuilder` (JSON-escaped untrusted reference block against prompt injection with binary-search fit & surrogate-pair safety), `PromptCraftEngine` (Andrew Loomis cranial/planar construction, 8-direction pose & 9-angle perspective matrix, 6 game genre blueprints, automatic ID/EN domain tag inference, bounded TF-IDF Brain relevance ranking, and anti-repeat variation seed ring buffer), `ProceduralAssetEngine` (tileable fBm/ridged/Worley/domain-warp noise, PBR Albedo/Sobel Normal/Height/Roughness texture sheet Bitmap, 4×2 Loomis 8-direction turnaround sheet Bitmap, 8-scale offline music composer, and self-contained playable HTML5 Canvas 2D games), `WorldRuntimeFoundation` (1 km world cells, Q16.16 fixed-point, fixed-step clock, seeded RNG & low-RAM worker/heap budget primitives), on-device `AudioEngine` (TTS + bounded PCM `AudioTrack` synth + WAV export), and `VisualLexiconEngine`.
-- **Polyglot 9-Runtime Engine (`data/runtime/`)**: Zero Dynamic Code Loading (DCL). On-device sandboxed WebView for Node.js/JS (also integrated as a collapsible debugger in `CodexScreen` with inline output & input length caps) and WebAssembly (WAT assembler + `.wasm` binary <= 1 MB), pure-Kotlin bounded interpreters for Lua (`table.concat` & string literal caps), Python-Lite (64 KiB cap, bounded collections/output), **Blood** & **Mungil** (token/nesting/collection/call-arg/format-depth caps), plus validated cloud compiler endpoints (Wandbox / self-hosted Piston) for Go, Rust, and C.
-- **Integrations & Security (`data/network/`, `core/SecureKeyStore.kt`, `core/diagnostics/OnDeviceDiagnosticEngine.kt`)**:
-  - Third-party provider keys are encrypted on-device with Android Keystore AES-256-GCM (`forge_key_vault.xml`), excluded from Android cloud backup & device transfer (plus debug-only `app/src/debug/` backup overlay disabling backup of dynamic debug App Check prefs and excluding `forge_studio_offline.db-journal`).
-  - `EndpointPolicy` permits public `https://` and strict loopback `http://` (`127.0.0.1`, `localhost`, `::1` for local Ollama), matching `res/xml/network_security_config.xml`. Blocks remote plain HTTP, RFC 1918 LAN, `10.0.2.2`, link-local/metadata (`169.254.*`), CGNAT, documentation/benchmarking ranges, IPv6 ULA/6to4/NAT64/Teredo/mapped private addresses, reserved-zone apexes and subdomains (`local`, `internal`, `home.arpa`, `lan`, `localdomain`), trailing-dot variants, and embedded URL credentials.
-  - `EndpointPolicy.guardedDns()` wraps `OkHttpClient` resolvers across `GitHubRepoCloner`, `IntegrationsClient`, and `PolyglotRuntimeEngine` (blocking empty responses, mixed public+private DNS answers, and non-loopback loopback spoofing) with `followSslRedirects(false)` and per-hop public-HTTPS validation on archive downloads.
-  - `ProviderChatProtocol` validates OpenAI-compatible chat payloads/responses; `WorkspaceViewModelStoreOwner` disposes old `ForgeViewModel` resources on workspace switches; `CoroutineResults` preserves `CancellationException`; `AndroidManifest.xml` sets `android:taskAffinity=""` (StrandHogg 2.0 defense-in-depth); `BrainScreen` copies sensitive context with `EXTRA_IS_SENSITIVE`.
-  - Zero broad storage permissions: uses Android Photo Picker (`PickVisualMedia`) and SAF (`OpenDocument` / `CreateDocument`).
+[![Android CI](https://github.com/bowoheru37-crypto/ForPrompt/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/bowoheru37-crypto/ForPrompt/actions/workflows/android.yml)
+[![Platform](https://img.shields.io/badge/platform-Android%2024%2B-3DDC84?logo=android&logoColor=white)](#platform-and-compatibility)
+[![Language](https://img.shields.io/badge/language-Kotlin-7F52FF?logo=kotlin&logoColor=white)](#technology-stack)
+[![UI](https://img.shields.io/badge/ui-Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)](#technology-stack)
 
-## Setup & Local Build
-1. **Requirements**: JDK 17+, Android SDK matching `compileSdk = 37`, bundled Gradle Wrapper (`./gradlew` is present in this workspace).
-2. **Firebase Config**: `app/google-services.json` and `firebase_applet_config.xml` target the provisioned Firebase project with App Check enabled and `firestore.rules` deployed.
-3. **Secrets**: Do not commit API keys or keystores. Use AI Studio Secrets panel or environment variables (`.env.example`).
-4. **Commands**:
-   - Debug build: `./gradlew :app:assembleDebug`
-   - Unit & Robolectric tests: `./gradlew :app:testDebugUnitTest`
-   - Android Lint: `./gradlew :app:lintDebug`
+[Features](#what-you-can-build) · [Architecture](#how-it-works) · [Getting started](#getting-started) · [Security](#security-and-privacy) · [Testing](#testing-and-quality) · [Documentation](docs/README.md)
 
-## Auth & Data Isolation
-- **Current Mode**: Startup Google Sign-In gate is paused (`local_guest` Room workspace key) so all local/offline studio features can be tested immediately.
-- **Cloud Sync**: Firestore reads/writes (`users/{uid}/...`) are strictly gated behind Google Sign-In (`isCloudAuthorized`) via Jetpack `CredentialManager`. No anonymous authentication (`signInAnonymously()`) is used.
-- Before production release, re-enable the startup `AuthScreen` gate in `MainActivity.kt` if cloud-first onboarding is required.
+</div>
 
-## Release Signing
-Release signing in `app/build.gradle.kts` reads credentials strictly from environment variables (never hardcoded):
-- `KEYSTORE_PATH` (defaults to `${rootDir}/my-upload-key.jks`)
-- `STORE_PASSWORD`
-- `KEY_PASSWORD`
-- Key alias: `upload`
+Forge Studio (repository: **ForPrompt**) is a Kotlin-based Android studio that brings together AI-assisted workflows, prompt construction, a local knowledge base, procedural image and game assets, audio synthesis, and a sandboxed polyglot coding environment. It is designed around an **offline-first** local workspace: core editing and selected generation/runtime features remain usable without signing in, while Firebase-backed capabilities are gated by cloud authorization.
 
-## Security & Hardening Highlights
-- `backup_rules.xml` & `data_extraction_rules.xml` exclude `forge_key_vault.xml`, `cloned_repos`, and the local offline Room DB from cloud backup.
-- `JsWasmSandboxRunner` & `WebViewPreviewDialog` isolate untrusted HTML/JS/WASM previews (no popups, no file/universal/mixed-content access, bounded log caps, clamped timers, `NonCancellable` teardown).
-- `DeployTemplates` sanitizes Dockerfile `COPY` filenames, HTML comments, and escapes `manifest.json`.
-- `GitHubRepoCloner` validates owner/repo slugs, encodes branches, enforces guarded DNS + disabled SSL-downgrade redirects + per-hop public-HTTPS validation, checks canonical paths inside `reposRoot`, caps file reads, and rethrows `CancellationException`.
+The project combines tools that are commonly spread across separate prompt utilities, code playgrounds, asset generators, and mobile development workspaces. Its focus is an integrated Android workflow with local data ownership, bounded execution, explicit security controls, and practical operation on constrained devices.
 
-## Residual Risks & Latest CI Ledger
-- **External Repo Status** (verified read-only via `git ls-remote` on **2027-01-01**, historical record preserved in `docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md`):
-  - Default `main` (`HEAD`) moved to **`34bb9bfc295d86dd872fbc0c41e20cbe27aaa47a`** (`refs/pull/4/head` = `34bb9bfc...`, `refs/pull/2/head` = `78fb3b56...`, `refs/pull/3/head` = `ffe58302...`).
-  - Active remote branch `integration/forprompt-comprehensive-audit` moved to **`0611aa95d9d160f2eb3ec2bcbd8c50ed633d63db`**; high-value safe modules, rules, scripts, Maestro flows, tests, and reference docs were selectively reconciled into this workspace in **Pass 25** while preserving AI Studio invariants and Pass 1–24 local wins.
-  - Earlier externally recorded exact-SHA CI passes remain preserved verbatim: **CI #123** (`6d146dde...`, 129 ahead) and **CI #126** (`cf47854...`, 132 ahead), plus subsequent supplied checkpoints (`648959c8...` through `63e9cfac...`).
-  - Note: This cloud AI Studio workspace has **no `.git` directory and no GitHub push/API credentials**. Remote push, PR creation/merge, Issue #1 updates, Actions CI log verification, and branch protection remain external manual steps.
-- **Workspace Verification (Pass 26 — `FP-001`..`FP-063`)**: `testDebugUnitTest` **127/127 PASS** (19 suites, `0` skipped/failed), `lintDebug` **0 errors, 44 warnings, 0 hints** (34 pinned versions, 8 drawable icon advisories, 2 intentional synchronous `.commit()` in `SecureKeyStore.kt`), `assembleDebug` **PASS**, all shared helper modules wired cleanly (`NetworkConnectivityPolicy`, `CoroutineResults`, `BoundedInputReader`, `OkHttpCallExtensions`, `ProviderChatProtocol`, `AiModelCatalog`), `DUP_STATIC_TESTTAGS: {}`, `STATIC_CLEAN_OK`, `FORCE_UNWRAP_CLEAN_OK`, `FIRESTORE_TEST_SYNTAX_OK`, `MAESTRO_GUARD_TESTS_OK`.
-- **Open Mandatory Gates**: Physical **itel A70** crash-free/memory/thermal profiling (use the one-tap diagnostics button in `Hub`), API 24/25 + Maestro journeys (5 flows in `.maestro/`), live non-production Firebase Auth/App Check/Firestore E2E + `firestore.test.js` emulator run (`FP-020` `DONE-UNVERIFIED`), full archive-import resilience matrix, vault restore/rotation/key-loss tests, OSV/SCA/SAST/license sign-off, production app identity, externally signed release build, and GitHub branch protection.
+> **Project status:** The repository contains implemented application features and automated checks. Some capabilities depend on network services, Firebase configuration, device-specific behavior, or external acceptance tests. Read [capability boundaries](docs/FEATURES.md#capability-boundaries) and [verification status](docs/TESTING.md) before treating any feature as production-certified.
 
+## What you can build
+
+### AI-assisted prompts and creative workflows
+- Build and refine prompts with structured context, inferred domain tags, and reusable prompt presets.
+- Use the Prompt Craft engine for Loomis-inspired cranial and planar construction, eight-direction pose planning, and a nine-angle camera perspective matrix.
+- Retrieve relevant local Brain knowledge using bounded TF-IDF ranking and JSON-escaped reference context.
+- Reduce repetitive results with deterministic variation seeds and an anti-repeat seed buffer.
+- Connect supported Firebase AI Logic models when Firebase is correctly configured and available.
+
+### Procedural visual and game assets
+- Generate procedural textures using tileable fBm, ridged, Worley, and domain-warp noise.
+- Produce PBR-oriented texture sheets including albedo, normal, height, and roughness channels.
+- Generate an eight-direction Loomis turnaround sheet for character pose exploration.
+- Create playable, self-contained HTML5 Canvas 2D game prototypes from six genre blueprints.
+- Use offline procedural asset paths where available; these are algorithmic generators, not a claim of a general-purpose offline diffusion model.
+
+### Audio and multimedia utilities
+- Synthesize bounded PCM audio on-device and export WAV files.
+- Compose procedural music across eight scales.
+- Preview generated web content in an isolated WebView.
+- Explore the video workspace and camera-anchor workflow; availability of complete video generation depends on the implemented provider and workflow, not merely the presence of a screen.
+
+### Polyglot runtime and code workspace
+The application includes nine runtime/compiler pathways with different execution models:
+
+| Runtime pathway | Execution model |
+|---|---|
+| JavaScript / Node-oriented sandbox | Sandboxed Android WebView |
+| WebAssembly | WAT assembler and bounded WASM binary execution in WebView |
+| Lua | Bounded pure-Kotlin interpreter |
+| Python-Lite | Bounded pure-Kotlin interpreter |
+| Blood | Bounded pure-Kotlin interpreter |
+| Mungil | Bounded pure-Kotlin interpreter |
+| Go | External compiler endpoint (Wandbox or configured Piston-compatible service) |
+| Rust | External compiler endpoint (Wandbox or configured Piston-compatible service) |
+| C | External compiler endpoint (Wandbox or configured Piston-compatible service) |
+
+Cloud compilation requires connectivity and a reachable compatible endpoint. The application does not use Android Dynamic Code Loading to install arbitrary runtime binaries.
+
+### Local knowledge, projects, and integrations
+- Keep projects, chat messages, Brain entries, connectors, and deployment records in a Room-backed local workspace.
+- Organize Brain knowledge and memory with search, category/sort controls, previews, and copy helpers.
+- Manage optional third-party provider credentials through an Android Keystore-backed encrypted vault.
+- Connect GitHub repositories and supported provider endpoints using validated network policies.
+- Export workspace artifacts through Android's Storage Access Framework (SAF).
+
+### One-tap device diagnostics
+The Hub includes a one-button diagnostics workflow with 22 non-destructive checks. It can inspect device and thermal state, memory and storage headroom, network validation, Room integrity and migration behavior, Keystore encryption, endpoint/SSRF protections, archive and workspace I/O, runtime/compiler paths, audio, Firebase/sync parity, WebView availability, and latency/heap measurements.
+
+The diagnostic report is designed to avoid including API keys, email addresses, or user documents. A PASS report describes the checks that ran in that execution; it does not certify cloud authentication, remote synchronization, every device model, or production readiness.
+
+## Why this project is different
+
+Forge Studio's differentiators are architectural and workflow-oriented:
+
+1. **Offline-first Android workspace** — local Room storage and selected procedural/runtime tools are available without requiring every action to round-trip through a cloud service.
+2. **Prompt-to-prototype workflow** — prompt construction, local knowledge retrieval, procedural assets, and playable HTML5 prototypes are available in one application.
+3. **Multiple execution models** — local bounded interpreters, WebView sandboxing, and optional remote compilation are separated according to runtime requirements.
+4. **Security built into data and network paths** — encrypted local provider-key storage, owner-scoped data, explicit cloud authorization, bounded inputs, and SSRF/DNS/redirect controls.
+5. **Low-resource awareness** — bounded collections, payloads, caches, and worker/heap primitives are used to reduce unbounded resource consumption on mobile hardware.
+6. **Observable device behavior** — the diagnostics workflow provides repeatable on-device checks and an exportable Markdown report.
+
+This is a feature-based comparison, not a claim that Forge Studio outperforms every competing product. The best tool depends on the user's workflow, model/provider access, hardware, and required production guarantees.
+
+## How it works
+
+```text
+Android UI (Jetpack Compose / Material 3)
+                 |
+       ForgeViewModel / StateFlow
+                 |
+           ForgeRepository
+          /              \
+ Local Room v3        Cloud adapters
+ offline workspace    Firebase Auth / Firestore
+          |              |
+          +------ Sync --+
+                 |
+  AI / Prompt Craft / Procedural Assets
+                 |
+       Runtime & Preview Sandboxes
+                 |
+       SAF Export / Diagnostics
+```
+
+- **Presentation:** Compose Material 3 screens and lifecycle-aware state collection.
+- **Application state:** `ForgeViewModel` and `ForgeRepository`.
+- **Local persistence:** Room schema v3, owner-scoped composite keys, migrations, pending-delete tombstones, and reconciliation guards.
+- **Cloud boundary:** Firebase operations are gated by cloud authorization; local guest mode is separate from authenticated cloud access.
+- **Generation and runtime:** prompt, procedural asset, audio, interpreter, WebView, and external compiler pathways are isolated by their execution model.
+
+See [Architecture](docs/ARCHITECTURE.md) for details.
+
+## Technology stack
+
+| Area | Technology |
+|---|---|
+| Android application | Kotlin, Android Gradle Plugin, Android SDK |
+| UI | Jetpack Compose, Material 3 |
+| State and lifecycle | StateFlow, ViewModel, Lifecycle Compose |
+| Local persistence | Room, SQLite |
+| Cloud | Firebase AI Logic, Firebase Authentication, Cloud Firestore, App Check |
+| Credentials | Android Keystore, AES-256-GCM |
+| Networking | OkHttp, endpoint and DNS policy guards |
+| Runtime | WebView, WebAssembly, Kotlin-based Lua/Python-Lite/Blood/Mungil interpreters |
+| Tests | JUnit, Robolectric, Android Lint, optional Android instrumented tests and Maestro |
+| Build automation | Gradle Wrapper, GitHub Actions |
+
+## Platform and compatibility
+
+| Property | Repository configuration |
+|---|---|
+| Minimum Android API | 24 (Android 7.0) |
+| Target SDK | 37 |
+| Compile SDK | 37 |
+| Application ID | `com.aistudio.forgestudio.kvrpzx` |
+| Current version in Gradle | `1.0` (versionCode 1) |
+| UI framework | Jetpack Compose Material 3 |
+
+The project is optimized with bounded workloads and low-resource safeguards, but actual performance varies by device, Android build, available RAM, thermal state, storage, and workload. The itel A70 class is an important validation target; no universal device-performance guarantee is implied.
+
+## Getting started
+
+### Requirements
+- JDK 21 for the current Gradle/Robolectric verification workflow.
+- Android SDK Platform 37 and Build Tools 37.0.0.
+- Android Studio with a compatible Gradle/JDK setup, or a shell with the Android SDK configured.
+- Git and the repository's Gradle Wrapper.
+
+### Clone and build
+
+```bash
+git clone https://github.com/bowoheru37-crypto/ForPrompt.git
+cd ForPrompt
+
+# Run unit and Robolectric tests
+./gradlew :app:testDebugUnitTest
+
+# Run Android Lint
+./gradlew :app:lintDebug
+
+# Build the debug APK
+./gradlew :app:assembleDebug
+```
+
+On Windows, use `gradlew.bat` in place of `./gradlew`.
+
+### Firebase configuration
+
+Firebase-backed AI, authentication, App Check, and Firestore features require a correctly provisioned Firebase Android configuration and matching Firebase project settings.
+
+- Place a valid `app/google-services.json` in the local workspace when building against a real Firebase project.
+- Configure the expected Firebase app, package identity, Firestore database/rules, and App Check settings in the Firebase console.
+- For GitHub Actions, configure the repository secret `FIREBASE_GOOGLE_SERVICES_JSON_BASE64` with the Base64-encoded contents of the intended `google-services.json`.
+- Never commit the JSON configuration if your project policy treats it as private, and never commit API keys, signing keystores, passwords, or debug tokens.
+- The workflow has a controlled configuration path for eligible fork pull requests; that path is not a substitute for validating the real Firebase project.
+
+A successful local build does not prove Google sign-in, App Check attestation, Firestore rules deployment, cloud synchronization, or cross-device restore. See [Firebase and sync notes](docs/SETUP.md#firebase-configuration-and-cloud-access).
+
+### Optional provider credentials
+
+Firebase AI Logic uses Firebase App Check and does not require embedding a Gemini API key in the application source. Optional third-party provider keys can be entered in the application and are stored in the local encrypted vault. Do not paste secrets into issues, pull requests, chat, screenshots, or documentation.
+
+## Authentication and data behavior
+
+- The current application startup path supports a `local_guest` Room workspace so local features can be explored without mandatory cloud sign-in.
+- Cloud Firestore access is gated by the cloud authorization state and is scoped to the authenticated user's data.
+- The existence of Firebase initialization does not mean the user is cloud-authenticated.
+- Pending local synchronization work can remain queued until cloud authorization and a working network/backend path are available.
+- Do not interpret a local diagnostics PASS as proof that cloudAuth is true or that pending operations have reached Firestore.
+
+## Security and privacy
+
+Security controls implemented in the repository include:
+- Android Keystore AES-256-GCM encryption for optional provider credentials.
+- Backup/device-transfer exclusions for sensitive vault and local database files.
+- No broad shared-storage permission requirement; document and media access uses SAF and Android Photo Picker.
+- Owner-scoped Room records and Firestore rules with immutable-field allowlists.
+- Explicit cloud authorization; anonymous Firebase sign-in is not used by the application flow.
+- URL/endpoint validation, guarded DNS resolution, redirect validation, and rejection of unsafe private or reserved network targets.
+- Bounded response/body, archive, input, collection, and runtime execution paths.
+- WebView restrictions for untrusted HTML/JavaScript/WASM previews.
+- CI checks for credential patterns, disallowed auth/DCL APIs, broad storage permissions, unbounded response reads, and Kotlin force unwraps.
+
+See [Security policy](SECURITY.md) and [Security architecture](docs/SECURITY.md).
+
+## Testing and quality
+
+The Android workflow on `main` runs the applicable repository checks:
+- POSIX helper-script tests.
+- Firebase Android configuration materialization/validation.
+- Static security and policy checks.
+- JUnit/Robolectric tests.
+- Android Lint.
+- Debug APK assembly.
+- Release-signing fail-closed checks.
+
+Instrumented Android tests, Maestro flows, API 24/25 compatibility, and Firestore emulator tests are conditional on the corresponding test assets and configuration being present. A skipped conditional suite is **not** a passing execution of that suite.
+
+[![Open Android workflow](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)](https://github.com/bowoheru37-crypto/ForPrompt/actions/workflows/android.yml)
+
+See [Testing and verification](docs/TESTING.md) for commands, evidence expectations, and external acceptance gates.
+
+## Documentation map
+
+| Document | Purpose |
+|---|---|
+| [Documentation index](docs/README.md) | Start here; navigate all project documentation |
+| [Feature catalogue](docs/FEATURES.md) | Feature details, execution boundaries, and capability limitations |
+| [Architecture](docs/ARCHITECTURE.md) | Components, data flow, local/cloud boundaries, and runtime design |
+| [Setup guide](docs/SETUP.md) | Local environment, Firebase, secrets, build and troubleshooting |
+| [Testing guide](docs/TESTING.md) | Test strategy, CI jobs, reproducible commands, and acceptance evidence |
+| [Security architecture](docs/SECURITY.md) | Threat boundaries and implemented safeguards |
+| [Contributing](CONTRIBUTING.md) | Contribution workflow and quality gates |
+| [Security reporting](SECURITY.md) | Responsible vulnerability disclosure |
+| [Changelog](CHANGELOG.md) | Curated user-facing changes |
+
+## Roadmap and known boundaries
+
+Areas requiring continuing validation include:
+- Real Firebase Google sign-in, App Check, Firestore emulator/rules parity, and live cloud-sync journeys.
+- Recovery behavior for pending sync operations and cross-device restoration.
+- API 24/25 and API 35 instrumented/Maestro journeys where test suites are present.
+- Physical-device stability, memory pressure, thermal behavior, and longer-duration workloads on low-end Android hardware.
+- Archive import resilience, Keystore lifecycle/restore behavior, dependency vulnerability review, and signed release acceptance.
+- Production release identity, signing credentials, and branch protection.
+
+These are validation and release-readiness items, not evidence that every listed feature is broken. Track current evidence in [Testing](docs/TESTING.md) and the historical [reconciliation ledger](docs/audits/RECONCILIATION_LEDGER.md).
+
+## Project links
+
+- Source code: https://github.com/bowoheru37-crypto/ForPrompt
+- Issues and feature requests: https://github.com/bowoheru37-crypto/ForPrompt/issues
+- Pull requests: https://github.com/bowoheru37-crypto/ForPrompt/pulls
+- GitHub Actions: https://github.com/bowoheru37-crypto/ForPrompt/actions
+
+## Search topics
+
+Android AI studio, offline-first Android app, Kotlin AI application, Jetpack Compose studio, AI prompt engineering, procedural texture generator, PBR texture tools, Loomis character pose generator, HTML5 game prototyping, Android polyglot code editor, WebAssembly sandbox, Lua interpreter, Python-Lite interpreter, local knowledge base, Firebase AI Logic, Room database, Android Keystore, mobile developer tools.
+
+---
+
+**Forge Studio / ForPrompt** — an integrated, security-conscious Android workspace for prompt engineering, procedural creation, coding, and local-first experimentation.
