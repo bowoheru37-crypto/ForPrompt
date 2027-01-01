@@ -245,10 +245,18 @@ jobs:
 
   android-e2e-api35:
     name: Emulator API 35 (instrumented & Maestro E2E)
-    needs: android-verify
+    # Serialize memory-heavy Android emulators: minimum-API matrix completes before API 35 starts.
+    needs: [android-verify, android-api-compat]
     if: >-
+      always() &&
+      needs.android-verify.result == 'success' &&
       (github.event_name != 'workflow_dispatch' || inputs.run_emulators != false) &&
-      (needs.android-verify.outputs.has_android_test == 'true' || needs.android-verify.outputs.has_maestro == 'true')
+      (needs.android-verify.outputs.has_android_test == 'true' || needs.android-verify.outputs.has_maestro == 'true') &&
+      (
+        needs.android-verify.outputs.has_android_test != 'true' ||
+        (github.event_name == 'workflow_dispatch' && inputs.run_api_compat == false) ||
+        needs.android-api-compat.result == 'success'
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -406,6 +414,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         api-level: [24, 25]
 
