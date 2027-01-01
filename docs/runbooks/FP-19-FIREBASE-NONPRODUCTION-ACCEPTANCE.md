@@ -45,3 +45,13 @@ Record each case, project ID, app identity, source SHA, APK SHA-256, rules revis
 - Supply the unmodified Firebase file only through an approved private/ephemeral build path. Do not commit it, place it in public artifacts, or put API keys, service-account credentials or App Check debug tokens in source, logs or issue comments.
 - The supplied operator file was found to register `com.aistudio.apkbuilder.xkvmpt` and `com.aistudio.mungilengine.kxqmzv`, not the Forge Studio application ID. It is therefore not a valid Forge Studio config. The file's project ID must also be explicitly approved by the owner; do not infer project ownership from the JSON.
 - CI/source validation does not prove live Firebase connectivity. Live Auth, App Check, AI Logic and Firestore acceptance remains BLOCKED_EXTERNAL until a matching approved config is installed and tested on the physical device.
+
+## Newly supplied matching Firebase project — 2027-01-01
+
+- A newly supplied `google-services.json` was parsed and its SHA-256 verified locally as `2b9ad041787754725c4761961eb41fe02aaadcf9e70d3234ec12d5d2c1ae0dc7`.
+- Project ID: `gen-lang-client-0656506304`; project number: `137942416157`.
+- Android client package: `com.aistudio.forgestudio.kvrpzx`, matching the repository application ID exactly. This supersedes the earlier mismatched candidate; do not use the earlier file.
+- The supplied file is not committed. To enable CI builds, add a GitHub Actions repository secret named `FIREBASE_GOOGLE_SERVICES_JSON_BASE64` containing the base64 encoding of the unmodified JSON file. The workflow materializes it only on the runner, applies mode 0600, and runs the Gradle package validator. Do not put the JSON or its contents in issues, logs, artifacts, or source control.
+- The connected GitHub integration does not expose repository-secret write access. The secret must be created by an authorized repository administrator in GitHub Settings → Secrets and variables → Actions. This is an external operator action.
+- Firebase project identity and Android package match are verified; live service enablement, API restrictions, SHA-1/SHA-256 signing certificate registration, OAuth consent, App Check, AI Logic, Firestore and Storage are not proven by JSON validation alone.
+- CI currently creates an ephemeral debug keystore. Google Sign-In acceptance requires registering the SHA-1/SHA-256 of the exact installed APK signing certificate in this Firebase Android app, or using a controlled stable debug signing key. Never register an assumed fingerprint.
