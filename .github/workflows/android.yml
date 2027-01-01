@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - integration/forprompt-comprehensive-audit
     # Documentation-only edits do not need to rebuild Android or boot an emulator.
     # Any mixed documentation + source change still runs the complete workflow.
     paths-ignore:
@@ -13,7 +12,6 @@ on:
   pull_request:
     branches:
       - main
-      - integration/forprompt-comprehensive-audit
     # Always run PR checks so a required check is never left pending by path filtering.
   workflow_dispatch:
     inputs:
@@ -50,7 +48,6 @@ jobs:
     outputs:
       has_android_test: ${{ steps.repo-probes.outputs.has_android_test }}
       has_maestro: ${{ steps.repo-probes.outputs.has_maestro }}
-      has_security_workflow: ${{ steps.repo-probes.outputs.has_security_workflow }}
 
     steps:
       - name: Check out source
@@ -69,22 +66,18 @@ jobs:
           if [ -d .maestro ] && find .maestro -type f -name '*.yaml' -print -quit | grep -q .; then
             has_m="true"
           fi
-          has_sec="false"
-          if [ -f .github/workflows/security-scans.yml ]; then
-            has_sec="true"
-          fi
           {
             echo "has_android_test=${has_at}"
             echo "has_maestro=${has_m}"
-            echo "has_security_workflow=${has_sec}"
           } >> "$GITHUB_OUTPUT"
-          echo "Detected: androidTest=${has_at}, maestro=${has_m}, security-scans=${has_sec}"
+          echo "Detected: androidTest=${has_at}, maestro=${has_m}"
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21 for Robolectric API 36
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '17'
+          # app/src/test/resources/robolectric.properties pins SDK 36; Robolectric requires JDK 21.
+          java-version: '21'
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
@@ -363,13 +356,14 @@ jobs:
           fi
           if [ "${HAS_MAESTRO:-false}" = "true" ]; then
             apk_path="$(find prebuilt-apk -maxdepth 2 -name '*.apk' -print -quit)"
-            if [ -f .github/scripts/ensure-debug-app-installed.sh ]; then
-              sh .github/scripts/ensure-debug-app-installed.sh
-            elif [ -n "$apk_path" ]; then
-              adb install -r -d "$apk_path"
-            else
+            if [ -z "$apk_path" ] || [ ! -f "$apk_path" ]; then
               echo "::error::No debug APK available to install for Maestro."
               exit 1
+            fi
+            if [ -f .github/scripts/ensure-debug-app-installed.sh ]; then
+              FORPROMPT_DEBUG_APK="$apk_path" sh .github/scripts/ensure-debug-app-installed.sh
+            else
+              adb install -r -d "$apk_path"
             fi
             mkdir -p app/build/reports/maestro
             maestro test --format junit --output app/build/reports/maestro/maestro.xml --test-output-dir app/build/reports/maestro/output .maestro/
