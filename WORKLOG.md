@@ -1,3 +1,15 @@
+## Documentation reconciliation — 2027-01-02
+
+- Redesigned the root README for discoverability, clear product positioning, feature explanations, architecture, setup, security, testing, and known capability boundaries.
+- Added the documentation index and canonical guides: `docs/FEATURES.md`, `docs/ARCHITECTURE.md`, `docs/SETUP.md`, `docs/TESTING.md`, and `docs/SECURITY.md`.
+- Added root-level `CONTRIBUTING.md`, `SECURITY.md`, and `CHANGELOG.md`.
+- Corrected the documented CI toolchain to JDK 21 and Android SDK 37; distinguished local guest mode from cloud authorization; clarified that procedural assets are not a learned diffusion model and that skipped CI suites are not passes.
+- This documentation-only batch does not modify application source, Gradle configuration, Firebase rules, or runtime behavior. The Android workflow ignores Markdown-only pushes, so this batch does not itself produce a new Android build/test run.
+- Validation scope: source/configuration facts were cross-checked against the main-branch README, Android workflow, app Gradle configuration, diagnostics engine, Firestore test/configuration files, and existing audit records. No claim is made that Android tests ran for this documentation-only change.
+- Exact commit history is preserved. This entry supersedes stale statements elsewhere in historical records only as a current documentation status note; it does not rewrite prior audit evidence.
+
+---
+
 # Forge Studio — Engineering Worklog & Audit Ledger
 
 > Purpose: Track all completed milestones, resolved defects, verified checks, and pending external items so progress is analyzable and completed work is never repeated.
