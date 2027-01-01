@@ -1476,3 +1476,29 @@ This README/Stage3 checkpoint is a snapshot of the source validation SHA and liv
 - Exact-head Android CI `53035654075` and standalone Security workflow `53035654120` were triggered for FP-23. Android run remains IN-PROGRESS; standalone Security run was cancelled by workflow concurrency. The embedded security jobs in Android CI are the acceptance evidence; completed so far: Firestore emulator, Gitleaks and Kotlin/XML SAST. Unit/build, API24/25 and dependency lock jobs remain pending/in progress. FP-23 is not accepted until the Android workflow and artifacts are fully inspected.
 - The four commits after FP-23 test SHA `d05e7302120e7674997cacb25e72a126eeddf9e0` change only README, WORKLOG and audit Markdown. No application, test, workflow or dependency path changed after the tested SHA.
 - Main remains unchanged. Issue #1 remains OPEN; no PR, merge, release or branch deletion. Physical itel A70, live Firebase, owner backup-policy and production signing/governance gates remain external.
+
+
+## 2027-01-01 — live main/integration selective reconciliation
+
+### Exact refs and branch graph
+
+- Main HEAD: 3ed01d844315117d5fc4e6a235235f9c00b4d14d.
+- Integration source/test HEAD: 26d6260ace21cbe13de30c5760b080ec39e0fdfe; documentation HEAD before this update: ebb1a56635a5be584627fbc213e933ba7cddfed6.
+- Merge base: ffe58302e0efd9139029c04d5ac4bb5ade87f076; integration is 590 ahead / 1 behind main at documentation HEAD. No merge, rebase, force-push or history rewrite.
+- From the merge base, main changes 36 paths and integration changes 128 paths: 30 overlap, 6 main-only, 98 integration-only.
+
+### Selective disposition
+
+- Integrated safe main improvements on integration: BrainScreen sorting, clear-search, expandable entries, copy context/snippets and token estimates; a shared clipboard helper; API 33+ sensitive clipboard marking at both Brain copy call sites; two Robolectric clipboard tests; monochrome adaptive launcher metadata; and .gitignore patterns for .env.local, *.p12, and *.pfx.
+- The six main-only paths intentionally not copied are OnDeviceDiagnosticEngine.kt, ApiKeyManager.kt, FullDiagnosticsCard.kt, DiagnosticsAndVaultHealthRobolectricTest.kt, app/src/main/res/values/colors.xml, and docs/audits/RECONCILIATION_LEDGER.md.
+- OnDeviceDiagnosticEngine imports legacy EndpointPolicy, SnapshotReconciler and PendingDeleteEntity; integration instead uses RemoteEndpointPolicy, its current tombstone/Room contract and the existing OnDeviceDiagnostics exporter. A safe port requires adapting the diagnostic checks and adding tests against current APIs. ApiKeyManager depends on a vault-health summary not currently exposed by integration's SecureKeyStore; provider-specific key add/rotate/remove already exists in ProvidersScreen. FullDiagnosticsCard and its test depend on the unported engine. The duplicate reconciliation ledger would create a second source of truth. Emptying colors.xml was not justified by a complete resource-reference proof.
+- Keep integration versions of security/sync/runtime overlaps. Integration uses markSyncedIfUnchanged and pending_deletions, while main uses markSyncedIfMatches and pending_deletes; do not combine without Room migration, race, replay and tombstone regression evidence.
+- Main's AuthManager references missing R.string.default_web_client_id, observed as a main-branch CI compile failure. Integration's dynamic resource lookup is retained. Main's Firestore error logger includes account/path metadata; integration's redacted diagnostic output is retained. Integration also has stricter DNS guard and redirect behavior in RemoteEndpointPolicy, IntegrationsClient and GitHubRepoCloner than the main-side older policy.
+
+### Exact-source CI
+
+- Latest source/test SHA: 26d6260ace21cbe13de30c5760b080ec39e0fdfe.
+- Android CI 53075005778: Firestore emulator, full-history Gitleaks and Kotlin/XML SAST completed SUCCESS. Unit/Robolectric, API24/API25 and dependency-lock/OSV jobs remain in progress at this checkpoint. No whole-workflow PASS claim.
+- Security workflow 53075005749 is not accepted as a whole: Gitleaks passed, the lock job was cancelled by concurrency, and OSV was skipped. Use the embedded jobs in Android CI for exact-source acceptance.
+- Earlier Android run 53074589118 tested parent source SHA 1e614ef506c2fc731a3b00513d47f716391b844d; it does not validate the later sensitive-clipboard call-site correction.
+- Issue #1 remains OPEN; no open PRs. Main unchanged. No branch/file deletion, risk acceptance, production signing or promotion.

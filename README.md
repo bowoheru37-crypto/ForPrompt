@@ -554,3 +554,12 @@ API24's first attempt failed before test execution during split-APK installation
 - FP-23 deterministic Brain relevance ranking is implemented on `integration/forprompt-comprehensive-audit`: bounded query/candidate scoring, stable ties, preserved 12-item/4,800-character limits and untrusted-data framing; active prompt passed from generation call sites. Three regression tests were added.
 - Exact-source Android CI [53035654075](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/53035654075) and Security [53035654120](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/53035654120) are pending/in progress for FP-23. Do not treat FP-23 as accepted until all exact-head jobs and reports pass.
 - See [WORKLOG](WORKLOG.md), [acceptance ledger](docs/audits/LEDGER.md), and [online/offline Brain audit](docs/audits/ONLINE_OFFLINE_PROVIDER_MEMORY_CONNECTOR_AUDIT.md) for the detailed evidence and remaining work. Main is unchanged; Issue #1 remains OPEN.
+
+
+## Latest branch reconciliation — 2027-01-01
+
+- Live documentation HEAD before this update: ebb1a56635a5be584627fbc213e933ba7cddfed6; source/test SHA: 26d6260ace21cbe13de30c5760b080ec39e0fdfe; main: 3ed01d844315117d5fc4e6a235235f9c00b4d14d; merge base: ffe58302e0efd9139029c04d5ac4bb5ade87f076. Integration is 590 ahead / 1 behind main. No merge or promotion.
+- Selective reconciliation: 36 main-changed paths, 30 overlapping, 6 main-only and 98 integration-only. Safe Brain UI, clipboard, launcher monochrome and secret-ignore improvements are on the integration branch. Sensitive Brain copy operations mark clipboard content sensitive on Android 13+.
+- Exact-source Android CI run 53075005778 is still running for source SHA 26d6260ace21cbe13de30c5760b080ec39e0fdfe. Firestore, Gitleaks and Kotlin/XML SAST have passed; unit/Robolectric, API24/API25, dependency-lock and OSV checks are not yet accepted.
+- The six main-only files remain unported pending adaptation: the 22-check diagnostic engine and its UI/test, API key vault-health UI, empty colors resource and duplicate ledger. Do not copy the older endpoint/Room contracts over the integration branch.
+- Issue #1 remains OPEN; no open PRs. Physical itel A70, live Firebase, backup-policy owner decision and production signing/governance remain external gates.
