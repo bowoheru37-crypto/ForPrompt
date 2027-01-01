@@ -1366,3 +1366,10 @@ The canonical ledger now consistently defines the six allowed current task statu
 - Kept integration's security and sync implementations for the overlapping files. Main's Room/repository contract is not interchangeable with integration's `markSyncedIfUnchanged` and `pending_deletions`; AuthManager's missing resource caused main CI failure; main Firestore diagnostic logs include metadata that integration redacts.
 - Exact-head Android CI run `53074589118` on source SHA `1e614ef506c2fc731a3b00513d47f716391b844d`: Firestore emulator, full-history Gitleaks and Kotlin/XML SAST PASS; unit/Robolectric, API24/API25 and lock/OSV checks still running at this checkpoint. Do not accept the batch until exact-head results and test reports are inspected.
 - No dependencies added, no source/data deletion, no main promotion, no branch/history rewrite, no release. Issue #1 remains OPEN.
+
+
+## 2027-01-01 — FP-24 sensitive clipboard hardening
+
+- Reviewed the two new Brain copy call sites and identified that private user context/snippets should use the sensitive clipboard marker.
+- Updated both call sites to pass `sensitive = true`; the helper sets Android 13+ `ClipDescription.EXTRA_IS_SENSITIVE`. No clipboard content or copy behavior was removed.
+- Source commit `26d6260ace21cbe13de30c5760b080ec39e0fdfe`; exact-source Android CI `53075005778` and Security `53075005749` are queued/in progress. Earlier run `53074589118` validates parent source SHA only and is not accepted as final proof for this follow-up.
