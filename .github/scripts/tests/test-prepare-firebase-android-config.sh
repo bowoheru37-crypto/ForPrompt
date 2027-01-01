@@ -64,6 +64,21 @@ FIREBASE_GOOGLE_SERVICES_JSON_BASE64="$encoded_config" \
 [ -f "$tmp_dir/materialized/google-services.json" ]
 [ "$(stat -c '%a' "$tmp_dir/materialized/google-services.json")" = "600" ]
 
+# Forked pull requests receive a synthetic config for compilation only.
+FORPROMPT_ALLOW_FIREBASE_STUB=true \
+  FORPROMPT_GOOGLE_SERVICES_CONFIG="$tmp_dir/compile-only/google-services.json" \
+  sh "$helper"
+python3 - "$tmp_dir/compile-only/google-services.json" "$application_id" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+config = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+assert config["project_info"]["project_id"] == "forprompt-ci-compile-only"
+assert config["client"][0]["client_info"]["android_client_info"]["package_name"] == sys.argv[2]
+assert config["client"][0]["api_key"][0]["current_key"] == "CI_COMPILE_ONLY_NOT_A_REAL_API_KEY"
+PY
+
 expect_failure() {
   label=$1
   shift
