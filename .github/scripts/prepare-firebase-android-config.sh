@@ -25,7 +25,7 @@ from pathlib import Path
 
 build_text = Path("app/build.gradle.kts").read_text(encoding="utf-8")
 matches = re.findall(
-    r'^\\s*applicationId\\s*=\\s*"([^"]+)"', build_text, flags=re.MULTILINE
+    r'^\s*applicationId\s*=\s*"([^"]+)"', build_text, flags=re.MULTILINE
 )
 if len(matches) != 1:
     raise SystemExit(f"Expected exactly one applicationId; found {len(matches)}.")
@@ -57,7 +57,7 @@ placeholder = {
         }],
     }],
 }
-path.write_text(json.dumps(placeholder, indent=2) + "\\n", encoding="utf-8")
+path.write_text(json.dumps(placeholder, indent=2) + "\n", encoding="utf-8")
 path.chmod(0o600)
 PY
   config_source="compile-only-placeholder"
@@ -153,5 +153,5 @@ PY
 
 echo "Firebase Android config source: $config_source."
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
-  printf 'firebase_config_mode=%s\\n' "$config_source" >> "$GITHUB_OUTPUT"
+  printf 'firebase_config_mode=%s\n' "$config_source" >> "$GITHUB_OUTPUT"
 fi
