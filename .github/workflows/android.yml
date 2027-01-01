@@ -255,7 +255,7 @@ jobs:
       (
         needs.android-verify.outputs.has_android_test != 'true' ||
         (github.event_name == 'workflow_dispatch' && inputs.run_api_compat == false) ||
-        needs.android-api-compat.result == 'success'
+        needs.android-api-compat.result != 'cancelled'
       )
     runs-on: ubuntu-latest
     timeout-minutes: 20
