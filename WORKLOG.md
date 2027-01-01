@@ -1403,3 +1403,14 @@ The canonical ledger now consistently defines the six allowed current task statu
 - Commits: Gradle gate `6504aa2eaa4871fe60ebe5e3ebacaa9027a6baa7`; runbook `ae1c7e40a379b3196aa02d72bbbcb3ca63de4157`; CI validation `c9b66580ad8facda88b00faca034d48240524a2c`.
 - Validation status: GitHub source writes succeeded. Hosted Gradle/Android CI has not yet completed for the new exact HEAD; no build/test pass is claimed. Live Firebase Auth/App Check/AI Logic/Firestore and physical itel A70 acceptance remain BLOCKED_EXTERNAL pending an approved matching Firebase app configuration.
 - No changes to `main`; no merge, force-push, history rewrite or file deletion.
+
+## Matching Firebase config supplied; secure CI handoff — 2027-01-01
+
+- Inspected the newly supplied file outside the repository. SHA-256: `2b9ad041787754725c4761961eb41fe02aaadcf9e70d3234ec12d5d2c1ae0dc7`.
+- Confirmed project `gen-lang-client-0656506304` / project number `137942416157` contains an Android client for `com.aistudio.forgestudio.kvrpzx`; the prior mismatched candidate is superseded.
+- Updated Android CI to optionally materialize the unmodified file from Actions secret `FIREBASE_GOOGLE_SERVICES_JSON_BASE64` on the ephemeral runner, mode 0600, before running the Gradle exact-package validator. No config content or API key was committed.
+- Updated FP-19 runbook with the new project identity, safe delivery instructions, and remaining live acceptance gates.
+- Workflow commit: `4e9b4f7fb429cc7946a009f78f298ea74d8229d5`; runbook commit: `707012634e790e31e0e547d6ee4804934bfbc4a8`.
+- External blocker: GitHub connector has no repository-secret write capability. An authorized repository administrator must create Actions secret `FIREBASE_GOOGLE_SERVICES_JSON_BASE64` using base64 of the unmodified JSON. Until then CI remains local/offline-compatible and does not test Firebase-enabled runtime.
+- Exact installed APK signing certificate fingerprint has not been verified. Current CI creates an ephemeral debug keystore; register the exact installed APK SHA-1/SHA-256 before accepting Google Sign-In.
+- No claim of live Firebase success, no APK installed on the user's device from this turn, no merge to main, no history rewrite or deletion.
