@@ -48,6 +48,7 @@ jobs:
     outputs:
       has_android_test: ${{ steps.repo-probes.outputs.has_android_test }}
       has_maestro: ${{ steps.repo-probes.outputs.has_maestro }}
+      firebase_config_mode: ${{ steps.firebase-config.outputs.firebase_config_mode }}
 
     steps:
       - name: Check out source
@@ -138,8 +139,10 @@ jobs:
           sh .github/scripts/tests/test-prepare-firebase-android-config.sh
 
       - name: Materialize and validate Firebase Android config
+        id: firebase-config
         env:
           FIREBASE_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_BASE64 }}
+          FORPROMPT_ALLOW_FIREBASE_STUB: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == true }}
         shell: bash
         run: sh .github/scripts/prepare-firebase-android-config.sh
 
@@ -621,6 +624,7 @@ jobs:
         if: always()
         env:
           VERIFY_RESULT: ${{ needs.android-verify.result }}
+          FIREBASE_CONFIG_MODE: ${{ needs.android-verify.outputs.firebase_config_mode }}
           E2E_RESULT: ${{ needs.android-e2e-api35.result }}
           API_COMPAT_RESULT: ${{ needs.android-api-compat.result }}
           FIRESTORE_SYNTAX_RESULT: ${{ needs.firestore-rules.outputs.syntax_result }}
@@ -660,6 +664,7 @@ jobs:
 
           statuses = {
               "Android build, policy, lint & unit/Robolectric": os.environ["VERIFY_RESULT"],
+              "Firebase Android config": os.environ.get("FIREBASE_CONFIG_MODE") or "not_reported",
               "API 35 emulator & Maestro E2E": os.environ["E2E_RESULT"],
               "Android API 24/25 compatibility": os.environ["API_COMPAT_RESULT"],
               "Firestore rules source syntax": os.environ.get("FIRESTORE_SYNTAX_RESULT") or "not_run",
