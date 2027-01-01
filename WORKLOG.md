@@ -14,9 +14,12 @@
 
 > Purpose: Track all completed milestones, resolved defects, verified checks, and pending external items so progress is analyzable and completed work is never repeated.
 
-## External Issue Tracking Status
-- `https://github.com/bowoheru37-crypto/ForPrompt/issues/1` — **Blocked (Private / Not Publicly Indexed)**: Returned not found via public search. Paste issue details in chat to triage any additional items not already covered below.
-- `https://github.com/bowoheru37-crypto/ForPrompt/actions` — **Blocked (Private / Not Publicly Indexed)**: Actions logs unavailable externally.
+## External Issue Tracking Status — live recheck 2027-01-02
+- Issue #1 is publicly accessible and remains OPEN: https://github.com/bowoheru37-crypto/ForPrompt/issues/1.
+- GitHub Actions is publicly accessible: https://github.com/bowoheru37-crypto/ForPrompt/actions.
+- Latest inspected main workflow: Android run 53208285801, source SHA 20d392cf0508b4e6231c53dfa45549455778ce85. The run is not an exact run on documentation HEAD 27422ca4bac6528da21b11aa51f22b9a6248fb22; its 14-commit descendant contains documentation-only changes.
+- Older notes describing these endpoints as private/not indexed are superseded by this live verification. Historical issue comments and earlier snapshots are retained unchanged.
+- Canonical new reconciliation evidence: docs/audits/MAIN_LIVE_RECONCILIATION_2027-01-02.md and docs/audits/MAIN_COVERAGE_MATRIX_2027-01-02.csv.
 
 ---
 

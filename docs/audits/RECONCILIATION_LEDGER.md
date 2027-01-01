@@ -17,6 +17,19 @@
 > Companion chronological log: `/WORKLOG.md`. External CI evidence ledger (preserved intact): `/docs/audits/STAGE_3_CURRENT_STATE_AND_OPEN_SOURCE_REVIEW.md`.
 > Do NOT delete old history; add new entries or mark `SUPERSEDED` with replacement ID.
 
+## Superseding live-main checkpoint — 2027-01-02 (Phase 0, pre-edit)
+
+- Exact live main: `27422ca4bac6528da21b11aa51f22b9a6248fb22`; work branch was created from this exact SHA: `audit/main-polish-20270102`.
+- Integration: `0611aa95d9d160f2eb3ec2bcbd8c50ed633d63db`; common merge base `ffe58302e0efd9139029c04d5ac4bb5ade87f076`; integration 608 commits ahead and main 39 commits ahead of the merge base. Checkpoint `b6618842348851daf26f5963798662884e7d1be7` is ancestor of integration (47 commits earlier), not a promoted main ancestor.
+- Main has 171 tracked paths; full initial path coverage matrix: `docs/audits/MAIN_COVERAGE_MATRIX_2027-01-02.csv`. It is an inventory with unfinished rows honestly marked IN_PROGRESS, not a claim of completed line-by-line audit.
+- Latest Android workflow run `53208285801` ran on source SHA `20d392cf0508b4e6231c53dfa45549455778ce85`, 14 commits before current main; all intervening changed paths are Markdown-only. JUnit 19 suites/127 tests, 0 failures/errors/skips; lint 0 errors/44 warnings; build succeeded; API24/25/35 one test each; Maestro 5/5. Firestore emulator was skipped; CI only syntax-checked firestore.test.js. Exact artifacts and qualifications are recorded in `MAIN_LIVE_RECONCILIATION_2027-01-02.md`.
+- Issue #1 is publicly accessible and OPEN; open Draft PR #4 is a main-to-integration sync (not main promotion), marked dirty/not mergeable. Historical Worklog statements saying Issue/Actions are private have been corrected; old entries remain historical.
+- Integration FP-D01..FP-D10 statuses are not transferred wholesale: multiple main source/test/workflow blobs differ or are absent. The per-item crosswalk is in the reconciliation report.
+- Confirmed main gaps include unbounded Room list/query and sync materialization, main Firestore emulator test not executed, absent main dependency lock/security workflow, missing DNS-rebinding/redirect regression proof, archive/vault failure cases and release shrink/performance measurement.
+- Current task statuses use the requested vocabulary in the new report. External gates FP-08/18/19/20 remain BLOCKED_EXTERNAL. Owner decisions, production keys, branch settings and backup policy are unchanged.
+- This checkpoint is read-only evidence plus documentation correction. Do not treat the previous Pass 26 status count as current branch-wide acceptance. Keep Issue #1 OPEN; no merge or promotion.
+
+
 ---
 
 ## Fase 0 — Workspace & Git/Branch Reconciliation (2026-12-31)
