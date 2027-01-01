@@ -20,6 +20,12 @@ object LocalBloodInterpreter {
     private const val MAX_STEPS = 40_000
     private const val MAX_DEPTH = 48
     private const val MAX_OUTPUT_CHARS = 32_000
+    private const val MAX_SOURCE_CHARS = 64_000
+    private const val MAX_TOKEN_COUNT = 16_000
+    private const val MAX_STRING_CHARS = 16_000
+    private const val MAX_COLLECTION_ITEMS = 4_096
+    private const val MAX_CALL_ARGUMENTS = 128
+    private const val MAX_FORMAT_DEPTH = 8
     private const val TIMEOUT_MS = 2_500L
 
     private class ReturnSignal(val value: Any?) : RuntimeException(null, null, false, false)
@@ -111,6 +117,7 @@ object LocalBloodInterpreter {
         }
 
         return try {
+            require(source.length <= MAX_SOURCE_CHARS) { "Source exceeds max size ($MAX_SOURCE_CHARS chars)." }
             val tokens = tokenize(source)
             val global = Env()
             val handlers = HashMap<String, HandlerDef>()
@@ -177,11 +184,11 @@ object LocalBloodInterpreter {
             Unit
         },
         "println" to { args ->
-            emit(args.joinToString(" ", transform = ::formatValue), true)
+            emit(formatArguments(args), true)
             Unit
         },
         "print" to { args ->
-            emit(args.joinToString(" ", transform = ::formatValue), false)
+            emit(formatArguments(args), false)
             Unit
         },
         "int" to { args -> toDouble(args.firstOrNull()).toLong() },
@@ -204,13 +211,28 @@ object LocalBloodInterpreter {
             @Suppress("UNCHECKED_CAST")
             val list = args.getOrNull(0) as? MutableList<Any?>
                 ?: throw IllegalStateException("push() expects an array as first argument.")
+            if (list.size >= MAX_COLLECTION_ITEMS) throw IllegalStateException("List exceeds max size ($MAX_COLLECTION_ITEMS items).")
             list.add(args.getOrNull(1))
             list.size.toLong()
         }
     )
 
     private fun tokenize(src: String): List<Token> {
-        val out = ArrayList<Token>(src.length / 4 + 16)
+        val out = ArrayList<Token>(minOf(src.length / 4 + 16, MAX_TOKEN_COUNT))
+        var nestingDepth = 0
+        fun addToken(token: Token) {
+            require(out.size < MAX_TOKEN_COUNT) { "Source exceeds max token count ($MAX_TOKEN_COUNT)." }
+            if (token.kind == TKind.SYM) {
+                when (token.text) {
+                    "(", "{", "[" -> {
+                        nestingDepth++
+                        require(nestingDepth <= MAX_DEPTH) { "Syntax nesting exceeds $MAX_DEPTH levels." }
+                    }
+                    ")", "}", "]" -> nestingDepth = (nestingDepth - 1).coerceAtLeast(0)
+                }
+            }
+            out.add(token)
+        }
         var i = 0
         var line = 1
         while (i < src.length) {
@@ -233,8 +255,9 @@ object LocalBloodInterpreter {
                 }
                 c == '"' -> {
                     i++
-                    val sb = StringBuilder()
+                    val sb = StringBuilder(minOf(MAX_STRING_CHARS, 256))
                     while (i < src.length && src[i] != '"') {
+                        require(sb.length < MAX_STRING_CHARS) { "String literal exceeds max size ($MAX_STRING_CHARS chars)." }
                         if (src[i] == '\\' && i + 1 < src.length) {
                             i++
                             sb.append(
@@ -255,7 +278,7 @@ object LocalBloodInterpreter {
                     }
                     if (i >= src.length) throw IllegalStateException("Line $line: Unterminated string literal.")
                     i++
-                    out.add(Token(TKind.STR, sb.toString(), line))
+                    addToken(Token(TKind.STR, sb.toString(), line))
                 }
                 c.isDigit() -> {
                     val start = i
@@ -266,27 +289,27 @@ object LocalBloodInterpreter {
                         i++
                         while (i < src.length && src[i].isDigit()) i++
                     }
-                    out.add(Token(if (isFloat) TKind.FLOAT else TKind.INT, src.substring(start, i), line))
+                    addToken(Token(if (isFloat) TKind.FLOAT else TKind.INT, src.substring(start, i), line))
                 }
                 c.isLetter() || c == '_' -> {
                     val start = i
                     while (i < src.length && (src[i].isLetterOrDigit() || src[i] == '_')) i++
                     val word = src.substring(start, i)
-                    out.add(Token(if (word in KEYWORDS) TKind.KW else TKind.ID, word, line))
+                    addToken(Token(if (word in KEYWORDS) TKind.KW else TKind.ID, word, line))
                 }
                 else -> {
                     val two = if (i + 1 < src.length) src.substring(i, i + 2) else ""
                     if (two in TWO_CHAR_SYMS) {
-                        out.add(Token(TKind.SYM, two, line))
+                        addToken(Token(TKind.SYM, two, line))
                         i += 2
                     } else {
-                        out.add(Token(TKind.SYM, c.toString(), line))
+                        addToken(Token(TKind.SYM, c.toString(), line))
                         i++
                     }
                 }
             }
         }
-        out.add(Token(TKind.EOF, "", line))
+        addToken(Token(TKind.EOF, "", line))
         return out
     }
 
@@ -738,7 +761,7 @@ object LocalBloodInterpreter {
         }
 
         private fun applyCompound(op: String, lhs: Any?, rhs: Any?): Any? {
-            if (op == "+=" && (lhs is String || rhs is String)) return formatValue(lhs) + formatValue(rhs)
+            if (op == "+=" && (lhs is String || rhs is String)) return concatText(lhs, rhs)
             val a = toDouble(lhs)
             val b = toDouble(rhs)
             val r = when (op) {
@@ -808,7 +831,7 @@ object LocalBloodInterpreter {
                 val op = advance().text
                 val r = parseMul(env)
                 v = if (op == "+") {
-                    if (v is String || r is String) formatValue(v) + formatValue(r)
+                    if (v is String || r is String) concatText(v, r)
                     else wrapNumber(toDouble(v) + toDouble(r), v, r)
                 } else {
                     wrapNumber(toDouble(v) - toDouble(r), v, r)
@@ -889,6 +912,7 @@ object LocalBloodInterpreter {
                     pos++
                     val list = ArrayList<Any?>()
                     while (peek().kind != TKind.EOF && !(peek().kind == TKind.SYM && peek().text == "]")) {
+                        if (list.size >= MAX_COLLECTION_ITEMS) throw IllegalStateException("List exceeds max size ($MAX_COLLECTION_ITEMS items).")
                         list.add(parseExpr(env))
                         if (!matchSym(",")) break
                     }
@@ -955,6 +979,7 @@ object LocalBloodInterpreter {
             val args = ArrayList<Any?>()
             expectSym("(")
             while (peek().kind != TKind.EOF && !(peek().kind == TKind.SYM && peek().text == ")")) {
+                if (args.size >= MAX_CALL_ARGUMENTS) throw IllegalStateException("Call exceeds max arguments ($MAX_CALL_ARGUMENTS).")
                 args.add(parseExpr(env))
                 if (!matchSym(",")) break
             }
@@ -1015,12 +1040,42 @@ object LocalBloodInterpreter {
     private fun formatNumber(d: Double): String =
         if (d.isFinite() && d == floor(d) && abs(d) < 1e15) d.toLong().toString() else d.toString()
 
-    private fun formatValue(v: Any?): String = when (v) {
-        null, Unit -> "()"
-        is Long -> v.toString()
-        is Double -> formatNumber(v)
-        is Boolean -> v.toString()
-        is List<*> -> v.joinToString(", ", "[", "]", transform = ::formatValue)
-        else -> v.toString()
+    private fun concatText(left: Any?, right: Any?): String {
+        val first = formatValue(left, MAX_STRING_CHARS)
+        val remaining = (MAX_STRING_CHARS - first.length).coerceAtLeast(0)
+        return first + formatValue(right, remaining)
+    }
+
+    private fun formatArguments(args: List<Any?>): String = buildString(MAX_OUTPUT_CHARS) {
+        args.take(MAX_CALL_ARGUMENTS).forEach { arg ->
+            if (length >= MAX_OUTPUT_CHARS) return@forEach
+            if (isNotEmpty()) append(' ')
+            append(formatValue(arg, MAX_OUTPUT_CHARS - length))
+        }
+    }
+
+    private fun formatValue(value: Any?, budget: Int = MAX_STRING_CHARS, depth: Int = 0): String {
+        if (budget <= 0) return ""
+        if (depth >= MAX_FORMAT_DEPTH && value is List<*>) return "[…]".take(budget)
+        return when (value) {
+            null, Unit -> "()"
+            is Long -> value.toString()
+            is Double -> formatNumber(value)
+            is Boolean -> value.toString()
+            is String -> value.take(budget)
+            is List<*> -> buildString(minOf(budget, 256)) {
+                append('[')
+                var first = true
+                for (item in value.take(MAX_COLLECTION_ITEMS)) {
+                    if (length >= budget - 1) break
+                    if (!first) append(", ")
+                    first = false
+                    append(formatValue(item, (budget - length - 1).coerceAtLeast(0), depth + 1))
+                }
+                if (value.size > MAX_COLLECTION_ITEMS && length < budget - 1) append(", …")
+                if (length < budget) append(']')
+            }.take(budget)
+            else -> value.toString().take(budget)
+        }
     }
 }

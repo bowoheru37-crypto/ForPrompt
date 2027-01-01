@@ -24,9 +24,9 @@ name: Navigation and Hub Sub-Screens
 - tapOn:
     id: "open_skills_screen_card"
 - assertVisible:
-    id: "subscreen_back_button"
+    id: "skills_back_button"
 - tapOn:
-    id: "subscreen_back_button"
+    id: "skills_back_button"
 - tapOn:
     id: "open_brain_screen_card"
 - assertVisible:
@@ -53,3 +53,4 @@ name: Navigation and Hub Sub-Screens
     id: "subscreen_back_button"
 - assertVisible:
     id: "nav_hub"
+- takeScreenshot: 01-navigation-hub

@@ -253,7 +253,7 @@ fun BrainScreen(
                             Spacer(modifier = Modifier.height(8.dp))
                             OutlinedButton(
                                 onClick = {
-                                    if (copyTextToClipboard(context, "Forge AI Context", previewText.trim())) {
+                                    if (copyTextToClipboard(context, "Forge AI Context", previewText.trim(), sensitive = true)) {
                                         viewModel.showToast("Active AI context copied")
                                     }
                                 },
@@ -500,7 +500,7 @@ fun BrainScreen(
                             }
                             IconButton(
                                 onClick = {
-                                    if (copyTextToClipboard(context, entry.title, "${entry.title}\n\n${entry.content}")) {
+                                    if (copyTextToClipboard(context, entry.title, "${entry.title}\n\n${entry.content}", sensitive = true)) {
                                         viewModel.showToast("Snippet copied")
                                     }
                                 },

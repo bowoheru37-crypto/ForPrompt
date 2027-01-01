@@ -11,13 +11,23 @@ name: Offline Brain Persistence and Sync Status
 - tapOn:
     id: "brain_title_input"
 - inputText: "Maestro Smoke Note"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "brain_content_input"
+    direction: DOWN
 - tapOn:
     id: "brain_content_input"
 - inputText: "Offline-first Room entry created during journey check."
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "add_brain_item_button"
+    direction: DOWN
 - tapOn:
     id: "add_brain_item_button"
 - assertVisible: "Maestro Smoke Note"
+- takeScreenshot: 03-offline-brain-save
 - tapOn:
     id: "subscreen_back_button"
 - scrollUntilVisible:

@@ -1,0 +1,36 @@
+appId: com.aistudio.forgestudio.kvrpzx
+name: Codex offline project save and persistence
+---
+- launchApp
+- tapOn:
+    id: "nav_codex"
+- tapOn:
+    id: "codex_new_button"
+- tapOn:
+    id: "codex_filename_input"
+- eraseText: 120
+- inputText: "maestro-offline.html"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "codex_editor_input"
+    direction: DOWN
+- tapOn:
+    id: "codex_editor_input"
+- eraseText: 500
+- inputText: "<!doctype html><html><body><h1>ForPrompt offline save marker</h1></body></html>"
+- hideKeyboard
+- tapOn:
+    id: "codex_save_button"
+- assertVisible: "Saved locally; sign in to enable cloud sync."
+- tapOn:
+    id: "codex_tree_toggle"
+- assertVisible: "maestro-offline.html"
+- stopApp
+- launchApp
+- tapOn:
+    id: "nav_codex"
+- tapOn:
+    id: "codex_tree_toggle"
+- assertVisible: "maestro-offline.html"
+- takeScreenshot: 05-codex-persistence

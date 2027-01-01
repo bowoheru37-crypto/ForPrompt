@@ -26,8 +26,14 @@ class PromptProviderModelRobolectricTest {
         val msgJson = """{"choices":[{"message":{"role":"assistant","content":"Hello from Groq"}}]}"""
         assertEquals("Hello from Groq", client.parseOpenAiChatResponse(msgJson))
 
+        val partsJson = """{"choices":[{"message":{"role":"assistant","content":[{"type":"text","text":"Hi "},{"type":"text","text":"Forge"}]}}]}"""
+        assertEquals("Hi Forge", client.parseOpenAiChatResponse(partsJson))
+
         val legacyJson = """{"choices":[{"text":"Legacy completion"}]}"""
         assertEquals("Legacy completion", client.parseOpenAiChatResponse(legacyJson))
+
+        val hugeLegacy = """{"choices":[{"text":"${"a".repeat(66_000)}"}]}"""
+        assertTrue(runCatching { client.parseOpenAiChatResponse(hugeLegacy) }.isFailure)
 
         val emptyChoices = """{"choices":[]}"""
         assertTrue(runCatching { client.parseOpenAiChatResponse(emptyChoices) }.isFailure)

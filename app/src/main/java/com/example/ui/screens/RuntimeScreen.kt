@@ -424,8 +424,12 @@ fun RuntimeScreen(
                                     val start = editorValue.selection.start.coerceIn(0, t.length)
                                     val end = editorValue.selection.end.coerceIn(start, t.length)
                                     val updated = t.substring(0, start) + sym + t.substring(end)
-                                    editorValue = TextFieldValue(updated, TextRange(start + sym.length))
-                                    viewModel.updateRuntimeCode(updated)
+                                    if (updated.length <= 100_000) {
+                                        editorValue = TextFieldValue(updated, TextRange(start + sym.length))
+                                        viewModel.updateRuntimeCode(updated)
+                                    } else {
+                                        viewModel.showToast("Source exceeds the 100,000 character editor limit.")
+                                    }
                                 },
                                 label = { Text(sym, fontFamily = CodeFontFamily) }
                             )
@@ -435,8 +439,12 @@ fun RuntimeScreen(
                     OutlinedTextField(
                         value = editorValue,
                         onValueChange = { next ->
-                            editorValue = next
-                            if (next.text != code) viewModel.updateRuntimeCode(next.text)
+                            if (next.text.length <= 100_000) {
+                                editorValue = next
+                                if (next.text != code) viewModel.updateRuntimeCode(next.text)
+                            } else {
+                                viewModel.showToast("Source exceeds the 100,000 character editor limit.")
+                            }
                         },
                         textStyle = MaterialTheme.typography.labelMedium.copy(fontFamily = CodeFontFamily),
                         visualTransformation = syntaxTransformation,

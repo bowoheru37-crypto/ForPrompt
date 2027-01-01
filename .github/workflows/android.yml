@@ -1,48 +1,808 @@
-name: Android CI
+name: Android
 
 on:
   push:
-    branches: ["main", "integration/*"]
+    branches:
+      - main
+      - integration/forprompt-comprehensive-audit
+    # Documentation-only edits do not need to rebuild Android or boot an emulator.
+    # Any mixed documentation + source change still runs the complete workflow.
     paths-ignore:
-      - "**/*.md"
-      - "docs/**"
+      - '**/*.md'
+      - 'docs/**'
   pull_request:
-    branches: ["main"]
+    branches:
+      - main
+      - integration/forprompt-comprehensive-audit
+    # Always run PR checks so a required check is never left pending by path filtering.
+  workflow_dispatch:
+    inputs:
+      run_emulators:
+        description: 'Run API 35 emulator & Maestro E2E suite'
+        type: boolean
+        default: true
+      run_api_compat:
+        description: 'Run API 24/25 minimum compatibility matrix (when androidTest exists)'
+        type: boolean
+        default: true
 
+# Strict least-privilege default; elevate permissions only on jobs that require them.
 permissions:
   contents: read
 
+concurrency:
+  group: android-ci-${{ github.workflow }}-${{ github.ref }}
+  # Never cancel an in-flight verification run on main.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  ANDROID_SDK_PACKAGES: 'platforms;android-37.0 build-tools;37.0.0'
+  ANDROID_COMPAT_PACKAGES: 'platforms;android-24 platforms;android-25 build-tools;37.0.0'
+  MAESTRO_VERSION: '2.12.1'
+  MAESTRO_SHA256: '54dbb0716425626604973cbb374c585ca30272375d9ce15177a1152765ddd9d7'
+  GCP_PROJECT: 'demo-forprompt'
+
 jobs:
-  build-test-lint:
+  android-verify:
+    name: Android build, lint, policy & unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      has_android_test: ${{ steps.repo-probes.outputs.has_android_test }}
+      has_maestro: ${{ steps.repo-probes.outputs.has_maestro }}
+      has_security_workflow: ${{ steps.repo-probes.outputs.has_security_workflow }}
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Probe optional repository suites
+        id: repo-probes
+        shell: bash
+        run: |
+          set -euo pipefail
+          has_at="false"
+          if [ -d app/src/androidTest ] && find app/src/androidTest -type f \( -name '*.kt' -o -name '*.java' \) -print -quit | grep -q .; then
+            has_at="true"
+          fi
+          has_m="false"
+          if [ -d .maestro ] && find .maestro -type f -name '*.yaml' -print -quit | grep -q .; then
+            has_m="true"
+          fi
+          has_sec="false"
+          if [ -f .github/workflows/security-scans.yml ]; then
+            has_sec="true"
+          fi
+          {
+            echo "has_android_test=${has_at}"
+            echo "has_maestro=${has_m}"
+            echo "has_security_workflow=${has_sec}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Detected: androidTest=${has_at}, maestro=${has_m}, security-scans=${has_sec}"
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: ${{ env.ANDROID_SDK_PACKAGES }}
 
-      - name: Static secret & policy sanity check
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Report toolchain
+        shell: bash
         run: |
-          if grep -rnIE 'AIza[0-9A-Za-z_-]{35}|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|BEGIN (RSA |EC |)PRIVATE KEY|signInAnonymously\(|\.body\?\.string\(\)|\.body\.string\(\)' app/src/main; then
-            echo "Disallowed secret pattern, anonymous auth, or unbounded body read detected"
+          set -euo pipefail
+          java -version
+          ./gradlew --version
+          printf 'Installed Android platforms:\n'
+          ls -1 "${ANDROID_HOME:?ANDROID_HOME is required}/platforms"
+          printf 'Installed Android build-tools:\n'
+          ls -1 "${ANDROID_HOME:?ANDROID_HOME is required}/build-tools"
+
+      - name: Static secret, auth, DCL & permission policy check
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Scan all tracked text files (excluding Markdown docs/historical examples).
+          SECRET_PATTERN='AIza[0-9A-Za-z_-]{35}|sk-[A-Za-z0-9]{20,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|AKIA[0-9A-Z]{16}|(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{30,}'
+          if git grep -I -nE "$SECRET_PATTERN" -- . ':!*.md'; then
+            echo "::error::Potential credential material detected in tracked text files."
             exit 1
           fi
-          if grep -rnE 'READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO' app/src/main/AndroidManifest.xml; then
-            echo "Broad storage permission detected"
+          if git grep -I -nE 'signInAnonymously[[:space:]]*\(' -- . ':!*.md'; then
+            echo "::error::Disallowed anonymous authentication reference detected."
             exit 1
           fi
+          if grep -nE 'READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|MANAGE_EXTERNAL_STORAGE|usesCleartextTraffic[[:space:]]*=[[:space:]]*"true"' app/src/main/AndroidManifest.xml; then
+            echo "::error::Broad storage or cleartext transport permission detected."
+            exit 1
+          fi
+          if git grep -I -nE 'DexClassLoader|PathClassLoader|InMemoryDexClassLoader' -- app/src/main; then
+            echo "::error::Disallowed Dynamic Code Loading (DCL) API detected."
+            exit 1
+          fi
+          if git grep -I -nE '\.body\??\.string\(' -- app/src/main/java; then
+            echo "::error::Unbounded OkHttp body.string() call detected; use EndpointPolicy.readBodyTextBounded()."
+            exit 1
+          fi
+          if git grep -I -nE '!!' -- app/src/main/java; then
+            echo "::error::Kotlin force-unwrap operator (!!) detected in app/src/main/java."
+            exit 1
+          fi
+          echo "Static secret, auth, DCL, body-read, force-unwrap & permission checks passed."
 
-      - name: Run unit and Robolectric tests
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+      - name: Test POSIX Maestro app-install guard (when present)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f .github/scripts/tests/test-ensure-debug-app-installed.sh ]; then
+            sh .github/scripts/tests/test-ensure-debug-app-installed.sh
+          else
+            echo "::notice::.github/scripts/tests/test-ensure-debug-app-installed.sh not present in this revision; skipping."
+          fi
 
-      - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
+      - name: Materialize optional Firebase Android config from secret
+        env:
+          FIREBASE_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$FIREBASE_GOOGLE_SERVICES_JSON_BASE64" ]; then
+            mkdir -p app
+            tmp_cfg="$(mktemp)"
+            trap 'rm -f "$tmp_cfg"' EXIT
+            printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > "$tmp_cfg"
+            python3 -m json.tool "$tmp_cfg" > /dev/null
+            mv "$tmp_cfg" app/google-services.json
+            chmod 600 app/google-services.json
+            echo "Validated Firebase Android config supplied through Actions secret."
+          else
+            echo "::notice::No Firebase Actions secret supplied; continuing with repository config."
+          fi
 
-      - name: Run Android Lint
-        run: ./gradlew :app:lintDebug --stacktrace
+      - name: Validate optional Firebase Android configuration task (when defined)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -q 'verifyFirebaseAndroidConfiguration' app/build.gradle.kts; then
+            # Marked notCompatibleWithConfigurationCache because it reads an operator-supplied local JSON file.
+            ./gradlew --no-daemon --no-configuration-cache :app:verifyFirebaseAndroidConfiguration
+          else
+            echo "::notice:::app:verifyFirebaseAndroidConfiguration task not defined in app/build.gradle.kts; skipping."
+          fi
+
+      - name: Generate ephemeral debug keystore (idempotent)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f debug.keystore ]; then
+            echo "debug.keystore already present; reusing."
+          else
+            # Non-production ephemeral keystore for AI Studio debugConfig signing; never commit.
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname 'CN=Android Debug,O=Android,C=US'
+          fi
+
+      # Single Gradle invocation avoids repeating configuration overhead across test, lint, and APK build.
+      # --continue surfaces all failures (tests, lint, compilation) in a single CI pass.
+      - name: Run unit/Robolectric tests, Android Lint & assemble debug APK
+        shell: bash
+        run: ./gradlew --no-daemon --stacktrace --continue :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+
+      - name: Verify release signing fails closed without secrets
+        shell: bash
+        run: |
+          set -uo pipefail
+          strict_msg="Release signing is not configured."
+          has_custom_guard="false"
+          if grep -Fq "$strict_msg" app/build.gradle.kts; then
+            has_custom_guard="true"
+          fi
+          for task in :app:assembleRelease :app:bundleRelease; do
+            output="$(env -u KEYSTORE_PATH -u STORE_PASSWORD -u KEY_PASSWORD -u KEY_ALIAS ./gradlew --no-daemon --no-configuration-cache "$task" 2>&1)"
+            status=$?
+            if [ "$status" -eq 0 ]; then
+              printf '%s\n' "$output"
+              echo "::error::$task unexpectedly succeeded without release signing secrets."
+              exit 1
+            fi
+            if [ "$has_custom_guard" = "true" ]; then
+              if ! printf '%s\n' "$output" | grep -Fq "$strict_msg"; then
+                printf '%s\n' "$output"
+                echo "::error::$task failed for an unexpected reason (missing strict release signing guard message)."
+                exit 1
+              fi
+            else
+              if ! printf '%s\n' "$output" | grep -qiE 'keystore|signing|storePassword|keyPassword'; then
+                printf '%s\n' "$output"
+                echo "::error::$task failed for a reason unrelated to release signing."
+                exit 1
+              fi
+            fi
+            echo "Release signing guard rejected $task without secrets as expected."
+          done
+
+      - name: Upload unit and Robolectric test reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-unit-test-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest/**
+            app/build/test-results/testDebugUnitTest/**
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload Android Lint reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-lint-reports
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.txt
+            app/build/reports/lint-results-debug.xml
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload debug APK
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: forge-studio-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  android-e2e-api35:
+    name: Emulator API 35 (instrumented & Maestro E2E)
+    needs: android-verify
+    if: >-
+      (github.event_name != 'workflow_dispatch' || inputs.run_emulators != false) &&
+      (needs.android-verify.outputs.has_android_test == 'true' || needs.android-verify.outputs.has_maestro == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download prebuilt debug APK
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: forge-studio-debug-apk
+          path: prebuilt-apk
+
+      - name: Set up JDK 17 (only when instrumented tests exist)
+        if: needs.android-verify.outputs.has_android_test == 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: ${{ env.ANDROID_SDK_PACKAGES }}
+
+      - name: Set up Gradle cache (only when instrumented tests exist)
+        if: needs.android-verify.outputs.has_android_test == 'true'
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Generate ephemeral debug keystore (only when instrumented tests exist)
+        if: needs.android-verify.outputs.has_android_test == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname 'CN=Android Debug,O=Android,C=US'
+          fi
+
+      - name: Enable KVM or TCG fallback for Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "KVM is available; emulator will use hardware acceleration."
+            ls -l /dev/kvm
+          else
+            echo "::warning::KVM unavailable; enabling Android emulator TCG fallback."
+            echo 'ANDROID_I_WANT_MY_TCG=yes' >> "$GITHUB_ENV"
+          fi
+
+      - name: Install pinned Maestro CLI (SHA-256 verified)
+        if: needs.android-verify.outputs.has_maestro == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp_zip="$(mktemp)"
+          trap 'rm -f "$tmp_zip"' EXIT
+          base="https://github.com/mobile-dev-inc/Maestro/releases/download/cli-${MAESTRO_VERSION}"
+          curl --fail --show-error --silent --location --retry 3 --max-time 600 "${base}/maestro.zip" --output "$tmp_zip"
+          printf '%s  %s\n' "${MAESTRO_SHA256}" "$tmp_zip" | sha256sum --check --strict
+          mkdir -p "${HOME}/.maestro-cli"
+          unzip -q "$tmp_zip" -d "${HOME}/.maestro-cli"
+          echo "${HOME}/.maestro-cli/maestro/bin" >> "${GITHUB_PATH}"
+          "${HOME}/.maestro-cli/maestro/bin/maestro" --version
+
+      - name: Prepare API 35 emulator test script
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat <<'EOF' > "${RUNNER_TEMP}/run-api35-e2e.sh"
+          #!/usr/bin/env bash
+          set -euo pipefail
+          if [ "${HAS_ANDROID_TEST:-false}" = "true" ]; then
+            ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
+          fi
+          if [ "${HAS_MAESTRO:-false}" = "true" ]; then
+            apk_path="$(find prebuilt-apk -maxdepth 2 -name '*.apk' -print -quit)"
+            if [ -f .github/scripts/ensure-debug-app-installed.sh ]; then
+              sh .github/scripts/ensure-debug-app-installed.sh
+            elif [ -n "$apk_path" ]; then
+              adb install -r -d "$apk_path"
+            else
+              echo "::error::No debug APK available to install for Maestro."
+              exit 1
+            fi
+            mkdir -p app/build/reports/maestro
+            maestro test --format junit --output app/build/reports/maestro/maestro.xml --test-output-dir app/build/reports/maestro/output .maestro/
+          fi
+          EOF
+          chmod +x "${RUNNER_TEMP}/run-api35-e2e.sh"
+
+      - name: Run API 35 emulator checks
+        timeout-minutes: 15
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          HAS_ANDROID_TEST: ${{ needs.android-verify.outputs.has_android_test }}
+          HAS_MAESTRO: ${{ needs.android-verify.outputs.has_maestro }}
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -memory 2048
+          script: bash "${RUNNER_TEMP}/run-api35-e2e.sh"
+
+      - name: Upload API 35 instrumented test reports
+        if: always() && needs.android-verify.outputs.has_android_test == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-api-35-instrumented-reports
+          path: |
+            app/build/reports/androidTests/connected/**
+            app/build/outputs/androidTest-results/connected/**
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload Maestro reports and recordings
+        if: always() && needs.android-verify.outputs.has_maestro == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: maestro-e2e-reports
+          path: app/build/reports/maestro/**
+          if-no-files-found: warn
+          retention-days: 7
+
+  android-api-compat:
+    name: Android minimum API compatibility (API ${{ matrix.api-level }})
+    needs: android-verify
+    if: >-
+      (github.event_name != 'workflow_dispatch' || inputs.run_api_compat != false) &&
+      needs.android-verify.outputs.has_android_test == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [24, 25]
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: ${{ env.ANDROID_COMPAT_PACKAGES }}
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Generate ephemeral debug keystore (idempotent)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname 'CN=Android Debug,O=Android,C=US'
+          fi
+
+      - name: Enable KVM or TCG fallback for Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          fi
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "KVM is available; emulator will use hardware acceleration."
+          else
+            echo "::warning::KVM unavailable; enabling Android emulator TCG fallback."
+            echo 'ANDROID_I_WANT_MY_TCG=yes' >> "$GITHUB_ENV"
+          fi
+
+      - name: Run Android instrumented tests (API ${{ matrix.api-level }})
+        timeout-minutes: 18
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -memory 2048
+          script: ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
+
+      - name: Upload minimum API instrumented-test reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-api-${{ matrix.api-level }}-instrumented-reports
+          path: |
+            app/build/reports/androidTests/connected/**
+            app/build/outputs/androidTest-results/connected/**
+          if-no-files-found: warn
+          retention-days: 7
+
+  firestore-rules:
+    name: Firestore security rules verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Detect locked npm test tooling
+        id: rules-probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          has_npm="false"
+          if [ -f package.json ] && [ -f package-lock.json ]; then
+            has_npm="true"
+          fi
+          echo "has_npm=${has_npm}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: ${{ steps.rules-probe.outputs.has_npm == 'true' && 'npm' || '' }}
+
+      - name: Syntax check Firestore rules test suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check firestore.test.js
+          echo "firestore.test.js syntax verified."
+
+      - name: Set up Java 25 for Firebase Emulator Suite
+        if: steps.rules-probe.outputs.has_npm == 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Install locked Firebase test tooling
+        if: steps.rules-probe.outputs.has_npm == 'true'
+        shell: bash
+        run: npm ci --no-audit --no-fund
+
+      - name: Run Firestore security rules emulator tests
+        if: steps.rules-probe.outputs.has_npm == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run test:rules 2>&1 | tee firestore-rules-test.log
+
+      - name: Note missing npm lockfile when emulator suite is external
+        if: steps.rules-probe.outputs.has_npm != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "package.json/package-lock.json not present; emulator rules execution skipped (syntax check passed)." > firestore-rules-test.log
+          echo "::notice::package.json/package-lock.json not present; syntax checked firestore.test.js only."
+
+      - name: Upload Firestore rules test log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: firestore-rules-test-log
+          path: firestore-rules-test.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  # Note: Enable the reusable security-audit job below once .github/workflows/security-scans.yml
+  # is present on this branch (GitHub Actions rejects missing local reusable workflow paths at parse time).
+  #
+  # security-audit:
+  #   name: Full security and dependency audit
+  #   uses: ./.github/workflows/security-scans.yml
+  #   permissions:
+  #     actions: read
+  #     contents: read
+  #     security-events: write
+
+  evidence-bundle:
+    name: Consolidated QA evidence report
+    if: always()
+    needs:
+      - android-verify
+      - android-e2e-api35
+      - android-api-compat
+      - firestore-rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Download all test and security artifacts
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: evidence/artifacts
+
+      - name: Generate machine-readable and human-readable evidence
+        if: always()
+        env:
+          VERIFY_RESULT: ${{ needs.android-verify.result }}
+          E2E_RESULT: ${{ needs.android-e2e-api35.result }}
+          API_COMPAT_RESULT: ${{ needs.android-api-compat.result }}
+          FIRESTORE_RESULT: ${{ needs.firestore-rules.result }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+          COMMIT_SHA: ${{ github.sha }}
+          REF_NAME: ${{ github.ref_name }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          SUMMARY_FILE: ${{ github.step_summary }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import html
+          import json
+          import os
+          from pathlib import Path
+
+          def sha256_streaming(path: Path, chunk_size: int = 1024 * 1024) -> str:
+              digest = hashlib.sha256()
+              with path.open("rb") as fh:
+                  while True:
+                      chunk = fh.read(chunk_size)
+                      if not chunk:
+                          break
+                      digest.update(chunk)
+              return digest.hexdigest()
+
+          root = Path("evidence")
+          artifacts = root / "artifacts"
+          report = root / "report"
+          artifacts.mkdir(parents=True, exist_ok=True)
+          report.mkdir(parents=True, exist_ok=True)
+
+          statuses = {
+              "Android build, policy, lint & unit/Robolectric": os.environ["VERIFY_RESULT"],
+              "API 35 emulator & Maestro E2E": os.environ["E2E_RESULT"],
+              "Android API 24/25 compatibility": os.environ["API_COMPAT_RESULT"],
+              "Firestore security rules": os.environ["FIRESTORE_RESULT"],
+          }
+
+          files = sorted(p for p in artifacts.rglob("*") if p.is_file())
+          image_exts = {".png", ".jpg", ".jpeg", ".webp"}
+          screenshots = [p for p in files if p.suffix.lower() in image_exts]
+          apks = [p for p in files if p.suffix.lower() == ".apk"]
+
+          inventory = [
+              {
+                  "path": p.relative_to(root).as_posix(),
+                  "size_bytes": p.stat().st_size,
+                  "sha256": sha256_streaming(p),
+                  "is_screenshot": p in screenshots,
+                  "is_apk": p in apks,
+              }
+              for p in files
+          ]
+
+          run_url = f'{os.environ["SERVER_URL"]}/{os.environ["REPOSITORY"]}/actions/runs/{os.environ["RUN_ID"]}'
+          manifest = {
+              "schema": "forprompt.qa-evidence/v2",
+              "repository": os.environ["REPOSITORY"],
+              "run_id": os.environ["RUN_ID"],
+              "run_number": os.environ["RUN_NUMBER"],
+              "commit_sha": os.environ["COMMIT_SHA"],
+              "ref": os.environ["REF_NAME"],
+              "run_url": run_url,
+              "job_results": statuses,
+              "artifact_file_count": len(files),
+              "screenshot_count": len(screenshots),
+              "debug_apk_count": len(apks),
+              "files": inventory,
+          }
+          (report / "manifest.json").write_text(
+              json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+          )
+
+          lines = [
+              "# Forge Studio (ForPrompt) — Consolidated QA Evidence",
+              "",
+              f'- **Repository**: {manifest["repository"]}',
+              f'- **Workflow run**: [#{manifest["run_number"]} ({manifest["run_id"]})]({run_url})',
+              f'- **Commit**: `{manifest["commit_sha"]}`',
+              f'- **Branch/ref**: `{manifest["ref"]}`',
+              "",
+              "## Test results",
+              "",
+              "| Test suite | Result |",
+              "|---|---|",
+          ]
+          lines.extend(
+              f"| {name} | **{value.upper()}** |" for name, value in statuses.items()
+          )
+          lines += [
+              "",
+              "## Evidence inventory",
+              "",
+              f"- Files collected: **{len(files)}**",
+              f"- Screenshot/image files: **{len(screenshots)}**",
+              f"- Debug APK files: **{len(apks)}**",
+              "- Streaming SHA-256 checksums are recorded in `manifest.json`.",
+              "",
+              "## Screenshots",
+              "",
+          ]
+          lines.extend(
+              [f"- `{p.relative_to(root).as_posix()}`" for p in screenshots]
+              if screenshots
+              else ["- No screenshot file was produced; inspect Maestro output and job logs."]
+          )
+          lines += ["", "## APK artifacts", ""]
+          lines.extend(
+              [f"- `{p.relative_to(root).as_posix()}` ({p.stat().st_size:,} bytes)" for p in apks]
+              if apks
+              else ["- No debug APK artifact was uploaded. Inspect `android-verify`."]
+          )
+          lines += [
+              "",
+              "## Acceptance limitations",
+              "",
+              "- Emulator results do not prove behavior on a physical itel A70.",
+              "- Firestore emulator rules do not prove live Firebase Auth/App Check acceptance.",
+              "- Failed, skipped, or cancelled suites remain visible and are never converted to PASS.",
+              "",
+          ]
+          summary = "\n".join(lines)
+          (report / "summary.md").write_text(summary, encoding="utf-8")
+
+          summary_path = os.environ.get("SUMMARY_FILE", "")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as sf:
+                  sf.write(summary)
+
+          def badge_class(val: str) -> str:
+              low = val.lower()
+              if low == "success":
+                  return "ok"
+              if low == "failure":
+                  return "fail"
+              return "warn"
+
+          image_html = "".join(
+              f'<figure><img loading="lazy" src="../artifacts/{html.escape(p.relative_to(artifacts).as_posix(), quote=True)}" '
+              f'alt="{html.escape(p.name, quote=True)}">'
+              f'<figcaption>{html.escape(p.relative_to(artifacts).as_posix(), quote=True)}</figcaption></figure>'
+              for p in screenshots
+          ) or "<p>No screenshot files were collected.</p>"
+
+          rows = "".join(
+              f'<tr><td>{html.escape(name, quote=True)}</td>'
+              f'<td><span class="badge {badge_class(val)}">{html.escape(val.upper(), quote=True)}</span></td></tr>'
+              for name, val in statuses.items()
+          )
+
+          doc = f"""<!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width,initial-scale=1">
+            <title>Forge Studio QA Evidence</title>
+            <style>
+              :root {{ color-scheme: dark light; }}
+              body {{ font: 15px/1.5 system-ui,-apple-system,sans-serif; max-width: 1080px; margin: 2rem auto; padding: 0 1rem; }}
+              h1 {{ margin-bottom: .25rem; }}
+              .meta {{ color: #64748b; margin-bottom: 1.5rem; word-break: break-all; }}
+              table {{ border-collapse: collapse; width: 100%; margin: 1rem 0 2rem; }}
+              td, th {{ border: 1px solid #cbd5e1; padding: .6rem .75rem; text-align: left; }}
+              .badge {{ display: inline-block; padding: .15rem .55rem; border-radius: 999px; font-size: .8rem; font-weight: 700; }}
+              .ok {{ background: #dcfce7; color: #166534; }}
+              .fail {{ background: #fee2e2; color: #991b1b; }}
+              .warn {{ background: #fef3c7; color: #92400e; }}
+              .gallery {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; }}
+              figure {{ margin: 0; border: 1px solid #cbd5e1; border-radius: 10px; padding: .5rem; }}
+              img {{ width: 100%; height: auto; border-radius: 6px; display: block; }}
+              figcaption {{ font-size: .78rem; color: #475569; margin-top: .35rem; word-break: break-all; }}
+            </style>
+          </head>
+          <body>
+            <h1>Forge Studio — Consolidated QA Evidence</h1>
+            <p class="meta">Repo: {html.escape(manifest["repository"], quote=True)} &middot; Run #{html.escape(manifest["run_number"], quote=True)} &middot; Commit <code>{html.escape(manifest["commit_sha"], quote=True)}</code></p>
+            <table>
+              <thead><tr><th>Test suite</th><th>Result</th></tr></thead>
+              <tbody>{rows}</tbody>
+            </table>
+            <h2>Evidence Inventory</h2>
+            <p>Files: <strong>{len(files)}</strong> &middot; Screenshots: <strong>{len(screenshots)}</strong> &middot; Debug APKs: <strong>{len(apks)}</strong></p>
+            <h2>Screenshots</h2>
+            <div class="gallery">{image_html}</div>
+          </body>
+          </html>
+          """
+          (report / "index.html").write_text(doc, encoding="utf-8")
+          PY
+
+      - name: Upload consolidated QA evidence report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qa-evidence-report
+          path: evidence/report/**
+          if-no-files-found: error
+          retention-days: 14

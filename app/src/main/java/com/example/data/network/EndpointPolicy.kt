@@ -1,10 +1,11 @@
 package com.example.data.network
 
+import com.example.data.io.readBoundedBytesBlocking
 import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.ResponseBody
-import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -399,23 +400,24 @@ object EndpointPolicy {
      */
     fun readBodyTextBounded(body: ResponseBody?, maxBytes: Int = 1_048_576): String {
         if (body == null) return ""
+        val limitMessage = "Response exceeds ${maxBytes / 1024} KB safety limit."
         val declared = body.contentLength()
         if (declared > maxBytes) {
-            throw IllegalStateException("Response exceeds ${maxBytes / 1024} KB safety limit.")
+            throw IllegalStateException(limitMessage)
         }
-        val buf = ByteArray(8192)
-        val out = ByteArrayOutputStream(minOf(maxBytes, 16_384))
-        body.byteStream().use { input ->
-            var read = input.read(buf)
-            while (read != -1) {
-                if (out.size() + read > maxBytes) {
-                    throw IllegalStateException("Response exceeds ${maxBytes / 1024} KB safety limit.")
-                }
-                out.write(buf, 0, read)
-                read = input.read(buf)
+        val bytes = try {
+            body.byteStream().use { input ->
+                readBoundedBytesBlocking(
+                    input = input,
+                    maxBytes = maxBytes,
+                    limitErrorMessage = limitMessage
+                )
             }
+        } catch (ex: IOException) {
+            if (ex.message == limitMessage) throw IllegalStateException(limitMessage, ex)
+            throw ex
         }
-        return out.toString(Charsets.UTF_8.name())
+        return bytes.toString(Charsets.UTF_8)
     }
 }
 

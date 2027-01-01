@@ -1,10 +1,13 @@
 package com.example.ui.components
 
 import android.annotation.SuppressLint
+import android.os.Build
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -74,6 +77,29 @@ import com.example.R
 import com.example.core.onGoogleSignInClicked
 import com.example.data.visual.PromptCraftEngine
 import com.example.ui.GenState
+
+private open class PreviewWebViewClient : WebViewClient() {
+    override fun shouldOverrideUrlLoading(
+        view: WebView?,
+        request: WebResourceRequest?
+    ): Boolean {
+        val target = request?.url ?: return true
+        return target.scheme != "https" || target.host != "preview.invalid"
+    }
+}
+
+@RequiresApi(Build.VERSION_CODES.O)
+private class RendererAwarePreviewWebViewClient(
+    private val onRendererGone: () -> Unit
+) : PreviewWebViewClient() {
+    override fun onRenderProcessGone(
+        view: WebView?,
+        detail: RenderProcessGoneDetail?
+    ): Boolean {
+        onRendererGone()
+        return true
+    }
+}
 
 /**
  * Copies text safely via Android ClipboardManager with zero Compose deprecation warnings.
@@ -554,14 +580,10 @@ fun WebViewPreviewDialog(
                 AndroidView(
                     factory = { ctx ->
                         WebView(ctx).apply {
-                            webViewClient = object : WebViewClient() {
-                                override fun shouldOverrideUrlLoading(
-                                    view: WebView?,
-                                    request: WebResourceRequest?
-                                ): Boolean {
-                                    val scheme = request?.url?.scheme?.lowercase()
-                                    return scheme != "https" && scheme != "http" && scheme != "about" && scheme != "data"
-                                }
+                            webViewClient = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                RendererAwarePreviewWebViewClient(onDismiss)
+                            } else {
+                                PreviewWebViewClient()
                             }
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
@@ -571,27 +593,33 @@ fun WebViewPreviewDialog(
                             settings.allowFileAccessFromFileURLs = false
                             @Suppress("DEPRECATION")
                             settings.allowUniversalAccessFromFileURLs = false
+                            settings.blockNetworkLoads = true
                             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                             settings.javaScriptCanOpenWindowsAutomatically = false
                             settings.setSupportMultipleWindows(false)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                settings.safeBrowsingEnabled = true
+                            }
                             val initialHash = PromptCraftEngine.stableHash64(html)
                             tag = initialHash
-                            loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+                            loadDataWithBaseURL("https://preview.invalid/", html, "text/html", "UTF-8", null)
                         }
                     },
                     update = { wv ->
                         val nextTag = PromptCraftEngine.stableHash64(html)
                         if (wv.tag != nextTag) {
                             wv.tag = nextTag
-                            wv.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+                            wv.loadDataWithBaseURL("https://preview.invalid/", html, "text/html", "UTF-8", null)
                         }
                     },
                     onRelease = { wv ->
-                        wv.stopLoading()
-                        wv.loadUrl("about:blank")
-                        wv.clearHistory()
-                        wv.removeAllViews()
-                        wv.destroy()
+                        runCatching {
+                            wv.stopLoading()
+                            wv.loadUrl("about:blank")
+                            wv.clearHistory()
+                            wv.removeAllViews()
+                            wv.destroy()
+                        }
                     },
                     modifier = Modifier.fillMaxSize()
                 )

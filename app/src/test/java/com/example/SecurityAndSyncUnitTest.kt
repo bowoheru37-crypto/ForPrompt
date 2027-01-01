@@ -180,7 +180,8 @@ class SecurityAndSyncUnitTest {
         val msgUpdate = com.example.data.ChatMessage(text = "hi").toUpdateMap()
         assertFalse(msgUpdate.containsKey("userId"))
         assertFalse(msgUpdate.containsKey("createdAt"))
-        assertEquals(setOf("text", "updatedAt"), msgUpdate.keys)
+        assertEquals(setOf("text", "attachmentLabel", "updatedAt"), msgUpdate.keys)
+        assertEquals("", msgUpdate["attachmentLabel"])
 
         val brainUpdate = com.example.data.BrainItem(title = "B", content = "C").toUpdateMap()
         assertFalse(brainUpdate.containsKey("userId"))

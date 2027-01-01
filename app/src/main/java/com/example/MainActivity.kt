@@ -31,6 +31,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,8 +42,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.StudioPreferences
 import com.example.core.configureAppCheck
@@ -61,9 +65,8 @@ import com.example.ui.screens.RuntimeScreen
 import com.example.ui.screens.SkillsScreen
 import com.example.ui.screens.StudioScreen
 import com.example.ui.theme.ForgeStudioTheme
-import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -88,25 +91,40 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ForgeAppRoot() {
     val context = LocalContext.current
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+    val firebaseAuth = remember(context) {
+        FirebaseApp.getApps(context).firstOrNull()?.let { app ->
+            runCatching { FirebaseAuth.getInstance(app) }.getOrNull()
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
+    var currentUser by remember(firebaseAuth) { mutableStateOf(firebaseAuth?.currentUser) }
+
+    DisposableEffect(firebaseAuth) {
+        val auth = firebaseAuth
+        if (auth == null) {
+            onDispose { }
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { updatedAuth ->
+                currentUser = updatedAuth.currentUser
+            }
+            auth.addAuthStateListener(listener)
+            onDispose { auth.removeAuthStateListener(listener) }
+        }
     }
 
     // Google Sign-In gate temporarily paused for direct full-feature local testing.
     // Users can still optionally connect their Google Account inside Hub for cloud sync.
     val workspaceKey = currentUser?.uid ?: "local_guest"
     key(workspaceKey) {
-        val vm: ForgeViewModel = viewModel(
-            key = workspaceKey,
-            factory = ForgeViewModel.provideFactory(context, workspaceKey)
-        )
-        ForgeMainShell(viewModel = vm)
+        val workspaceOwner = remember { WorkspaceViewModelStoreOwner() }
+        DisposableEffect(workspaceOwner) {
+            onDispose { workspaceOwner.clear() }
+        }
+        CompositionLocalProvider(LocalViewModelStoreOwner provides workspaceOwner) {
+            val vm: ForgeViewModel = viewModel(
+                factory = ForgeViewModel.provideFactory(context, workspaceKey)
+            )
+            ForgeMainShell(viewModel = vm)
+        }
     }
 }
 
@@ -149,6 +167,7 @@ private fun ForgeMainShell(viewModel: ForgeViewModel) {
         val useRail = maxWidth >= 600.dp
 
         Scaffold(
+            modifier = Modifier.semantics { testTagsAsResourceId = true },
             snackbarHost = { SnackbarHost(snackbarHostState) },
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {

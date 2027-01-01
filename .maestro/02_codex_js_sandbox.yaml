@@ -4,19 +4,48 @@ name: Codex Sandboxed JS Debugger
 - launchApp
 - tapOn:
     id: "nav_codex"
+- swipe:
+    start: 90%, 18%
+    end: 10%, 18%
 - assertVisible:
     id: "codex_js_sandbox_toggle"
 - tapOn:
     id: "codex_js_sandbox_toggle"
-- assertVisible:
-    id: "codex_sandbox_expr_input"
+- scrollUntilVisible:
+    element:
+      id: "codex_editor_input"
+    direction: DOWN
+- tapOn:
+    id: "codex_editor_input"
+- eraseText: 1000
+- inputText: "<script>window.__forgeSourceExecuted = true;</script>"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "codex_sandbox_expr_input"
+    direction: UP
 - tapOn:
     id: "codex_sandbox_expr_input"
 - eraseText
-- inputText: "console.log(2 + 40)"
+- inputText: "window.__forgeSourceExecuted ? 40 + 2 : 0"
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "codex_sandbox_run_button"
+    direction: DOWN
 - tapOn:
     id: "codex_sandbox_run_button"
-- assertVisible: "42"
+- scrollUntilVisible:
+    element:
+      id: "codex_sandbox_output_text"
+    direction: DOWN
+- assertVisible:
+    id: "codex_sandbox_output_text"
+- assertVisible: "[eval] 42"
+- takeScreenshot: 02-codex-js-sandbox-output
+- scrollUntilVisible:
+    element:
+      id: "codex_sandbox_clear_button"
+    direction: DOWN
 - tapOn:
     id: "codex_sandbox_clear_button"

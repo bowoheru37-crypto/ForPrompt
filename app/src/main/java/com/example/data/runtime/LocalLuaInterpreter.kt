@@ -177,7 +177,17 @@ object LocalLuaInterpreter {
                 val sep = a.getOrNull(1)?.let { luaToString(it) } ?: ""
                 if (t == null) "" else {
                     val n = luaLength(t)
-                    (1..n).joinToString(sep) { luaToString(t[it.toDouble()]) }
+                    buildString(minOf(MAX_STRING_CHARS, 256)) {
+                        for (index in 1..n) {
+                            val value = luaToString(t[index.toDouble()])
+                            val extra = value.length + if (index > 1) sep.length else 0
+                            if (length.toLong() + extra > MAX_STRING_CHARS) {
+                                throw IllegalStateException("table.concat output exceeds $MAX_STRING_CHARS chars")
+                            }
+                            if (index > 1) append(sep)
+                            append(value)
+                        }
+                    }
                 }
             }
         )
@@ -208,6 +218,9 @@ object LocalLuaInterpreter {
                 val sb = StringBuilder()
                 i++
                 while (i < n && src[i] != q) {
+                    require(sb.length < MAX_STRING_CHARS) {
+                        "string literal exceeds $MAX_STRING_CHARS chars"
+                    }
                     if (src[i] == '\\' && i + 1 < n) {
                         i++
                         sb.append(

@@ -25,6 +25,12 @@ object LocalMungilInterpreter {
     private const val MAX_STEPS = 40_000
     private const val MAX_DEPTH = 48
     private const val MAX_OUTPUT_CHARS = 32_000
+    private const val MAX_SOURCE_CHARS = 64_000
+    private const val MAX_TOKEN_COUNT = 16_000
+    private const val MAX_STRING_CHARS = 16_000
+    private const val MAX_COLLECTION_ITEMS = 4_096
+    private const val MAX_CALL_ARGUMENTS = 128
+    private const val MAX_FORMAT_DEPTH = 8
     private const val TIMEOUT_MS = 2_500L
 
     private class ReturnSignal(val value: Any?) : RuntimeException(null, null, false, false)
@@ -98,6 +104,7 @@ object LocalMungilInterpreter {
         }
 
         return try {
+            require(source.length <= MAX_SOURCE_CHARS) { "Source exceeds max size ($MAX_SOURCE_CHARS chars)." }
             val tokens = tokenize(source)
             val global = Env()
             val builtins = buildBuiltins(::emit)
@@ -140,7 +147,7 @@ object LocalMungilInterpreter {
 
     private fun buildBuiltins(emit: (String) -> Unit): Map<String, (List<Any?>) -> Any?> {
         val printFn: (List<Any?>) -> Any? = { args ->
-            emit(args.joinToString(" ", transform = ::formatValue))
+            emit(formatArguments(args))
             null
         }
         val lenFn: (List<Any?>) -> Any? = { args ->
@@ -166,6 +173,7 @@ object LocalMungilInterpreter {
             @Suppress("UNCHECKED_CAST")
             val list = args.getOrNull(0) as? MutableList<Any?>
                 ?: throw IllegalStateException("tambah()/push() membutuhkan daftar (list) sebagai argumen pertama.")
+            if (list.size >= MAX_COLLECTION_ITEMS) throw IllegalStateException("List exceeds max size ($MAX_COLLECTION_ITEMS items).")
             list.add(args.getOrNull(1))
             list.size.toDouble()
         }
@@ -196,7 +204,26 @@ object LocalMungilInterpreter {
     }
 
     private fun tokenize(src: String): List<Token> {
-        val out = ArrayList<Token>(src.length / 4 + 16)
+        val out = ArrayList<Token>(minOf(src.length / 4 + 16, MAX_TOKEN_COUNT))
+        var nestingDepth = 0
+        fun addToken(token: Token) {
+            require(out.size < MAX_TOKEN_COUNT) { "Source exceeds max token count ($MAX_TOKEN_COUNT)." }
+            when {
+                token.kind == TKind.SYM && token.text in setOf("(", "{", "[") -> {
+                    nestingDepth++
+                    require(nestingDepth <= MAX_DEPTH) { "Kedalaman sintaks melebihi $MAX_DEPTH tingkat." }
+                }
+                token.kind == TKind.SYM && token.text in setOf(")", "}", "]") ->
+                    nestingDepth = (nestingDepth - 1).coerceAtLeast(0)
+                token.kind == TKind.KW && token.text in setOf("jika", "if", "selama", "while", "untuk", "for", "fungsi", "fn") -> {
+                    nestingDepth++
+                    require(nestingDepth <= MAX_DEPTH) { "Kedalaman blok melebihi $MAX_DEPTH tingkat." }
+                }
+                token.kind == TKind.KW && token.text in setOf("akhir", "end") ->
+                    nestingDepth = (nestingDepth - 1).coerceAtLeast(0)
+            }
+            out.add(token)
+        }
         var i = 0
         var line = 1
         while (i < src.length) {
@@ -210,8 +237,9 @@ object LocalMungilInterpreter {
                 c == '"' || c == '\'' -> {
                     val quote = c
                     i++
-                    val sb = StringBuilder()
+                    val sb = StringBuilder(minOf(MAX_STRING_CHARS, 256))
                     while (i < src.length && src[i] != quote) {
+                        require(sb.length < MAX_STRING_CHARS) { "String literal exceeds max size ($MAX_STRING_CHARS chars)." }
                         if (src[i] == '\\' && i + 1 < src.length) {
                             i++
                             sb.append(
@@ -232,7 +260,7 @@ object LocalMungilInterpreter {
                     }
                     if (i >= src.length) throw IllegalStateException("Baris $line: Teks (string) tidak ditutup.")
                     i++
-                    out.add(Token(TKind.STR, sb.toString(), line))
+                    addToken(Token(TKind.STR, sb.toString(), line))
                 }
                 c.isDigit() -> {
                     val start = i
@@ -242,27 +270,27 @@ object LocalMungilInterpreter {
                         i++
                         while (i < src.length && src[i].isDigit()) i++
                     }
-                    out.add(Token(TKind.NUM, src.substring(start, i), line))
+                    addToken(Token(TKind.NUM, src.substring(start, i), line))
                 }
                 c.isLetter() || c == '_' -> {
                     val start = i
                     while (i < src.length && (src[i].isLetterOrDigit() || src[i] == '_')) i++
                     val word = src.substring(start, i)
-                    out.add(Token(if (word in KEYWORDS) TKind.KW else TKind.ID, word, line))
+                    addToken(Token(if (word in KEYWORDS) TKind.KW else TKind.ID, word, line))
                 }
                 else -> {
                     val two = if (i + 1 < src.length) src.substring(i, i + 2) else ""
                     if (two in TWO_CHAR_SYMS) {
-                        out.add(Token(TKind.SYM, two, line))
+                        addToken(Token(TKind.SYM, two, line))
                         i += 2
                     } else {
-                        out.add(Token(TKind.SYM, c.toString(), line))
+                        addToken(Token(TKind.SYM, c.toString(), line))
                         i++
                     }
                 }
             }
         }
-        out.add(Token(TKind.EOF, "", line))
+        addToken(Token(TKind.EOF, "", line))
         return out
     }
 
@@ -579,7 +607,7 @@ object LocalMungilInterpreter {
             while (peek().kind == TKind.SYM && peek().text == "..") {
                 pos++
                 val r = parseAdd(env)
-                v = formatValue(v) + formatValue(r)
+                v = concatText(v, r)
             }
             return v
         }
@@ -590,7 +618,7 @@ object LocalMungilInterpreter {
                 val op = advance().text
                 val r = parseMul(env)
                 v = if (op == "+") {
-                    if (v is String || r is String) formatValue(v) + formatValue(r)
+                    if (v is String || r is String) concatText(v, r)
                     else toNum(v) + toNum(r)
                 } else {
                     toNum(v) - toNum(r)
@@ -660,6 +688,7 @@ object LocalMungilInterpreter {
                     pos++
                     val list = ArrayList<Any?>()
                     while (peek().kind != TKind.EOF && !(peek().kind == TKind.SYM && peek().text == "]")) {
+                        if (list.size >= MAX_COLLECTION_ITEMS) throw IllegalStateException("List exceeds max size ($MAX_COLLECTION_ITEMS items).")
                         list.add(parseExpr(env))
                         if (!matchSym(",")) break
                     }
@@ -683,6 +712,7 @@ object LocalMungilInterpreter {
             val args = ArrayList<Any?>()
             expectSym("(")
             while (peek().kind != TKind.EOF && !(peek().kind == TKind.SYM && peek().text == ")")) {
+                if (args.size >= MAX_CALL_ARGUMENTS) throw IllegalStateException("Call exceeds max arguments ($MAX_CALL_ARGUMENTS).")
                 args.add(parseExpr(env))
                 if (!matchSym(",")) break
             }
@@ -732,11 +762,42 @@ object LocalMungilInterpreter {
         else -> a == b
     }
 
-    private fun formatValue(v: Any?): String = when (v) {
-        null -> "kosong"
-        is Boolean -> if (v) "benar" else "salah"
-        is Double -> if (v.isFinite() && v == floor(v) && abs(v) < 1e15) v.toLong().toString() else v.toString()
-        is List<*> -> v.joinToString(", ", "[", "]", transform = ::formatValue)
-        else -> v.toString()
+    private fun concatText(left: Any?, right: Any?): String {
+        val first = formatValue(left, MAX_STRING_CHARS)
+        val remaining = (MAX_STRING_CHARS - first.length).coerceAtLeast(0)
+        return first + formatValue(right, remaining)
+    }
+
+    private fun formatArguments(args: List<Any?>): String = buildString(MAX_OUTPUT_CHARS) {
+        args.take(MAX_CALL_ARGUMENTS).forEach { arg ->
+            if (length >= MAX_OUTPUT_CHARS) return@forEach
+            if (isNotEmpty()) append(' ')
+            append(formatValue(arg, MAX_OUTPUT_CHARS - length))
+        }
+    }
+
+    private fun formatValue(value: Any?, budget: Int = MAX_STRING_CHARS, depth: Int = 0): String {
+        if (budget <= 0) return ""
+        if (depth >= MAX_FORMAT_DEPTH && value is List<*>) return "[…]".take(budget)
+        return when (value) {
+            null -> "kosong"
+            
+            is Double -> if (value.isFinite() && value == floor(value) && abs(value) < 1e15) value.toLong().toString() else value.toString()
+            is Boolean -> if (value) "benar" else "salah"
+            is String -> value.take(budget)
+            is List<*> -> buildString(minOf(budget, 256)) {
+                append('[')
+                var first = true
+                for (item in value.take(MAX_COLLECTION_ITEMS)) {
+                    if (length >= budget - 1) break
+                    if (!first) append(", ")
+                    first = false
+                    append(formatValue(item, (budget - length - 1).coerceAtLeast(0), depth + 1))
+                }
+                if (value.size > MAX_COLLECTION_ITEMS && length < budget - 1) append(", …")
+                if (length < budget) append(']')
+            }.take(budget)
+            else -> value.toString().take(budget)
+        }
     }
 }

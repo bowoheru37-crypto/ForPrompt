@@ -42,6 +42,7 @@ import com.example.data.github.GitHubRepoCloner
 import com.example.data.EcosystemCatalog
 import com.example.data.io.WorkspaceBundleIo
 import com.example.data.network.IntegrationsClient
+import com.example.data.network.NetworkConnectivityPolicy
 import com.example.data.repository.ForgeRepository
 import com.example.data.runtime.ExecutionMode
 import com.example.data.runtime.ExecutionResult
@@ -195,7 +196,7 @@ class ForgeViewModel(
          * Pure predicate checking both INTERNET and VALIDATED network capabilities.
          */
         fun hasValidatedInternet(hasInternet: Boolean, hasValidated: Boolean): Boolean =
-            hasInternet && hasValidated
+            NetworkConnectivityPolicy.isValidatedInternet(hasInternet = hasInternet, isValidated = hasValidated)
     }
 
     // --- Navigation & Shell State ---
@@ -427,9 +428,7 @@ class ForgeViewModel(
         if (!repository.isCloudAuthorized || networkCallback != null) return
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-                val hasInternet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                val hasValidated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                if (hasValidatedInternet(hasInternet, hasValidated)) {
+                if (NetworkConnectivityPolicy.isValidatedInternet(capabilities)) {
                     triggerCloudSync(showToast = false)
                 }
             }

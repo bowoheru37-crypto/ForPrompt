@@ -168,9 +168,30 @@ class CodecCompilerInterpreterUnitTest {
         assertFalse(bigStr.ok)
         assertTrue(bigStr.stderr.contains("MemoryError"))
 
-        val ok = LocalPythonInterpreter.execute("print(sum(range(1, 6)))")
+        val bigAppend = LocalPythonInterpreter.execute("""
+            items = []
+            for i in range(2600):
+                items.append(i)
+                items.append(i)
+        """.trimIndent())
+        assertFalse(bigAppend.ok)
+        assertTrue(bigAppend.stderr.contains("MemoryError"))
+
+        val bigJoin = LocalPythonInterpreter.execute("""
+            parts = []
+            for i in range(18):
+                parts.append("x" * 1000)
+            out = ",".join(parts)
+        """.trimIndent())
+        assertFalse(bigJoin.ok)
+        assertTrue(bigJoin.stderr.contains("MemoryError"))
+
+        val ok = LocalPythonInterpreter.execute("""
+            print(sum(range(1, 6)))
+            print('-'.join(['a', 'b', 'c']))
+        """.trimIndent())
         assertTrue(ok.ok)
-        assertEquals("15", ok.stdout)
+        assertEquals("15\na-b-c", ok.stdout)
     }
 
     @Test

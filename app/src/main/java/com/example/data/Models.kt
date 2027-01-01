@@ -60,11 +60,22 @@ enum class DeployTarget(val label: String, val fileName: String) {
     }
 }
 
+/**
+ * Canonical identifiers for first-party Firebase AI Logic models.
+ * Keep user-visible mode badges and runtime constructors bound to this catalog.
+ */
+object AiModelCatalog {
+    const val GEMINI_HYDROGEN = "gemini-4-hydrogen"
+    const val GEMINI_FLASH_LITE = "gemini-3.5-flash-lite"
+    const val GEMINI_IMAGE_FAST = "gemini-nano-banana-2.1"
+    const val GEMINI_IMAGE_PRO = "gemini-3-pro-image"
+}
+
 enum class AiMode(val label: String, val shortLabel: String, val modelBadge: String) {
-    FAST("Fast (Flash-Lite)", "Fast", "gemini-3.5-flash-lite"),
-    BALANCED("Balanced (Hydrogen)", "Balanced", "gemini-4-hydrogen"),
-    DEEP_THINK("Deep Think (HIGH)", "Deep", "gemini-4-hydrogen · HIGH"),
-    SEARCH("Search Grounded", "Search", "gemini-4-hydrogen + Search")
+    FAST("Fast (Flash-Lite)", "Fast", AiModelCatalog.GEMINI_FLASH_LITE),
+    BALANCED("Balanced (Hydrogen)", "Balanced", AiModelCatalog.GEMINI_HYDROGEN),
+    DEEP_THINK("Deep Think (HIGH)", "Deep", AiModelCatalog.GEMINI_HYDROGEN + " · HIGH"),
+    SEARCH("Search Grounded", "Search", AiModelCatalog.GEMINI_HYDROGEN + " + Search")
 }
 
 // --- Firestore Models (@Keep, @IgnoreExtraProperties, @DocumentId, default values, no is-prefixed booleans) ---
@@ -81,7 +92,7 @@ data class ForgeProject(
     val language: String = "html",
     val aspectRatio: String = "",
     val resolution: String = "",
-    val modelName: String = "gemini-4-hydrogen",
+    val modelName: String = AiModelCatalog.GEMINI_HYDROGEN,
     val tags: List<String> = emptyList(),
     val starred: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -103,19 +114,20 @@ data class ForgeProject(
         put("updatedAt", FieldValue.serverTimestamp())
     }
 
-    fun toUpdateMap(): Map<String, Any> = buildMap {
-        put("title", title.trim().take(120).ifBlank { "Untitled Project" })
-        put("kind", ProjectKind.safeParse(kind).name)
-        put("prompt", prompt.take(8000))
-        put("code", code.take(200000))
-        put("language", language.trim().take(32).ifBlank { "html" })
-        aspectRatio.take(16).takeIf { it.isNotBlank() }?.let { put("aspectRatio", it) }
-        resolution.take(16).takeIf { it.isNotBlank() }?.let { put("resolution", it) }
-        modelName.take(80).takeIf { it.isNotBlank() }?.let { put("modelName", it) }
-        put("tags", tags.map { it.take(24) }.take(10))
-        put("starred", starred)
-        put("updatedAt", FieldValue.serverTimestamp())
-    }
+    /** Mutable fields only: createdAt and userId are immutable Firestore rule invariants. */
+    fun toUpdateMap(): Map<String, Any> = mapOf(
+        "title" to title.trim().take(120).ifBlank { "Untitled Project" },
+        "kind" to ProjectKind.safeParse(kind).name,
+        "prompt" to prompt.take(8000),
+        "code" to code.take(200000),
+        "language" to language.trim().take(32).ifBlank { "html" },
+        "aspectRatio" to aspectRatio.take(16),
+        "resolution" to resolution.take(16),
+        "modelName" to modelName.take(80),
+        "tags" to tags.map { it.take(24) }.take(10),
+        "starred" to starred,
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
 }
 
 @Keep
@@ -126,7 +138,7 @@ data class ChatMessage(
     val sessionId: String = "default",
     val role: String = "user",
     val text: String = "",
-    val modelName: String = "gemini-4-hydrogen",
+    val modelName: String = AiModelCatalog.GEMINI_HYDROGEN,
     val attachmentLabel: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -136,17 +148,17 @@ data class ChatMessage(
         put("sessionId", sessionId.take(64).ifBlank { "default" })
         put("role", if (role == "model") "model" else "user")
         put("text", text.take(40000).ifBlank { " " })
-        put("modelName", modelName.take(80).ifBlank { "gemini-4-hydrogen" })
+        put("modelName", modelName.take(80).ifBlank { AiModelCatalog.GEMINI_HYDROGEN })
         attachmentLabel.take(160).takeIf { it.isNotBlank() }?.let { put("attachmentLabel", it) }
         put("createdAt", FieldValue.serverTimestamp())
         put("updatedAt", FieldValue.serverTimestamp())
     }
 
-    fun toUpdateMap(): Map<String, Any> = buildMap {
-        put("text", text.take(40000).ifBlank { " " })
-        attachmentLabel.take(160).takeIf { it.isNotBlank() }?.let { put("attachmentLabel", it) }
-        put("updatedAt", FieldValue.serverTimestamp())
-    }
+    fun toUpdateMap(): Map<String, Any> = mapOf(
+        "text" to text.take(40000).ifBlank { " " },
+        "attachmentLabel" to attachmentLabel.take(160),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
 }
 
 @Keep

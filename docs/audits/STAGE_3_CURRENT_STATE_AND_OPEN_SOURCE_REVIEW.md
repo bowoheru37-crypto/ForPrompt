@@ -154,3 +154,23 @@
 - **`FP-053` (SAF Export & WebView Correctness)**: Fixed 3 silent false-success SAF export bugs (PNG, ZIP, HTML) on `null` stream / `compress == false`, wrapped `saveWavLauncher` `openOutputStream()` in `runCatching`, added `selectedPresetKey` to prompt preview `remember(...)` key, and upgraded `WebViewPreviewDialog` reload tag to `PromptCraftEngine.stableHash64(html)`.
 - **Local Verification (Pass 23)**: `./gradlew :app:testDebugUnitTest --stacktrace` **PASS** (`1m 11s`, **81/81 tests across 10 suites**, `0` skipped/failed; `PromptCraftAndProceduralTest` **8/8**), `./gradlew :app:lintDebug --stacktrace` **PASS** (`2m 58s`, **0 errors, 44 warnings, 0 hints**, `lintReportDebug UP-TO-DATE`), `./gradlew :app:assembleDebug --stacktrace` **PASS** (`20s`), **`STATIC_AND_FORCE_UNWRAP_CLEAN`**, **`FIRESTORE_TEST_SYNTAX_OK`**.
 - **External Boundary Preserved**: `DONE-VERIFIED: 44`, `DONE-UNVERIFIED: 1 (FP-020)`, `BLOCKED-EXTERNAL: 9 (FP-025–FP-033)`, `OPEN: 0`, `IN-PROGRESS: 0`. No push, PR merge, Issue #1 update, CI run, or physical device test claimed here.
+
+---
+
+## Pass 25 — Live Remote Branch Reconciliation (`integration/forprompt-comprehensive-audit` @ `0611aa95`) (2027-01-01)
+
+- **Read-only live `git ls-remote` snapshot**:
+  - `main` (`HEAD`) = `34bb9bfc295d86dd872fbc0c41e20cbe27aaa47a` (`refs/pull/4/head` = `34bb9bfc...`)
+  - `integration/forprompt-comprehensive-audit` = `0611aa95d9d160f2eb3ec2bcbd8c50ed633d63db`
+  - `refs/pull/2/head` = `78fb3b56c879edf456d967cd83cebf7873793282`, `refs/pull/3/head` = `ffe58302e0efd9139029c04d5ac4bb5ade87f076`
+- **Reconciliation outcome**: Selectively ported 8 new helper Kotlin modules, debug-only backup overlay, StrandHogg `taskAffinity=""`, `firestore.rules` multi-tag & timestamp-ordering validation (+ `firestore.test.js` cases), `MainActivity`/`AppCheckInit`/`AuthManager`/`FirestoreErrorHandler`/`Models`/`EcosystemCatalog`/`GeminiService`/`GitHubRepoCloner`/`IntegrationsClient`/4 runtime interpreters/`BrainScreen`/`CommonComponents`/`CodexScreen`/`RuntimeScreen`/`HubScreen` hardening, `.github/scripts` Maestro guard, `.gitleaks.toml`, `.maestro/01`–`05`, 17 reference docs, and 9 matching unit test suites (`FP-055`–`FP-062`). Deliberately preserved AI Studio invariants (`signingConfigs`, `debug.keystore`, `namespace`, `applicationId`, `firebase.json` DB ID, lock-free Gradle) and superior local Pass 20–24 implementations (`PromptCraftEngine`, `ProceduralAssetEngine`, `OnDeviceDiagnosticEngine`, `FullDiagnosticsCard`, `EndpointPolicy`, `SnapshotReconciler`, `android.yml`).
+- **Verification**: `testDebugUnitTest` **127/127 PASS** (19 suites, `0` fail/err/skip), `lintDebug` **0 errors, 44 warnings, 0 hints**, `assembleDebug` **PASS** (`8s`), `STATIC_CLEAN_OK`, `FORCE_UNWRAP_CLEAN_OK`, `FIRESTORE_TEST_SYNTAX_OK`, `MAESTRO_GUARD_TESTS_OK`, `/tmp/forprompt_audit` cleaned (`TMP_CLEANED_OK`).
+- **External status**: Remote push, PR promotion, Issue #1 updates, `firestore.rules` re-deploy + emulator test run (`FP-020`/`FP-027`), live Actions CI verification, and physical **itel A70** profiling remain `BLOCKED-EXTERNAL`.
+
+---
+
+## Local Addendum — 2027-01-01 (Pass 26: `FP-063` Deep Conflict, Bug, Redundancy & Safety-Guard Sweep)
+- Eliminated duplicate Codex output card (`RuntimeConsoleCard` hidden only when inline `codex_sandbox_output` is already showing `RuntimeRunState.Done`), wired previously unused helpers (`NetworkConnectivityPolicy`, `runCatchingPreservingCancellation`, `getOrElsePreservingCancellation`, `copyBoundedStreamBlocking`, `readBoundedBytesBlocking`, `awaitResponse`, `ProviderChatProtocol`), replaced hardcoded model IDs in `ForgeRepository`/`ProvidersScreen` with `AiModelCatalog`, fixed two `LocalPythonInterpreter` OOM gaps (`list.append()` `MAX_COLLECTION_ITEMS` and `str.join()` `MAX_STRING_CHARS` + safe `min`/`max` casts), preserved coroutine cancellation on `CreateScreen.exportMusicWav`, and added regression assertions in `CodecCompilerInterpreterUnitTest.kt` & `PromptProviderModelRobolectricTest.kt`.
+- **Verification (Pass 26)**: `testDebugUnitTest` **127/127 PASS** (`29s`, 19 suites, `0 fail/err/skip`), `lintDebug` **0 errors, 44 warnings, 0 hints** (`2m 41s`), `assembleDebug` **PASS** (`23s`), all static/hygiene/duplicate-tag checks **0 issues**, `FIRESTORE_TEST_SYNTAX_OK`.
+- **External status**: `DONE-VERIFIED: 53`, `DONE-UNVERIFIED: 1 (FP-020)`, `BLOCKED-EXTERNAL: 9 (FP-025–FP-033)`, `OPEN: 0`, `IN-PROGRESS: 0`. (`firestore.rules` was deployed via `deploy_firebase` in Pass 25; remote GitHub/CI/emulator/itel A70 gates remain `BLOCKED-EXTERNAL`.)
+

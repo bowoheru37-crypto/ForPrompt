@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.R
 import com.example.core.OperationType
 import com.example.core.handleFirestoreError
+import com.example.data.AiModelCatalog
 import com.example.data.BrainCategory
 import com.example.data.BrainItem
 import com.example.data.CachedBrainItemEntity
@@ -319,7 +320,7 @@ class ForgeRepository(
         language: String = "html",
         aspectRatio: String = "",
         resolution: String = "",
-        modelName: String = "gemini-4-hydrogen",
+        modelName: String = AiModelCatalog.GEMINI_HYDROGEN,
         tags: List<String> = emptyList(),
         starred: Boolean = false
     ): Result<String> {
@@ -418,7 +419,7 @@ class ForgeRepository(
             sessionId = safeSessionId,
             role = if (role == "model") "model" else "user",
             text = safeText,
-            modelName = modelName.take(80).ifBlank { "gemini-4-hydrogen" },
+            modelName = modelName.take(80).ifBlank { AiModelCatalog.GEMINI_HYDROGEN },
             attachmentLabel = attachmentLabel.take(160),
             createdAtMs = System.currentTimeMillis(),
             synced = false

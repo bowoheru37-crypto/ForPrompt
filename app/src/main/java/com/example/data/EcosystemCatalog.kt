@@ -62,6 +62,12 @@ object EcosystemCatalog {
             title = "Loomis & 8-Dir Game Asset Craft",
             content = "For characters and sprites, apply Andrew Loomis cranial sphere/side-plane/brow-nose-chin thirds, ribcage-pelvis contrapposto, planar light-vs-shadow separation, and locked 8-direction compass turnarounds (N 0°, NE 45°, E 90°, SE 135°, S 180°, SW 225°, W 270°, NW 315°) matched to camera pitch & focal lens.",
             tags = listOf("loomis", "character", "portrait", "sprite", "8-dir", "camera", "game", "asset")
+        ),
+        EcosystemBrainSeed(
+            category = BrainCategory.KNOWLEDGE,
+            title = "Mobile Game Runtime Foundation",
+            content = "Forge Studio game-generation targets must use measured device tiers. The shared foundation provides 1 km world cells, origin-relative coordinates, Q16.16 arithmetic, a bounded fixed-step clock, deterministic seeded random streams, a 1-4 worker policy (1-2 on low-RAM profiles), and managed-heap budget accounting. Prefer mesh LOD, baked/probe lighting, bounded chunk streaming, and 30 fps low-tier defaults on entry-level phones.",
+            tags = listOf("game", "mobile-game", "world-simulation", "deterministic", "low-ram", "qengine")
         )
     )
 

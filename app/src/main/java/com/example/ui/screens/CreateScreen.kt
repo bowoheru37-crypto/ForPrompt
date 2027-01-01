@@ -89,6 +89,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Texture
+import com.example.core.runCatchingPreservingCancellation
 import com.example.data.io.WorkspaceBundleIo
 import com.example.data.visual.ArtStylePreset
 import com.example.data.visual.AssetRole
@@ -842,7 +843,7 @@ private fun AudioMusicLabSection(viewModel: ForgeViewModel) {
     ) { uri ->
         if (uri != null) {
             scope.launch(Dispatchers.IO) {
-                val res = runCatching {
+                val res = runCatchingPreservingCancellation {
                     val stream = context.contentResolver.openOutputStream(uri)
                         ?: throw IllegalStateException("Could not open output stream")
                     stream.use { out ->

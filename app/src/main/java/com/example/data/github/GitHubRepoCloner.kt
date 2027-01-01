@@ -3,9 +3,13 @@ package com.example.data.github
 import android.content.Context
 import android.os.Build
 import android.os.storage.StorageManager
+import com.example.core.getOrElsePreservingCancellation
+import com.example.core.runCatchingPreservingCancellation
 import com.example.data.ClonedFileEntry
 import com.example.data.ClonedRepoSummary
+import com.example.data.io.copyBoundedStreamBlocking
 import com.example.data.network.EndpointPolicy
+import com.example.data.network.awaitResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -73,6 +77,18 @@ class GitHubRepoCloner(
                 connectTimeoutSeconds = 15L,
                 readTimeoutSeconds = 45L
             )
+
+        internal fun archiveEntryExceedsCompressionRatio(
+            uncompressedBytes: Long,
+            compressedBytes: Long,
+            maxRatio: Long = MAX_COMPRESSION_RATIO
+        ): Boolean {
+            require(maxRatio > 0L) { "Maximum archive compression ratio must be positive." }
+            if (uncompressedBytes <= 0L || compressedBytes <= 0L) return false
+            val quotient = uncompressedBytes / compressedBytes
+            val remainder = uncompressedBytes % compressedBytes
+            return quotient > maxRatio || (quotient == maxRatio && remainder > 0L)
+        }
 
         internal fun friendlyStorageError(error: IOException): String {
             val msg = error.message.orEmpty().lowercase()
@@ -160,11 +176,21 @@ class GitHubRepoCloner(
                                     throw IllegalStateException("Extracted size exceeds ${maxExtractedBytes / (1024 * 1024)} MB limit.")
                                 }
                                 if (entryBytes > 512L * 1024L && compressedHint > 0L &&
-                                    entryBytes > maxCompressionRatio * maxOf(compressedHint, 1024L)
+                                    archiveEntryExceedsCompressionRatio(
+                                        entryBytes,
+                                        maxOf(compressedHint, 1024L),
+                                        maxCompressionRatio
+                                    )
                                 ) {
                                     throw SecurityException("Blocked suspicious compression ratio (possible ZIP bomb).")
                                 }
-                                if (extractedBytes > 1024L * 1024L && extractedBytes > maxCompressionRatio * archiveSize) {
+                                if (extractedBytes > 1024L * 1024L &&
+                                    archiveEntryExceedsCompressionRatio(
+                                        extractedBytes,
+                                        archiveSize,
+                                        maxCompressionRatio
+                                    )
+                                ) {
                                     throw SecurityException("Blocked archive expansion ratio (possible ZIP bomb).")
                                 }
                                 fos.write(buf, 0, read)
@@ -239,37 +265,32 @@ class GitHubRepoCloner(
                             .url(url)
                             .header("User-Agent", "ForgeStudio-Android")
                             .build()
-                        val ok = runCatching {
-                            client.newCall(req).execute().use { res ->
+                        val ok = runCatchingPreservingCancellation {
+                            client.newCall(req).awaitResponse().use { res ->
                                 if (!res.isSuccessful) {
                                     lastErr = "GitHub returned HTTP ${res.code}"
                                     return@use false
                                 }
                                 val body = res.body ?: return@use false
+                                val limitMessage = "Repository archive exceeds 25 MB mobile limit."
                                 val contentLen = body.contentLength()
                                 if (contentLen > MAX_ARCHIVE_BYTES) {
-                                    throw IllegalStateException("Repository archive exceeds 25 MB mobile limit.")
+                                    throw IllegalStateException(limitMessage)
                                 }
-                                var totalRead = 0L
-                                body.byteStream().use { input ->
+                                val totalRead = body.byteStream().use { input ->
                                     FileOutputStream(tempZip).use { output ->
-                                        val buf = ByteArray(8192)
-                                        var read = input.read(buf)
-                                        while (read != -1) {
-                                            coroutineContext.ensureActive()
-                                            totalRead += read
-                                            if (totalRead > MAX_ARCHIVE_BYTES) {
-                                                throw IllegalStateException("Repository archive exceeds 25 MB mobile limit.")
-                                            }
-                                            output.write(buf, 0, read)
-                                            read = input.read(buf)
-                                        }
+                                        copyBoundedStreamBlocking(
+                                            input = input,
+                                            output = output,
+                                            maxBytes = MAX_ARCHIVE_BYTES,
+                                            limitErrorMessage = limitMessage,
+                                            checkActive = { coroutineContext.ensureActive() }
+                                        )
                                     }
                                 }
                                 totalRead > 0L
                             }
-                        }.getOrElse { ex ->
-                            if (ex is CancellationException) throw ex
+                        }.getOrElsePreservingCancellation { ex ->
                             lastErr = if (ex is IOException) friendlyStorageError(ex) else ex.localizedMessage ?: lastErr
                             false
                         }

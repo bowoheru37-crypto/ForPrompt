@@ -407,4 +407,46 @@ test("All five families enforce update allowlists, immutable fields, and valid I
       updatedAt: updated,
     })
   );
+
+  // Tags validation checks every element 0..9, not just tags[0]
+  await assertFails(
+    base.collection("projects").doc("p_bad_tag_type").set({
+      userId: ALICE_UID,
+      title: "Bad Tag Type",
+      kind: "WEB_APP",
+      prompt: "test",
+      code: "<html></html>",
+      language: "html",
+      tags: ["valid", 123],
+      starred: false,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertFails(
+    base.collection("projects").doc("p_bad_tag_len").set({
+      userId: ALICE_UID,
+      title: "Bad Tag Len",
+      kind: "WEB_APP",
+      prompt: "test",
+      code: "<html></html>",
+      language: "html",
+      tags: ["ok", "x".repeat(25)],
+      starred: false,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  // Timestamp ordering: updatedAt must be >= createdAt
+  await assertFails(
+    base.collection("brainItems").doc("b_bad_ts").set({
+      userId: ALICE_UID,
+      category: "KNOWLEDGE",
+      title: "Inverted Timestamps",
+      content: "test",
+      enabled: true,
+      createdAt: updated,
+      updatedAt: created,
+    })
+  );
 });

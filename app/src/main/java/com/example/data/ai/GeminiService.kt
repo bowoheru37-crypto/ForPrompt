@@ -3,10 +3,11 @@ package com.example.data.ai
 import android.graphics.Bitmap
 import android.util.Log
 import com.example.data.AiMode
+import com.example.data.AiModelCatalog
 import com.example.data.CachedBrainItemEntity
 import com.example.data.MusicScoreResult
-import com.example.data.visual.PromptCraftEngine
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.AspectRatio
@@ -45,11 +46,10 @@ class GeminiService {
         private const val IMAGE_BUDGET_MS = 60_000L
         private const val MAX_MODEL_CACHE = 8
         private const val MAX_STREAM_CHARS = 240_000
-        private const val MAX_BRAIN_CHARS = 4_800
-        const val MODEL_HYDROGEN = "gemini-4-hydrogen"
-        const val MODEL_FLASH_LITE = "gemini-3.5-flash-lite"
-        const val MODEL_IMAGE_FAST = "gemini-nano-banana-2.1"
-        const val MODEL_IMAGE_PRO = "gemini-3-pro-image"
+        const val MODEL_HYDROGEN = AiModelCatalog.GEMINI_HYDROGEN
+        const val MODEL_FLASH_LITE = AiModelCatalog.GEMINI_FLASH_LITE
+        const val MODEL_IMAGE_FAST = AiModelCatalog.GEMINI_IMAGE_FAST
+        const val MODEL_IMAGE_PRO = AiModelCatalog.GEMINI_IMAGE_PRO
     }
 
     private data class ModelCacheKey(
@@ -74,6 +74,18 @@ class GeminiService {
         "resource_exhausted", "resource exhausted", "rate limit", "deadline"
     )
 
+    private fun requireDefaultFirebaseApp() {
+        try {
+            FirebaseApp.getInstance()
+        } catch (error: IllegalStateException) {
+            throw IllegalStateException(
+                "Firebase AI Logic is unavailable because the default FirebaseApp is not initialized. " +
+                    "Configure Firebase for this build and reconnect to use cloud AI; local offline tools remain available.",
+                error
+            )
+        }
+    }
+
     private fun instantiate(
         modelId: String,
         level: ThinkingLevel,
@@ -97,6 +109,7 @@ class GeminiService {
         val sysContent = cleanInstructions.takeIf { it.isNotEmpty() }?.let {
             content { text(it) }
         }
+        requireDefaultFirebaseApp()
         val created = Firebase.ai.generativeModel(
             modelName = modelId,
             generationConfig = generationConfig {
@@ -199,23 +212,8 @@ class GeminiService {
     fun buildBrainInjection(
         items: List<CachedBrainItemEntity>,
         query: String = "",
-        maxItems: Int = 8
-    ): String {
-        val ranked = PromptCraftEngine.rankBrainItems(
-            items = items,
-            query = query,
-            maxItems = maxItems
-        )
-        if (ranked.isEmpty()) return ""
-        return buildString {
-            append("\n\nRelevant Knowledge, Memory & Skills:\n")
-            for (entry in ranked) {
-                val line = "- [${entry.category}] ${entry.title.trim()}: ${entry.content.trim().take(500)}\n"
-                if (length + line.length > MAX_BRAIN_CHARS) break
-                append(line)
-            }
-        }
-    }
+        @Suppress("UNUSED_PARAMETER") maxItems: Int = BrainContextBuilder.MAX_CONTEXT_ITEMS
+    ): String = BrainContextBuilder.build(items = items, query = query)
 
     suspend fun streamConversation(
         mode: AiMode,
@@ -260,16 +258,17 @@ class GeminiService {
         stream: Flow<GenerateContentResponse>,
         onPartial: (String) -> Unit
     ): String {
-        val buffer = StringBuilder()
+        val accumulator = BoundedTextAccumulator(
+            maxChars = MAX_STREAM_CHARS,
+            onSnapshot = onPartial
+        )
         stream.collect { part ->
             val piece = part.text
-            if (!piece.isNullOrEmpty() && buffer.length < MAX_STREAM_CHARS) {
-                val remaining = MAX_STREAM_CHARS - buffer.length
-                buffer.append(piece.take(remaining))
-                onPartial(buffer.toString())
+            if (!piece.isNullOrEmpty()) {
+                accumulator.append(piece)
             }
         }
-        return buffer.toString()
+        return accumulator.finish()
     }
 
     suspend fun streamPrompt(
@@ -374,6 +373,7 @@ class GeminiService {
         }
         val primaryModelId = if (proQuality) MODEL_IMAGE_PRO else MODEL_IMAGE_FAST
         suspend fun invoke(modelId: String): GeneratedImage {
+            requireDefaultFirebaseApp()
             val model = Firebase.ai.generativeModel(modelName = modelId, generationConfig = config)
             return withTimeout(IMAGE_BUDGET_MS) {
                 val result = if (sourcePhoto != null) {

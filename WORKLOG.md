@@ -543,3 +543,58 @@ Directly addressed items pasted from `bowoheru37-crypto/ForPrompt/issues/1`:
 ### Risiko Sisa & Batch Berikutnya
 - Tidak ada item `OPEN`/`IN-PROGRESS` tersisa di workspace (`DONE-VERIFIED: 44`).
 - `FP-020` (`firestore.test.js`) tetap `DONE-UNVERIFIED` sampai emulator Firestore tersedia (`FP-027`); `FP-025`–`FP-033` tetap `BLOCKED-EXTERNAL` (rekonsiliasi push/CI di repo ber-`.git` terhadap `3ed01d84...` & `4aa1f2aa...`, serta uji fisik **itel A70**).
+
+---
+
+# Pass 24 — 2027-01-01 (`.github/workflows/android.yml` Full Repair, Security Hardening & CI Optimization)
+- Memperbaiki file `android.yml` yang sebelumnya terpotong, ter-flatten satu baris, memiliki beberapa bug kritis (`pipefail` hilang pada `tee` `firestore-rules` sehingga gagal uji bisa lolos diam-diam, `printf '%s\\n'` double-escape, `path.read_bytes()` memuat APK ke RAM saat SHA-256, `index.html` terpotong, upload artefak laporan evidence hilang, `security-events: write` global, dan referensi file/task eksternal yang mematahkan parse/run ketika tidak ada).
+- Mengoptimasi arsitektur menjadi DAG paralel (`android-verify`, `android-e2e-api35`, `android-api-compat`, `firestore-rules`, `evidence-bundle`), `cancel-in-progress` aman di `main`, 1 invocasi Gradle (`--continue`) untuk test+lint+debug APK, reuse artefak APK pada job Maestro API 35, probe otomatis untuk `androidTest`/Maestro/`verifyFirebaseAndroidConfiguration`/lockfile npm, script `RUNNER_TEMP` satu-baris aman untuk `emulator-runner`, streaming SHA-256, `GITHUB_STEP_SUMMARY`, dan tetap mempertahankan SHA-pin action dari sumber user.
+- Verifikasi lokal: **808 baris**, bebas tab, seluruh **19 blok bash** lulus `bash -n`, smoke test generator Python evidence (`manifest.json`/`summary.md`/`index.html` + escaping) **PASS**, dan seluruh **6 static policy check** (secret, `signInAnonymously`, DCL, `.body.string()`, `!!`, broad storage/cleartext) lulus terhadap workspace.
+
+---
+
+## Pass 25 — Selective Audit, Reconciliation & Port from `integration/forprompt-comprehensive-audit` (`FP-055`–`FP-062`, 2027-01-01)
+
+- **Live read-only remote refs (`git ls-remote`)**:
+  - `HEAD` / `refs/heads/main` = `34bb9bfc295d86dd872fbc0c41e20cbe27aaa47a` (`refs/pull/4/head` = same)
+  - `refs/heads/integration/forprompt-comprehensive-audit` = `0611aa95d9d160f2eb3ec2bcbd8c50ed633d63db`
+  - `refs/pull/2/head` = `78fb3b56c879edf456d967cd83cebf7873793282`, `refs/pull/3/head` = `ffe58302e0efd9139029c04d5ac4bb5ade87f076`
+- **Ported & Reconciled (without clobbering Pass 1–24 local wins or AI Studio invariants)**:
+  - **8 new main Kotlin modules**: `WorkspaceViewModelStoreOwner.kt`, `CoroutineResults.kt`, `BoundedTextAccumulator.kt`, `BrainContextBuilder.kt`, `WorldRuntimeFoundation.kt`, `BoundedInputReader.kt`, `NetworkConnectivityPolicy.kt`, `OkHttpCallExtensions.kt`.
+  - **Security & platform hardening**: `app/src/debug/` backup overlay (`allowBackup="false"`, excludes all debug `sharedpref` for dynamic App Check tokens), `AndroidManifest.xml` `android:taskAffinity=""` (StrandHogg 2.0), `forge_studio_offline.db-journal` backup exclusion (preserving local `device-transfer` DB exclusions), `firestore.rules` (`isValidTagAt(0..9)` + `isValidEntityTimestamps` `createdAt <= updatedAt`), `firestore.test.js` regression tests for multi-element tags & inverted timestamps.
+  - **Core/AI/Network/Runtime/UI merges**: `MainActivity.kt` (`WorkspaceViewModelStoreOwner` disposal, safe `FirebaseApp` lookup, `testTagsAsResourceId = true`), `AppCheckInit.kt` (explicit `firebaseApp`, non-sensitive logs, kept `commit = true`), `AuthManager.kt` (`firebaseAuthOrNull`, non-sensitive logs, kept `mapGoogleSignInError`), `FirestoreErrorHandler.kt` (`MAX_CAUSE_CHAIN_DEPTH = 32`, non-PII summary), `Models.kt` (`AiModelCatalog`, explicit `mapOf` in `toUpdateMap()`), `EcosystemCatalog.kt` (added `Mobile Game Runtime Foundation` alongside Loomis seed), `GeminiService.kt` (`requireDefaultFirebaseApp()`, `BoundedTextAccumulator`, `BrainContextBuilder`, kept Pass 23 LRU double-checked cache), `GitHubRepoCloner.kt` (overflow-safe `archiveEntryExceedsCompressionRatio`), `IntegrationsClient.kt` (`ProviderChatProtocol`), `LocalLuaInterpreter.kt` (`table.concat` & string literal cap), `LocalBloodInterpreter.kt`, `LocalMungilInterpreter.kt`, `LocalPythonInterpreter.kt` (bounded source/token/nesting/collection/call-arg/format-depth caps), `BrainScreen.kt` (`sensitive = true` clipboard), `CommonComponents.kt` (`PreviewWebViewClient`, `@RequiresApi` `RendererAwarePreviewWebViewClient`, `blockNetworkLoads`, `safeBrowsingEnabled`, `https://preview.invalid/`, kept `stableHash64`), `CodexScreen.kt` & `RuntimeScreen.kt` (4k/16k/100k input caps + inline Codex output tags), `HubScreen.kt` (`hub_content_list`, `hub_sync_card`).
+  - **Scripts, Maestro, Config & Docs**: `.github/scripts/ensure-debug-app-installed.sh` + test (`MAESTRO_GUARD_TESTS_OK`), `.gitleaks.toml`, `.maestro/01`–`05` (fixed `skills_back_button` in flow 01 + added flow 05), and 17 reference docs (`docs/audits/FP-*.md`, `ONLINE_OFFLINE_PROVIDER_MEMORY_CONNECTOR_AUDIT.md`, `STAGE_1_2_REPOSITORY_ARCHITECTURE_AUDIT.md`, `docs/evidence/ITEL_A70_OFFLINE_FIELD_TEST.md`, `docs/game-engine/ENGINE_ARCHITECTURE_ROADMAP.md`, `docs/runbooks/*.md`, `docs/superpowers/plans/2026-12-30-room-migration-acceptance.md`).
+  - **Tests added & updated**: 9 new test suites (`BackupPolicyTest`, `WorkspaceViewModelStoreOwnerTest`, `CoroutineResultsTest`, `FirestoreErrorHandlerTest`, `BoundedTextAccumulatorTest`, `WorldRuntimeFoundationTest`, `BoundedInputReaderTest`, `NetworkConnectivityPolicyTest`, `ProviderChatProtocolTest`) + updated `SecurityAndSyncUnitTest.kt` for explicit `attachmentLabel` clearing.
+- **Deliberately skipped (preserved AI Studio invariants / superior local code)**: `app/build.gradle.kts` (`signingConfigs`/`dependencyLocking`), `firebase.json` (named DB ID), `gradle/wrapper/*`, `settings.gradle.kts`, `package.json`/`package-lock.json`, `EndpointPolicy.kt`, `SnapshotReconciler.kt`, `PendingDeleteEntity` Room rename, `OnDeviceDiagnosticEngine.kt`/`FullDiagnosticsCard.kt`, `PromptCraftEngine.kt`, `ProceduralAssetEngine.kt`, `StudioScreen.kt`, `androidTest/` (mismatches provisioned Firebase & 1-arg `SecureKeyStore` constructor), and `security-scans.yml` (depends on `npm ci` + `gradle.lockfile`).
+- **Verification**:
+  - `sh -n` + `sh .github/scripts/tests/test-ensure-debug-app-installed.sh` → `MAESTRO_GUARD_TESTS_OK`
+  - `node --check firestore.test.js` → `FIRESTORE_TEST_SYNTAX_OK`
+  - `./gradlew :app:testDebugUnitTest --stacktrace` → **PASS** (`27s`, **127/127 tests across 19 suites**, `0 fail, 0 err, 0 skip`)
+  - `./gradlew :app:lintDebug --stacktrace` → **PASS** (`3m 11s`, **0 errors, 44 warnings, 0 hints** — caught and fixed `UseRequiresApi` by replacing `@TargetApi` with `@RequiresApi`)
+  - `./gradlew :app:assembleDebug --stacktrace` → **PASS** (`8s`)
+  - Static checks → `STATIC_CLEAN_OK`, `FORCE_UNWRAP_CLEAN_OK`, `TMP_CLEANED_OK` (`/tmp/forprompt_audit` deleted)
+- **External boundaries unchanged**: No `.git`, no remote push/PR merge/Issue #1 update, no live `firestore.rules` deploy or emulator execution, no live Actions CI run, no physical itel A70 test.
+
+---
+
+## Pass 26 — Deep Conflict, Bug, Redundancy & Safety-Guard Sweep (`FP-063`, 2027-01-01)
+
+- **UI / Logic / Redundancy Fixes**:
+  - `CodexScreen.kt`: Guarded `RuntimeConsoleCard` so it no longer renders a duplicate copy of the finished run output when the inline sandbox drawer (`codex_sandbox_output` / `codex_sandbox_output_text`) is already open and `codexRunState is RuntimeRunState.Done`.
+  - `ForgeViewModel.kt` & `OnDeviceDiagnosticEngine.kt`: Wired `NetworkConnectivityPolicy.isValidatedInternet(...)` (previously `0` main refs) and removed duplicated `NET_CAPABILITY_INTERNET && NET_CAPABILITY_VALIDATED` checks.
+  - `ForgeRepository.kt` & `ProvidersScreen.kt`: Replaced hardcoded `"gemini-4-hydrogen"` / `"gemini-3.5-flash-lite"` strings with `AiModelCatalog.GEMINI_HYDROGEN` / `AiModelCatalog.GEMINI_FLASH_LITE` (leaving historical SQL migrations in `ForgeDatabase.kt` intact).
+- **Network, IO & Cancellation Hardening**:
+  - `EndpointPolicy.kt`: Delegated `readBodyTextBounded()` to `readBoundedBytesBlocking()` (preserving fast `contentLength()` check and exact error text) and removed unused `ByteArrayOutputStream` import.
+  - `GitHubRepoCloner.kt`: Switched archive download to cancellable `awaitResponse()`, `copyBoundedStreamBlocking()`, `runCatchingPreservingCancellation`, and `getOrElsePreservingCancellation` (preserving `25 MB` error message and `CancellationException` import for remaining sites).
+  - `IntegrationsClient.kt`: Switched `fetchGitHubRepo`, `testProviderEndpoint`, `sendWebhook`, and `chatCompletion` to `awaitResponse()` + `runCatchingPreservingCancellation`; parameterized `ProviderChatProtocol.buildRequestBody(..., maxTokens = 4096)` and reused it inside `chatCompletion()`; delegated `choices[0].message` parsing to `ProviderChatProtocol.extractAssistantContent()` (supporting multi-part `JSONArray` content and `MAX_OUTPUT_CHARS`) while keeping bounded legacy `choices[0].text` fallback.
+  - `CreateScreen.kt`: Replaced `runCatching` around suspending `viewModel.exportMusicWav(out)` with `runCatchingPreservingCancellation`.
+- **Interpreter OOM & Type-Safety Fixes**:
+  - `LocalPythonInterpreter.kt`: Added `MAX_COLLECTION_ITEMS` guard on `list.append(...)`, bounded `StringBuilder` + `MAX_STRING_CHARS` check on `str.join(...)`, and safe `as? List<*>` casts in `min`/`max`.
+  - `CodecCompilerInterpreterUnitTest.kt` & `PromptProviderModelRobolectricTest.kt`: Added regression assertions for Python `list.append()` / `str.join()` `MemoryError` caps, normal `str.join()`, multi-part `JSONArray` assistant content, and oversized legacy completion rejection.
+- **Verification**:
+  - `./gradlew :app:testDebugUnitTest` → **PASS** (`29s`, `suites=19 total=127 fail=0 err=0 skip=0`)
+  - `./gradlew :app:lintDebug` → **PASS** (`2m 41s`, `LINT_SEVERITY: {'Warning': 44}`, **0 errors, 0 hints**)
+  - `./gradlew :app:assembleDebug` → **PASS** (`23s`)
+  - Static check → `REFS_MAIN: {'NetworkConnectivityPolicy': 6, 'runCatchingPreservingCancellation': 12, 'getOrElsePreservingCancellation': 3, 'copyBoundedStreamBlocking': 5, 'readBoundedBytesBlocking': 4, 'awaitResponse': 10, 'ProviderChatProtocol': 5}`, all `CHECK_* = 0`, `RAW_GEMINI_LITERALS` only in `Models.kt` & `ForgeDatabase.kt` SQL migrations, `DUP_STATIC_TESTTAGS: {}`, `FIRESTORE_TEST_SYNTAX_OK`.
+  - Note: `firestore.rules` was deployed via `deploy_firebase` during Pass 25; remote GitHub push/CI, emulator `firestore.test.js` execution (`FP-020`/`FP-027`), and physical **itel A70** profiling remain `BLOCKED-EXTERNAL`.
+

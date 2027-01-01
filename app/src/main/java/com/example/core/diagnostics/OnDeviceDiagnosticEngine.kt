@@ -35,6 +35,7 @@ import com.example.data.io.WorkspaceBundleIo
 import com.example.data.local.ForgeDatabase
 import com.example.data.network.EndpointPolicy
 import com.example.data.network.IntegrationsClient
+import com.example.data.network.NetworkConnectivityPolicy
 import com.example.data.repository.SnapshotReconciler
 import com.example.data.runtime.JsWasmSandboxRunner
 import com.example.data.runtime.LocalLuaInterpreter
@@ -301,7 +302,11 @@ object OnDeviceDiagnosticEngine {
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
                 else -> "Other"
             }
-            val status = if (hasInternet && hasValidated) DiagStatus.PASS else DiagStatus.WARN
+            val status = if (NetworkConnectivityPolicy.isValidatedInternet(hasInternet, hasValidated)) {
+                DiagStatus.PASS
+            } else {
+                DiagStatus.WARN
+            }
             Triple(
                 status,
                 "Transport: $transport · INTERNET=$hasInternet · VALIDATED=$hasValidated · metered=$isMetered",
