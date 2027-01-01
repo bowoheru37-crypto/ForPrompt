@@ -130,100 +130,18 @@ jobs:
           fi
           echo "Static secret, auth, DCL, body-read, force-unwrap & permission checks passed."
 
-      - name: Test POSIX Maestro app-install guard (when present)
+      - name: Test POSIX CI helper scripts
         shell: bash
         run: |
           set -euo pipefail
-          if [ -f .github/scripts/tests/test-ensure-debug-app-installed.sh ]; then
-            sh .github/scripts/tests/test-ensure-debug-app-installed.sh
-          else
-            echo "::notice::.github/scripts/tests/test-ensure-debug-app-installed.sh not present in this revision; skipping."
-          fi
+          sh .github/scripts/tests/test-ensure-debug-app-installed.sh
+          sh .github/scripts/tests/test-prepare-firebase-android-config.sh
 
-      - name: Materialize and validate optional Firebase Android config
+      - name: Materialize and validate Firebase Android config
         env:
           FIREBASE_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_BASE64 }}
         shell: bash
-        run: |
-          set -euo pipefail
-          config_path="app/google-services.json"
-          config_source="repository"
-          if [ -n "$FIREBASE_GOOGLE_SERVICES_JSON_BASE64" ]; then
-            mkdir -p app
-            tmp_cfg="$(mktemp)"
-            trap 'rm -f "$tmp_cfg"' EXIT
-            printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > "$tmp_cfg"
-            mv "$tmp_cfg" "$config_path"
-            chmod 600 "$config_path"
-            config_source="GitHub Actions secret"
-          fi
-
-          if [ -f "$config_path" ]; then
-            expected_app_id="$(python3 - <<'PY'
-          import re
-          from pathlib import Path
-
-          build_file = Path("app/build.gradle.kts").read_text(encoding="utf-8")
-          matches = re.findall(r'applicationId\s*=\s*"([^"]+)"', build_file)
-          if len(matches) != 1:
-              raise SystemExit(
-                  f"Expected exactly one applicationId in app/build.gradle.kts; found {len(matches)}."
-              )
-          print(matches[0])
-          PY
-          )"
-            export EXPECTED_APP_ID="$expected_app_id"
-            python3 - "$config_path" <<'PY'
-          import json
-          import os
-          import sys
-          from pathlib import Path
-
-          path = Path(sys.argv[1])
-          try:
-              config = json.loads(path.read_text(encoding="utf-8"))
-          except (OSError, json.JSONDecodeError) as exc:
-              raise SystemExit(f"Firebase Android config is not valid JSON: {exc}")
-
-          project = config.get("project_info")
-          if not isinstance(project, dict) or not isinstance(project.get("project_id"), str) or not project["project_id"]:
-              raise SystemExit("Firebase Android config is missing project_info.project_id.")
-
-          expected_app_id = os.environ["EXPECTED_APP_ID"]
-          clients = config.get("client")
-          if not isinstance(clients, list):
-              raise SystemExit("Firebase Android config is missing the client array.")
-          matching_clients = [
-              client for client in clients
-              if isinstance(client, dict)
-              and isinstance(client.get("client_info"), dict)
-              and isinstance(client["client_info"].get("android_client_info"), dict)
-              and client["client_info"]["android_client_info"].get("package_name") == expected_app_id
-          ]
-          if not matching_clients:
-              raise SystemExit(
-                  f"Firebase Android config has no client matching applicationId {expected_app_id}."
-              )
-
-          client_info = matching_clients[0]["client_info"]
-          if not isinstance(client_info.get("mobilesdk_app_id"), str) or not client_info["mobilesdk_app_id"]:
-              raise SystemExit("Firebase Android config is missing client_info.mobilesdk_app_id.")
-
-          api_keys = matching_clients[0].get("api_key")
-          if not isinstance(api_keys, list) or not any(
-              isinstance(item, dict) and isinstance(item.get("current_key"), str) and item["current_key"]
-              for item in api_keys
-          ):
-              raise SystemExit("Firebase Android config has no current API key for the matching client.")
-          print(
-              f"Firebase Android config validated for applicationId {expected_app_id} "
-              f"(project {project['project_id']})."
-          )
-          PY
-            echo "Firebase Android config source: $config_source."
-          else
-            echo "::notice::No Firebase Android config supplied; Firebase-connected runtime checks are unavailable in this run. Gradle uses the configured missing-config WARN policy."
-          fi
+        run: sh .github/scripts/prepare-firebase-android-config.sh
 
       - name: Generate ephemeral debug keystore (idempotent)
         shell: bash
@@ -335,18 +253,24 @@ jobs:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Materialize and validate Firebase Android config
+        env:
+          FIREBASE_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_BASE64 }}
+        shell: bash
+        run: sh .github/scripts/prepare-firebase-android-config.sh
+
       - name: Download prebuilt debug APK
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: forge-studio-debug-apk
           path: prebuilt-apk
 
-      - name: Set up JDK 17 (only when instrumented tests exist)
+      - name: Set up JDK 21 (only when instrumented tests exist)
         if: needs.android-verify.outputs.has_android_test == 'true'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
@@ -486,11 +410,17 @@ jobs:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up JDK 17
+      - name: Materialize and validate Firebase Android config
+        env:
+          FIREBASE_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_BASE64 }}
+        shell: bash
+        run: sh .github/scripts/prepare-firebase-android-config.sh
+
+      - name: Set up JDK 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
