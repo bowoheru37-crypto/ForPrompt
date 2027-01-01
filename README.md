@@ -563,3 +563,9 @@ API24's first attempt failed before test execution during split-APK installation
 - Exact-source Android CI run 53075005778 is still running for source SHA 26d6260ace21cbe13de30c5760b080ec39e0fdfe. Firestore, Gitleaks and Kotlin/XML SAST have passed; unit/Robolectric, API24/API25, dependency-lock and OSV checks are not yet accepted.
 - The six main-only files remain unported pending adaptation: the 22-check diagnostic engine and its UI/test, API key vault-health UI, empty colors resource and duplicate ledger. Do not copy the older endpoint/Room contracts over the integration branch.
 - Issue #1 remains OPEN; no open PRs. Physical itel A70, live Firebase, backup-policy owner decision and production signing/governance remain external gates.
+
+
+## Latest CI correction — 2027-01-01
+
+- Android CI 53075005778 on source 26d6260ace21cbe13de30c5760b080ec39e0fdfe passed 172/172 unit/Robolectric tests, lint, debug APK assembly, release-signing fail-closed, Firestore, Gitleaks, Kotlin/XML SAST, dependency locks and OSV. Its API25 instrumentation had 1 failure out of 10: a stale test expected "Knowledge & Memory" after the UI title changed to "Knowledge Base & Memory". Artifact 18376270838 confirms the single failure.
+- Corrected only the assertion in ExampleInstrumentedTest.kt; source commit 556e9fd857f77f932718270487619a0cea4e3929. New exact-source Android CI 53075782061 and Security 53075782057 are pending/in progress. The earlier run is not final acceptance.

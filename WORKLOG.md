@@ -1373,3 +1373,11 @@ The canonical ledger now consistently defines the six allowed current task statu
 - Reviewed the two new Brain copy call sites and identified that private user context/snippets should use the sensitive clipboard marker.
 - Updated both call sites to pass `sensitive = true`; the helper sets Android 13+ `ClipDescription.EXTRA_IS_SENSITIVE`. No clipboard content or copy behavior was removed.
 - Source commit `26d6260ace21cbe13de30c5760b080ec39e0fdfe`; exact-source Android CI `53075005778` and Security `53075005749` are queued/in progress. Earlier run `53074589118` validates parent source SHA only and is not accepted as final proof for this follow-up.
+
+
+## 2027-01-01 — FP-24 API25 UI assertion fix
+
+- Inspected failed API25 JUnit artifact 18376270838 and workflow job log for Android CI 53075005778. Exactly one of 10 instrumented tests failed: ExampleInstrumentedTest.hubManagerDestinationsOpenAndReturnWithoutFirebaseConfiguration, line 91, because the expected screen title remained "Knowledge & Memory" while BrainScreen now correctly displays "Knowledge Base & Memory".
+- Updated only the test's expected title; no assertion was removed or bypassed. Commit 556e9fd857f77f932718270487619a0cea4e3929.
+- The parent source SHA 26d6260ace21cbe13de30c5760b080ec39e0fdfe has 172/172 unit/Robolectric PASS, lint PASS, debug APK artifact 18375199662 (32,208,809 bytes), signing fail-closed PASS, Firestore/Gitleaks/SAST/locks/OSV PASS. API25 failed as documented; API24 and API35/Maestro were not accepted from this parent run.
+- New exact-source Android CI 53075782061 and Security 53075782057 were created for 556e9fd857f77f932718270487619a0cea4e3929. They are pending/in progress. Do not mark FP-24 accepted until the corrected source completes all required jobs and reports.

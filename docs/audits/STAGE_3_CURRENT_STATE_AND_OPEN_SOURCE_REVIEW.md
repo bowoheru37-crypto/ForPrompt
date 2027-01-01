@@ -1502,3 +1502,11 @@ This README/Stage3 checkpoint is a snapshot of the source validation SHA and liv
 - Security workflow 53075005749 is not accepted as a whole: Gitleaks passed, the lock job was cancelled by concurrency, and OSV was skipped. Use the embedded jobs in Android CI for exact-source acceptance.
 - Earlier Android run 53074589118 tested parent source SHA 1e614ef506c2fc731a3b00513d47f716391b844d; it does not validate the later sensitive-clipboard call-site correction.
 - Issue #1 remains OPEN; no open PRs. Main unchanged. No branch/file deletion, risk acceptance, production signing or promotion.
+
+
+## 2027-01-01 — API25 instrumentation regression correction
+
+- Android CI 53075005778 was partially green on source SHA 26d6260ace21cbe13de30c5760b080ec39e0fdfe: 172/172 unit/Robolectric tests, lint, debug APK assembly, signing fail-closed, Firestore emulator, Gitleaks, Kotlin/XML SAST, dependency lock reproducibility and OSV passed.
+- API25 instrumented test job 164351298609 failed exactly one of ten tests. The failure is an outdated UI string assertion at ExampleInstrumentedTest.kt:91, expecting "Knowledge & Memory" while the updated Brain screen title is "Knowledge Base & Memory". JUnit artifact 18376270838 confirms 10 tests, 1 failure, 0 errors, 0 skipped.
+- Corrected the expected title only; commit 556e9fd857f77f932718270487619a0cea4e3929. No production code or test coverage was removed.
+- New exact-source Android CI 53075782061 and Security 53075782057 are pending/in progress. Parent run 53075005778 is not accepted as fully green; do not infer API24/API35/Maestro acceptance from unit/lint or earlier SHAs.
