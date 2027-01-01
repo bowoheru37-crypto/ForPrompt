@@ -1414,3 +1414,5 @@ The canonical ledger now consistently defines the six allowed current task statu
 - External blocker: GitHub connector has no repository-secret write capability. An authorized repository administrator must create Actions secret `FIREBASE_GOOGLE_SERVICES_JSON_BASE64` using base64 of the unmodified JSON. Until then CI remains local/offline-compatible and does not test Firebase-enabled runtime.
 - Exact installed APK signing certificate fingerprint has not been verified. Current CI creates an ephemeral debug keystore; register the exact installed APK SHA-1/SHA-256 before accepting Google Sign-In.
 - No claim of live Firebase success, no APK installed on the user's device from this turn, no merge to main, no history rewrite or deletion.
+
+- CI follow-up: GitHub rejected the first workflow revision before creating jobs because the step-level `if` referenced the `secrets` context. Corrected the step to pass the secret through `env` and test its presence in the shell, without exposing its value. Fix commit: `1c6a242d13140f0441d2b33b081891dee111e93e`. New exact-head workflow run must be checked before claiming CI success.
