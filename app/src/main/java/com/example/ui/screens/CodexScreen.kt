@@ -626,7 +626,8 @@ fun CodexScreen(
                                             .clickable {
                                                 viewModel.loadProjectIntoCodex(file)
                                                 showTree = false
-                                            },
+                                            }
+                                            .testTag("codex_project_file_${file.title}"),
                                         shape = RoundedCornerShape(10.dp),
                                         color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
                                         else MaterialTheme.colorScheme.surface,
