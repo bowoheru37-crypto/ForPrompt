@@ -41,7 +41,7 @@ Audio quality, latency, and supported output formats should be validated on the 
 
 | Language/runtime | Implementation | Network requirement |
 |---|---|---|
-| JavaScript / Node-oriented sandbox | Android WebView sandbox | Local execution; network access restricted by sandbox policy |
+| JavaScript WebView sandbox | Android WebView sandbox | Local execution; network access restricted by sandbox policy |
 | WebAssembly | WAT assembler and bounded WASM execution | Local execution |
 | Lua | Pure-Kotlin bounded interpreter | Local execution |
 | Python-Lite | Pure-Kotlin bounded interpreter | Local execution |
