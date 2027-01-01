@@ -34,3 +34,14 @@ Attach redacted Auth event/result screenshots, App Check request/metrics, Firest
 
 ## Result recording
 Record each case, project ID, app identity, source SHA, APK SHA-256, rules revision, timestamps, outcome and artifact hashes in Issue #1. Keep FP-19 BLOCKED_EXTERNAL until Firebase administrator and reviewer confirm the complete live non-production evidence.
+
+## Android configuration and build gate (2027-01-01)
+
+- Canonical Android application ID on both `main` and the integration branch is `com.aistudio.forgestudio.kvrpzx`; keep it unchanged to preserve install/update identity.
+- The Firebase Android config must contain a `client[].client_info.android_client_info.package_name` entry that exactly equals that application ID. Do not edit package names inside a downloaded JSON file.
+- `app/build.gradle.kts` exposes `:app:verifyFirebaseAndroidConfiguration`: an absent file is explicitly treated as local/offline-only; a present file must be valid JSON, include a project ID, and contain the exact Android client.
+- `:app:verifyFirebaseReleaseConfiguration` requires `app/google-services.json` and an exact matching Android client. `preReleaseBuild` depends on this gate, so a release cannot silently ship without Firebase configuration.
+- The Google Services plugin retains WARN for optional debug builds. This is intentional: CI and local-only debug builds remain usable without a project, but the UI must report cloud services as unavailable. A mismatched supplied file fails validation rather than being treated as a network issue.
+- Supply the unmodified Firebase file only through an approved private/ephemeral build path. Do not commit it, place it in public artifacts, or put API keys, service-account credentials or App Check debug tokens in source, logs or issue comments.
+- The supplied operator file was found to register `com.aistudio.apkbuilder.xkvmpt` and `com.aistudio.mungilengine.kxqmzv`, not the Forge Studio application ID. It is therefore not a valid Forge Studio config. The file's project ID must also be explicitly approved by the owner; do not infer project ownership from the JSON.
+- CI/source validation does not prove live Firebase connectivity. Live Auth, App Check, AI Logic and Firestore acceptance remains BLOCKED_EXTERNAL until a matching approved config is installed and tested on the physical device.
