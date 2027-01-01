@@ -262,7 +262,7 @@ jobs:
             # A non-zero Gradle result is expected here. Keep the command in an if-condition
             # so Bash errexit does not terminate before its status and output are inspected.
             if output="$(env -u KEYSTORE_PATH -u STORE_PASSWORD -u KEY_PASSWORD -u KEY_ALIAS ./gradlew --no-daemon --no-configuration-cache "$task" 2>&1)"; then
-              printf '%s\\n' "$output"
+              printf '%s\n' "$output"
               echo "::error::$task unexpectedly succeeded without release signing secrets."
               exit 1
             else
@@ -274,13 +274,13 @@ jobs:
               exit 1
             fi
             if [ "$has_custom_guard" = "true" ]; then
-              if ! printf '%s\\n' "$output" | grep -Fq "$strict_msg"; then
-                printf '%s\\n' "$output"
+              if ! printf '%s\n' "$output" | grep -Fq "$strict_msg"; then
+                printf '%s\n' "$output"
                 echo "::error::$task failed without the expected strict release-signing guard message."
                 exit 1
               fi
-            elif ! printf '%s\\n' "$output" | grep -qiE 'keystore|signing|storePassword|keyPassword'; then
-              printf '%s\\n' "$output"
+            elif ! printf '%s\n' "$output" | grep -qiE 'keystore|signing|storePassword|keyPassword'; then
+              printf '%s\n' "$output"
               echo "::error::$task failed for a reason unrelated to missing release-signing configuration."
               exit 1
             fi
