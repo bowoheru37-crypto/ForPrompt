@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
@@ -33,15 +34,18 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.SwitchAccount
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -51,13 +55,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.example.core.onGoogleSignInClicked
 import com.example.core.signOutUser
 import com.example.data.BrainCategory
@@ -84,18 +91,26 @@ private val ZIP_SLUG_REGEX = Regex("[^a-z0-9]+")
 @Composable
 fun HubScreen(
     viewModel: ForgeViewModel,
-    contentPadding: PaddingValues
+    contentPadding: PaddingValues,
+    onSignedOut: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
-    var user by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var user by remember { mutableStateOf(runCatching { Firebase.auth.currentUser }.getOrNull()) }
+    var showSignOutDialog by remember { mutableStateOf(false) }
+    var isSigningOut by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            user = auth.currentUser
+        val auth = runCatching { Firebase.auth }.getOrNull()
+        if (auth == null) {
+            onDispose { }
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { updatedAuth ->
+                user = updatedAuth.currentUser
+            }
+            auth.addAuthStateListener(listener)
+            onDispose { auth.removeAuthStateListener(listener) }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val darkMode by viewModel.darkMode.collectAsStateWithLifecycle()
@@ -239,21 +254,33 @@ fun HubScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(
-                            Icons.Rounded.AccountCircle,
-                            contentDescription = "Account",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(44.dp)
-                        )
+                        val photoUrl = user?.photoUrl
+                        if (photoUrl != null) {
+                            AsyncImage(
+                                model = photoUrl,
+                                contentDescription = "Google profile photo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                            )
+                        } else {
+                            Icon(
+                                Icons.Rounded.AccountCircle,
+                                contentDescription = "Account",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(44.dp)
+                            )
+                        }
                         Column {
                             Text(
-                                text = user?.displayName ?: "Local Test Mode",
+                                text = user?.displayName?.takeIf { it.isNotBlank() } ?: "Google Account",
                                 style = MaterialTheme.typography.titleMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = user?.email ?: "Sign-in paused · All local features active",
+                                text = user?.email?.takeIf { it.isNotBlank() } ?: "Signed out · Sign in to sync",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -263,14 +290,15 @@ fun HubScreen(
                     }
                     if (user != null) {
                         OutlinedButton(
-                            onClick = { signOutUser(credentialManager, scope) },
+                            onClick = { showSignOutDialog = true },
+                            enabled = !isSigningOut,
                             modifier = Modifier
                                 .height(48.dp)
                                 .testTag("sign_out_button")
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Sign out")
+                            Text(if (isSigningOut) "Leaving…" else "Sign out")
                         }
                     } else {
                         Button(
@@ -290,6 +318,36 @@ fun HubScreen(
                         ) {
                             Text("Sign in")
                         }
+                    }
+                }
+                if (user != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            isSigningOut = true
+                            signOutUser(
+                                credentialManager = credentialManager,
+                                scope = scope,
+                                context = context,
+                                onSignOutComplete = {
+                                    isSigningOut = false
+                                    onSignedOut()
+                                },
+                                onSignOutError = { msg ->
+                                    isSigningOut = false
+                                    viewModel.showToast(msg)
+                                }
+                            )
+                        },
+                        enabled = !isSigningOut,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("switch_account_button")
+                    ) {
+                        Icon(Icons.Rounded.SwitchAccount, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Switch Google account")
                     }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
@@ -456,7 +514,9 @@ fun HubScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        onClick = { exportBackupLauncher.launch("forge-backup.json") },
+                        onClick = {
+                            if (viewModel.canUseSafBundle()) exportBackupLauncher.launch("forge-backup.json")
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -467,7 +527,9 @@ fun HubScreen(
                         Text("Backup JSON")
                     }
                     OutlinedButton(
-                        onClick = { importBackupLauncher.launch(arrayOf("application/json", "text/*")) },
+                        onClick = {
+                            if (viewModel.canUseSafBundle()) importBackupLauncher.launch(arrayOf("application/json", "text/*"))
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -494,8 +556,10 @@ fun HubScreen(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
-                            val name = codexTitle.lowercase().replace(ZIP_SLUG_REGEX, "-").ifBlank { "forge-app" }
-                            exportZipLauncher.launch("$name.zip")
+                            if (viewModel.canUseSafBundle()) {
+                                val name = codexTitle.lowercase().replace(ZIP_SLUG_REGEX, "-").ifBlank { "forge-app" }
+                                exportZipLauncher.launch("$name.zip")
+                            }
                         },
                         modifier = Modifier
                             .weight(1f)
@@ -507,7 +571,9 @@ fun HubScreen(
                         Text("Export ZIP")
                     }
                     OutlinedButton(
-                        onClick = { exportHtmlLauncher.launch("index.html") },
+                        onClick = {
+                            if (viewModel.canUseSafBundle()) exportHtmlLauncher.launch("index.html")
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -549,6 +615,68 @@ fun HubScreen(
                 }
             }
         }
+    }
+
+    if (showSignOutDialog) {
+        val pending = syncStatus.pendingCount
+        AlertDialog(
+            onDismissRequest = { showSignOutDialog = false },
+            title = { Text("Sign out of Forge Studio?") },
+            text = {
+                Text(
+                    if (pending > 0) {
+                        "You have $pending unsynced offline change(s). They remain safely cached on this device under your account UID, or you can sync them before signing out."
+                    } else {
+                        "Your synced projects remain safe in Cloud Firestore. Sign back in anytime with Google."
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showSignOutDialog = false
+                        isSigningOut = true
+                        signOutUser(
+                            credentialManager = credentialManager,
+                            scope = scope,
+                            context = context,
+                            onSignOutComplete = {
+                                isSigningOut = false
+                                onSignedOut()
+                            },
+                            onSignOutError = { msg ->
+                                isSigningOut = false
+                                viewModel.showToast(msg)
+                            }
+                        )
+                    },
+                    modifier = Modifier.testTag("confirm_sign_out_button")
+                ) {
+                    Text("Sign out")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (pending > 0) {
+                        TextButton(
+                            onClick = {
+                                showSignOutDialog = false
+                                viewModel.forceCloudSync()
+                            },
+                            modifier = Modifier.testTag("sync_before_sign_out_button")
+                        ) {
+                            Text("Sync first")
+                        }
+                    }
+                    TextButton(
+                        onClick = { showSignOutDialog = false },
+                        modifier = Modifier.testTag("cancel_sign_out_button")
+                    ) {
+                        Text("Cancel")
+                    }
+                }
+            }
+        )
     }
 }
 

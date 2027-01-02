@@ -32,3 +32,10 @@ The code also declares 25 MiB download, 35 MiB extracted-data, 450-file, 1,500-e
 ## Next action
 
 Add only narrow regression tests where a seam already exists. For disk-full, interrupted extraction and promotion rollback, first introduce a small injectable filesystem/stream seam only if a failing reproducer demonstrates a defect; do not refactor the whole cloner. Keep FP-10 OPEN until each required case has an exact test name, run ID, exact SHA and result.
+
+## Local workspace Pass 30 defect fix & test update — 2027-01-02
+
+- **Defect caught & fixed (`app/src/main/java/com/example/data/github/GitHubRepoCloner.kt`)**: `extractArchiveSafely()` previously ran `stripTopFolder` before checking `..`/`.` segments, allowing `"../outside.txt"` to be stripped into `outside.txt` inside `stagingDir`. Moved the segment filter ahead of `stripTopFolder`.
+- **New passing Robolectric regression (`ArchiveAndVaultRobolectricTest.archiveExtraction_handlesEmptyDuplicatePreStripTraversalAndCancellation`)**: verifies real empty ZIP `(0, 0L)`, byte-patched real duplicate-entry ZIP (`v2` overwrites `v1` deterministically), pre-strip (`../outside.txt`) and post-strip (`repo-main/sub/../../escape.txt`) traversal absence inside both parent and staging dirs, multi-entry cumulative compression-ratio bomb blocking, and cooperative `CancellationException`.
+- Local suite result: **20 suites, 138/138 tests, 0 fail/err/skip**. Still pending for full FP-10 closure: real filesystem disk-full injection (`ENOSPC`) and rollback-failure directory preservation tests on exact pushed GitHub SHA.
+

@@ -58,3 +58,10 @@ app/gradle.lockfile contains 547 versioned module coordinates across application
 5. Re-run lock reproducibility and OSV after any dependency change.
 
 No dependency was added or upgraded. Keep FP-09 OPEN until every npm and Gradle dependency has complete, reviewed license and provenance evidence.
+
+## Local workspace SBOM & Gradle export update — 2027-01-02 (Pass 30)
+
+- Generated genuine machine-readable CycloneDX 1.5 SBOM from live `package-lock.json` (`lockfileVersion: 3`): `docs/audits/sbom-npm-cyclonedx.json` (`451,416` bytes, **646** versioned npm dev/CI components with resolved URLs, SHA-512 hex hashes, purls, and SPDX expressions). Reconfirmed `fuzzy@0.1.3` is the sole lockfile entry omitting structured `license` metadata.
+- Note: `app/gradle.lockfile` is not present in the `main` workspace tree; exported resolved Gradle `releaseRuntimeClasspath` dependency tree instead to `docs/audits/gradle-runtime-dependencies.txt` (`1,308` lines, `98,274` bytes, **262** unique resolved runtime Maven coordinates).
+- FP-09 remains **OPEN** pending POM-level license/NOTICE legal review and an owner decision on committing `app/gradle.lockfile` on `main`.
+

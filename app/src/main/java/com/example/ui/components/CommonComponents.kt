@@ -129,14 +129,19 @@ fun copyTextToClipboard(
 @Composable
 fun AuthScreen(
     onAuthSuccess: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    firebaseConfigured: Boolean = true,
+    isAutoSigningIn: Boolean = false,
+    initialModeSignUp: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    var isSignUpMode by remember(initialModeSignUp) { mutableStateOf(initialModeSignUp) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
+    val busy = isLoading || isAutoSigningIn
     val previewPainter = if (LocalInspectionMode.current) {
         painterResource(R.drawable.img_auth_backdrop)
     } else null
@@ -145,6 +150,7 @@ fun AuthScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .testTag("auth_screen_root")
     ) {
         AsyncImage(
             model = R.drawable.img_auth_backdrop,
@@ -160,8 +166,8 @@ fun AuthScreen(
                 .background(
                     Brush.verticalGradient(
                         0.0f to MaterialTheme.colorScheme.background.copy(alpha = 0.25f),
-                        0.45f to MaterialTheme.colorScheme.background.copy(alpha = 0.55f),
-                        1.0f to MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
+                        0.42f to MaterialTheme.colorScheme.background.copy(alpha = 0.62f),
+                        1.0f to MaterialTheme.colorScheme.background.copy(alpha = 0.97f)
                     )
                 )
         )
@@ -171,7 +177,8 @@ fun AuthScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 28.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 24.dp)
                 .widthIn(max = 520.dp)
                 .align(Alignment.Center),
             verticalArrangement = Arrangement.SpaceBetween,
@@ -184,15 +191,17 @@ fun AuthScreen(
             ) {
                 StatusPill(
                     icon = Icons.Rounded.AutoAwesome,
-                    label = "AI Studio Suite",
+                    label = "Forge Studio",
                     tint = MaterialTheme.colorScheme.primary
                 )
                 StatusPill(
                     icon = Icons.Rounded.CloudDone,
-                    label = "Offline + Cloud",
-                    tint = MaterialTheme.colorScheme.tertiary
+                    label = if (firebaseConfigured) "Cloud Sync Ready" else "Config Missing",
+                    tint = if (firebaseConfigured) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
                 )
             }
+
+            Spacer(modifier = Modifier.height(24.dp))
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -211,22 +220,86 @@ fun AuthScreen(
                         .size(84.dp)
                         .clip(RoundedCornerShape(22.dp))
                 )
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    text = "Forge Studio",
-                    style = MaterialTheme.typography.displaySmall,
+                    text = if (isSignUpMode) "Create your workspace" else "Welcome back",
+                    style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                     textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "One-prompt multimedia, web, game, image, audio & video workspace with Brain memory, Codex editor, GitHub installer, and cloud sync.",
+                    text = if (isSignUpMode) {
+                        "Sign up in one tap with Google. A private Firestore workspace and on-device encrypted vault are created automatically."
+                    } else {
+                        "Sign in with Google to sync projects, Brain memory, Codex files, and connectors securely across sessions."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(20.dp))
+
+                // Login / Sign Up Mode Switcher (both backed by real Google Credential Manager)
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Surface(
+                            onClick = {
+                                isSignUpMode = false
+                                errorMsg = null
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (!isSignUpMode) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("auth_mode_sign_in")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "Log in",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (!isSignUpMode) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (!isSignUpMode) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Surface(
+                            onClick = {
+                                isSignUpMode = true
+                                errorMsg = null
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSignUpMode) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("auth_mode_sign_up")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "Sign up",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (isSignUpMode) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSignUpMode) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -246,23 +319,46 @@ fun AuthScreen(
                             modifier = Modifier.size(22.dp)
                         )
                         Text(
-                            text = "Private per-user Firestore sync & on-device encrypted API key vault. Zero keys exposed.",
+                            text = if (firebaseConfigured) {
+                                "Multi-user Firestore isolation & AES-256 on-device key vault. Raw API keys never leave your device."
+                            } else {
+                                "Firebase configuration was not found in this build. Provide google-services.json before signing in."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 AnimatedVisibility(visible = errorMsg != null) {
-                    Text(
-                        text = errorMsg.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(bottom = 12.dp)
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp)
+                            .testTag("auth_error_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ErrorOutline,
+                                contentDescription = "Sign-in error",
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = errorMsg.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
                 }
 
                 Button(
@@ -286,7 +382,7 @@ fun AuthScreen(
                             }
                         )
                     },
-                    enabled = !isLoading,
+                    enabled = !busy && firebaseConfigured,
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
@@ -297,11 +393,17 @@ fun AuthScreen(
                         .height(54.dp)
                         .testTag("google_sign_in_button")
                 ) {
-                    if (isLoading) {
+                    if (busy) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(22.dp),
                             color = MaterialTheme.colorScheme.onPrimary,
                             strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = if (isAutoSigningIn) "Checking Google session…" else "Connecting…",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
                         )
                     } else {
                         Icon(
@@ -311,16 +413,25 @@ fun AuthScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Sign in with Google",
+                            text = if (isSignUpMode) "Sign up with Google" else "Sign in with Google",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Powered by Google Credential Manager · Offline Room cache stays scoped to your account UID.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
             }
         }
     }
 }
+
 
 @Composable
 fun ForgeCard(
@@ -426,7 +537,8 @@ fun GenOutputPanel(
     state: GenState,
     title: String,
     modifier: Modifier = Modifier,
-    useMonospace: Boolean = false
+    useMonospace: Boolean = false,
+    onDismiss: (() -> Unit)? = null
 ) {
     when (state) {
         is GenState.Idle -> Unit
@@ -477,11 +589,30 @@ fun GenOutputPanel(
                 modifier = modifier,
                 borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
             ) {
-                Text(
-                    text = "$title · Ready",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.tertiary
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "$title · Ready",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (onDismiss != null) {
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.testTag("gen_output_clear_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear output",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(8.dp))
                 Box(
                     modifier = Modifier
@@ -504,6 +635,7 @@ fun GenOutputPanel(
                 borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -516,8 +648,22 @@ fun GenOutputPanel(
                     Text(
                         text = state.message,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1f)
                     )
+                    if (onDismiss != null) {
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.testTag("gen_output_clear_error_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear error",
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
             }
         }

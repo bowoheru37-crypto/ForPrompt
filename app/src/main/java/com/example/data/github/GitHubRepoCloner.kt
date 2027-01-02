@@ -137,6 +137,10 @@ class GitHubRepoCloner(
                     if (normalized.startsWith("/") || DRIVE_PREFIX_REGEX.containsMatchIn(normalized)) {
                         throw SecurityException("Blocked absolute path in archive: $rawName")
                     }
+                    if (normalized.split('/').any { it == ".." || it == "." }) {
+                        entry = zis.nextEntry
+                        continue
+                    }
                     val relative = if (stripTopFolder) {
                         val slashIdx = normalized.indexOf('/')
                         if (slashIdx >= 0 && slashIdx + 1 < normalized.length) {
@@ -149,7 +153,7 @@ class GitHubRepoCloner(
                         normalized
                     }
 
-                    if (relative.isBlank() || relative.split('/').any { it == ".." || it == "." }) {
+                    if (relative.isBlank()) {
                         entry = zis.nextEntry
                         continue
                     }

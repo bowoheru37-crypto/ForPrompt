@@ -210,7 +210,9 @@ fun RuntimeScreen(
             onBack = onBack,
             trailing = {
                 IconButton(
-                    onClick = { uploadLauncher.launch(arrayOf("*/*")) },
+                    onClick = {
+                        if (viewModel.canUseSafBundle()) uploadLauncher.launch(arrayOf("*/*"))
+                    },
                     modifier = Modifier.testTag("runtime_upload_button")
                 ) {
                     Icon(
@@ -219,7 +221,9 @@ fun RuntimeScreen(
                     )
                 }
                 IconButton(
-                    onClick = { exportCodeLauncher.launch("main.${language.extension}") },
+                    onClick = {
+                        if (viewModel.canUseSafBundle()) exportCodeLauncher.launch("main.${language.extension}")
+                    },
                     modifier = Modifier.testTag("runtime_export_button")
                 ) {
                     Icon(
@@ -510,8 +514,10 @@ fun RuntimeScreen(
                             viewModel.showToast("Output copied")
                         },
                         onExport = { text ->
-                            lastOutputText = text
-                            exportOutputLauncher.launch("runtime-output-${language.id}.txt")
+                            if (viewModel.canUseSafBundle()) {
+                                lastOutputText = text
+                                exportOutputLauncher.launch("runtime-output-${language.id}.txt")
+                            }
                         },
                         onAiFix = { errorText ->
                             viewModel.fixRuntimeCodeWithAi(errorText)

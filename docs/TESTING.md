@@ -45,6 +45,12 @@ The workflow currently includes:
 
 A job that is skipped because no applicable tests were detected is not a passing execution of those tests. Always report PASS, FAIL, and SKIP separately.
 
+### Maestro E2E Auth Gate note
+
+The Google Sign-In Auth Gate is enabled at startup (`AuthScreen`, powered by Jetpack Credential Manager).
+- `.maestro/00_auth_gate.yaml` verifies the unauthenticated entry screen (`auth_screen_root`, `auth_mode_sign_in`, `auth_mode_sign_up`, `google_sign_in_button`, and Log in ↔ Sign up mode switching) using `clearState: true`.
+- `.maestro/01_navigation_and_hub.yaml` through `.maestro/05_codex_offline_project_save.yaml` test authenticated workspace screens and therefore require a pre-authenticated Google session on the emulator/device (do not add a production auth bypass).
+
 ## On-device diagnostics
 
 Use Hub → Full On-Device Diagnostics to run the 22-check suite. Save the generated Markdown report for review. The report includes device/runtime details, check results, durations, and diagnostic summaries without API keys, emails, or user documents.

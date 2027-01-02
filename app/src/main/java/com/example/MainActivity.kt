@@ -38,6 +38,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -45,14 +47,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.StudioPreferences
+import com.example.core.attemptAutoSignIn
 import com.example.core.configureAppCheck
+import com.example.core.shouldAttemptAutoSignIn
 import com.example.ui.AppTab
 import com.example.ui.ForgeViewModel
 import com.example.ui.SubScreen
+import com.example.ui.components.AuthScreen
 import com.example.ui.components.WebViewPreviewDialog
 import com.example.ui.screens.BrainScreen
 import com.example.ui.screens.ChatScreen
@@ -96,7 +102,12 @@ private fun ForgeAppRoot() {
             runCatching { FirebaseAuth.getInstance(app) }.getOrNull()
         }
     }
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
     var currentUser by remember(firebaseAuth) { mutableStateOf(firebaseAuth?.currentUser) }
+    var didAttemptAutoSignIn by rememberSaveable { mutableStateOf(false) }
+    var suppressAutoSignInAfterLogout by rememberSaveable { mutableStateOf(false) }
+    var isAutoSigningIn by remember { mutableStateOf(false) }
 
     DisposableEffect(firebaseAuth) {
         val auth = firebaseAuth
@@ -104,32 +115,80 @@ private fun ForgeAppRoot() {
             onDispose { }
         } else {
             val listener = FirebaseAuth.AuthStateListener { updatedAuth ->
-                currentUser = updatedAuth.currentUser
+                val nextUser = updatedAuth.currentUser
+                if (currentUser != null && nextUser == null) {
+                    suppressAutoSignInAfterLogout = true
+                }
+                currentUser = nextUser
             }
             auth.addAuthStateListener(listener)
             onDispose { auth.removeAuthStateListener(listener) }
         }
     }
 
-    // Google Sign-In gate temporarily paused for direct full-feature local testing.
-    // Users can still optionally connect their Google Account inside Hub for cloud sync.
-    val workspaceKey = currentUser?.uid ?: "local_guest"
-    key(workspaceKey) {
-        val workspaceOwner = remember { WorkspaceViewModelStoreOwner() }
-        DisposableEffect(workspaceOwner) {
-            onDispose { workspaceOwner.clear() }
-        }
-        CompositionLocalProvider(LocalViewModelStoreOwner provides workspaceOwner) {
-            val vm: ForgeViewModel = viewModel(
-                factory = ForgeViewModel.provideFactory(context, workspaceKey)
+    LaunchedEffect(firebaseAuth, currentUser?.uid) {
+        if (shouldAttemptAutoSignIn(
+                hasFirebaseAuth = firebaseAuth != null,
+                isSignedIn = currentUser != null,
+                alreadyAttempted = didAttemptAutoSignIn,
+                suppressAfterLogout = suppressAutoSignInAfterLogout
             )
-            ForgeMainShell(viewModel = vm)
+        ) {
+            didAttemptAutoSignIn = true
+            isAutoSigningIn = true
+            attemptAutoSignIn(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = {
+                    isAutoSigningIn = false
+                    currentUser = firebaseAuth?.currentUser
+                },
+                onUnauthenticated = {
+                    isAutoSigningIn = false
+                },
+                scope = scope
+            )
+        }
+    }
+
+    val activeUser = currentUser
+    if (activeUser == null) {
+        AuthScreen(
+            onAuthSuccess = {
+                suppressAutoSignInAfterLogout = false
+                currentUser = firebaseAuth?.currentUser
+            },
+            firebaseConfigured = firebaseAuth != null,
+            isAutoSigningIn = isAutoSigningIn,
+            modifier = Modifier.semantics { testTagsAsResourceId = true }
+        )
+    } else {
+        key(activeUser.uid) {
+            val workspaceOwner = remember { WorkspaceViewModelStoreOwner() }
+            DisposableEffect(workspaceOwner) {
+                onDispose { workspaceOwner.clear() }
+            }
+            CompositionLocalProvider(LocalViewModelStoreOwner provides workspaceOwner) {
+                val vm: ForgeViewModel = viewModel(
+                    factory = ForgeViewModel.provideFactory(context, activeUser.uid)
+                )
+                ForgeMainShell(
+                    viewModel = vm,
+                    onSignedOut = {
+                        suppressAutoSignInAfterLogout = true
+                        currentUser = null
+                    }
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun ForgeMainShell(viewModel: ForgeViewModel) {
+private fun ForgeMainShell(
+    viewModel: ForgeViewModel,
+    onSignedOut: () -> Unit
+) {
     val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
     val subScreen by viewModel.subScreen.collectAsStateWithLifecycle()
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
@@ -253,7 +312,11 @@ private fun ForgeMainShell(viewModel: ForgeViewModel) {
                         AppTab.CHAT -> ChatScreen(viewModel = viewModel, contentPadding = adjustedPadding)
                         AppTab.CREATE -> CreateScreen(viewModel = viewModel, contentPadding = adjustedPadding)
                         AppTab.CODEX -> CodexScreen(viewModel = viewModel, contentPadding = adjustedPadding)
-                        AppTab.HUB -> HubScreen(viewModel = viewModel, contentPadding = adjustedPadding)
+                        AppTab.HUB -> HubScreen(
+                            viewModel = viewModel,
+                            contentPadding = adjustedPadding,
+                            onSignedOut = onSignedOut
+                        )
                     }
                 }
             }

@@ -312,4 +312,138 @@ class ArchiveAndVaultRobolectricTest {
         provider.keys[savedAlias] = savedKey
         assertEquals("sk-ant-keep-me-123", outageVault.getKey("anthropic"))
     }
+
+    @Test
+    fun archiveExtraction_handlesEmptyDuplicatePreStripTraversalAndCancellation() = runTest {
+        val dir = tempDir("zip_edge")
+        try {
+            // 1. Empty valid ZIP archive
+            val emptyZip = File(dir, "empty.zip")
+            ZipOutputStream(FileOutputStream(emptyZip)).use { /* no entries */ }
+            val (emptyCount, emptyBytes) = GitHubRepoCloner.extractArchiveSafely(
+                emptyZip,
+                File(dir, "stage_empty").apply { mkdirs() }
+            )
+            assertEquals(0, emptyCount)
+            assertEquals(0L, emptyBytes)
+
+            // 2. Real duplicate-entry ZIP (byte-patched to bypass ZipOutputStream writer guard)
+            // plus nested traversal before/after top-folder strip
+            val edgeZip = File(dir, "edge.zip")
+            val stageEdge = File(dir, "stage_edge").apply { mkdirs() }
+            createZip(
+                edgeZip,
+                listOf(
+                    "repo-main/a.txt" to "v1".toByteArray(),
+                    "repo-main/b.txt" to "v2".toByteArray(),
+                    "../outside.txt" to "nope".toByteArray(),
+                    "repo-main/sub/../../escape.txt" to "nope".toByteArray()
+                )
+            )
+            // Patch every occurrence of "repo-main/b.txt" -> "repo-main/a.txt" (same length; name bytes are un-CRC'd)
+            val patched = String(edgeZip.readBytes(), Charsets.ISO_8859_1)
+                .replace("repo-main/b.txt", "repo-main/a.txt")
+                .toByteArray(Charsets.ISO_8859_1)
+            edgeZip.writeBytes(patched)
+            val (edgeCount, _) = GitHubRepoCloner.extractArchiveSafely(edgeZip, stageEdge)
+            assertEquals(2, edgeCount)
+            assertEquals("v2", File(stageEdge, "a.txt").readText())
+            assertFalse(File(dir, "outside.txt").exists())
+            assertFalse(File(stageEdge, "outside.txt").exists())
+            assertFalse(File(dir, "escape.txt").exists())
+            assertFalse(File(stageEdge, "escape.txt").exists())
+
+            // 3. Multi-entry expansion ratio bomb (several small entries exceeding cumulative cap)
+            val multiBomb = File(dir, "multi_bomb.zip")
+            val chunk = ByteArray(400 * 1024)
+            createZip(
+                multiBomb,
+                listOf(
+                    "repo-main/p1.bin" to chunk,
+                    "repo-main/p2.bin" to chunk,
+                    "repo-main/p3.bin" to chunk
+                )
+            )
+            val multiRes = runCatching {
+                GitHubRepoCloner.extractArchiveSafely(
+                    archiveFile = multiBomb,
+                    stagingDir = File(dir, "stage_multi").apply { mkdirs() },
+                    maxCompressionRatio = 20L
+                )
+            }
+            assertTrue("Cumulative expansion bomb must be blocked, got $multiRes", multiRes.exceptionOrNull() is SecurityException)
+
+            // 4. Cooperative coroutine cancellation inside extraction loop
+            val cancelledJob = kotlinx.coroutines.Job().apply { cancel() }
+            val cancelRes = runCatching {
+                kotlinx.coroutines.withContext(cancelledJob) {
+                    GitHubRepoCloner.extractArchiveSafely(edgeZip, File(dir, "stage_cancel").apply { mkdirs() })
+                }
+            }
+            assertTrue("Expected CancellationException, got $cancelRes", cancelRes.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun vault_inspectsHealthRejectsCorruptCiphertextBlankInputsAndRollsBackFailedRotationCommit() {
+        val base = ApplicationProvider.getApplicationContext<Context>()
+        val prefName = "forge_key_vault"
+        val prefs = base.getSharedPreferences(prefName, Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+
+        val provider = InMemoryVaultKeyProvider()
+        val vault = SecureKeyStore(base, provider)
+
+        assertFalse(vault.saveKey("   ", "sk-ignored"))
+        assertNull(vault.getKey("   "))
+        assertFalse(vault.removeKey("   "))
+        assertTrue(vault.saveKey("openai", "sk-valid-999999"))
+        assertFalse(vault.rotateKey(""))
+        assertFalse(vault.rotateKey(vault.activeKeyAlias()))
+
+        // Inject malformed non-Base64 & truncated-IV ciphertext entries
+        prefs.edit().putString("k_corrupt", "%%%not-base64%%%").putString("k_short", "AAAA").commit()
+        val health = vault.inspectVaultHealth()
+        assertTrue(health.keyAvailable)
+        assertEquals(3, health.totalEntries)
+        assertEquals(1, health.readableEntries)
+        assertEquals(2, health.unreadableEntries)
+        assertNull(vault.getKey("corrupt"))
+        assertNull(vault.getKey("short"))
+
+        // Saving blank value removes existing key cleanly
+        assertTrue(vault.saveKey("openai", "   "))
+        assertNull(vault.getKey("openai"))
+        assertEquals(2, vault.purgeUnreadableEntries())
+
+        // Failed commit during rotateKey must delete the candidate newAlias and keep active alias intact
+        assertTrue(vault.saveKey("groq", "gsk-keep-after-fail"))
+        val activeBefore = vault.activeKeyAlias()
+        val failCommitPrefs = object : SharedPreferences by prefs {
+            override fun edit(): SharedPreferences.Editor {
+                val delegate = prefs.edit()
+                return object : SharedPreferences.Editor by delegate {
+                    override fun putString(key: String?, value: String?): SharedPreferences.Editor {
+                        delegate.putString(key, value)
+                        return this
+                    }
+                    override fun remove(key: String?): SharedPreferences.Editor {
+                        delegate.remove(key)
+                        return this
+                    }
+                    override fun commit(): Boolean = false
+                }
+            }
+        }
+        val failCommitCtx = object : ContextWrapper(base) {
+            override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = failCommitPrefs
+        }
+        val failRotateVault = SecureKeyStore(failCommitCtx, provider)
+        assertFalse(failRotateVault.rotateKey("forge_studio_vault_key_commit_fail"))
+        assertTrue(provider.deletedAliases.contains("forge_studio_vault_key_commit_fail"))
+        assertEquals(activeBefore, failRotateVault.activeKeyAlias())
+        assertEquals("gsk-keep-after-fail", vault.getKey("groq"))
+    }
 }

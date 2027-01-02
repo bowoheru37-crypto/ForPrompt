@@ -79,7 +79,7 @@ class ForgeRepository(
     private val _syncStatus = MutableStateFlow(
         SyncStatus(
             isCloudConnected = false,
-            lastSyncedLabel = if (auth.currentUser?.uid == userId) "Connecting…" else "Local Test Mode"
+            lastSyncedLabel = if (auth.currentUser?.uid == userId) "Connecting…" else "Signed out"
         )
     )
     val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
@@ -90,7 +90,7 @@ class ForgeRepository(
     private fun requireUserId(): String {
         val current = auth.currentUser?.uid
         if (current.isNullOrBlank() || current != userId) {
-            throw IllegalStateException("Local Test Mode — connect Google account for cloud sync.")
+            throw IllegalStateException("Sign in with Google to sync with cloud.")
         }
         return current
     }
@@ -693,8 +693,8 @@ class ForgeRepository(
             _syncStatus.value = _syncStatus.value.copy(
                 isSyncing = false,
                 isCloudConnected = false,
-                lastSyncedLabel = "Local Test Mode",
-                lastError = "Google Sign-In paused — all data saved locally in Room."
+                lastSyncedLabel = "Signed out",
+                lastError = "Sign in with Google to sync pending local changes."
             )
             return Result.success(0)
         }

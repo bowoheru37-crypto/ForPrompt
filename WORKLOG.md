@@ -1,3 +1,69 @@
+## Pass 31 — Google Sign-In Auth Gate, Login/Signup, Logout & Switch Account — 2027-01-02
+
+- **Auth Gate & Credential Manager (`MainActivity.kt`, `AuthManager.kt`, `CommonComponents.kt`)**:
+  - Re-enabled strict startup Auth Gate (`if (activeUser == null) AuthScreen(...) else key(activeUser.uid) { ... }`), removing the `"local_guest"` bypass completely.
+  - Added **Log in / Sign up** mode toggle (`auth_mode_sign_in`, `auth_mode_sign_up`, `48.dp`) on `AuthScreen` backed solely by real Google Sign-In via Jetpack `CredentialManager` (`GetSignInWithGoogleOption` + `R.string.default_web_client_id`); zero `signInAnonymously()` or `signInWithEmailAndPassword()` references.
+  - Added `shouldAttemptAutoSignIn()` pure guard and `AuthStateListener` signed-in → signed-out transition suppression (`suppressAutoSignInAfterLogout = true`) to prevent post-logout auto-re-login loops (even for already-signed-in launches).
+  - Extracted `extractGoogleIdTokenOrNull()` and hardened `signOutUser()` with optional `context` / `onSignOutError` callbacks under `withContext(NonCancellable)`.
+  - Added `isAutoSigningIn` spinner copy, `firebaseConfigured == false` disabled/warning state, `verticalScroll` for 720p/landscape safety, and `testTagsAsResourceId = true` on `AuthScreen`.
+- **Account UX & lifecycle (`HubScreen.kt`, `ForgeRepository.kt`, `ForgeViewModel.kt`)**:
+  - Rendered Google `photoUrl` via Coil `AsyncImage` (`44.dp` circle) with `AccountCircle` fallback.
+  - Added **Switch Google account** button (`switch_account_button`, `48.dp`) and **Sign out confirmation `AlertDialog`** (`confirm_sign_out_button`, `sync_before_sign_out_button` when `pendingCount > 0`).
+  - Replaced `"Local Test Mode"` strings in `ForgeRepository.kt` with signed-out sync status messages.
+  - Cancelled `musicPlayJob` in `ForgeViewModel.onCleared()` before `audioEngine.release()` to avoid playback/teardown races on sign-out or account switch.
+- **Tests & Maestro (`.maestro/00_auth_gate.yaml`, `AuthAndSessionRobolectricTest.kt`, `docs/TESTING.md`)**:
+  - Added `.maestro/00_auth_gate.yaml` covering clean-launch `AuthScreen` and Log in ↔ Sign up mode toggle, and documented that flows `01–05` now require a pre-authenticated Google session on emulator/device.
+  - Added `AuthAndSessionRobolectricTest.kt` (5 Robolectric + Compose tests covering `shouldAttemptAutoSignIn`, `mapGoogleSignInError`, Log in ↔ Sign up toggle, unconfigured Firebase disabled state, and auto-sign-in progress state).
+- **Verification**:
+  - `./gradlew --no-daemon --continue :app:verifyFirebaseAndroidConfiguration :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` → **PASS** (`BUILD SUCCESSFUL` in 3m 44s, Configuration cache reused; **`21 suites, 143/143 tests, 0 fail/err/skip`**; Lint **`0 errors, 43 warnings`**; `app-debug.apk` `33,170,957 bytes`).
+  - Static checks → `0` hits in `app/src/main/` for `local_guest|Local Test Mode|signInAnonymously|signInWithEmailAndPassword|\.apps\.googleusercontent\.com|DexClassLoader|PathClassLoader|InMemoryDexClassLoader|!!`; `TESTTAGS_STATIC: total=123 unique=123 dups={}`; `MAESTRO_00_IDS` `missing=[]`; `MD_BROKEN_LINKS: 0`.
+- **Minor follow-up**: `AuthAndSessionRobolectricTest.kt:30` emits one deprecation warning for `createComposeRule()` (can migrate to `androidx.compose.ui.test.junit4.v2.createComposeRule` later).
+- **External gates unchanged**: Push Passes 29–31 to GitHub (`main` is `e9b7b93cc9` Run #39 green), live non-prod Firebase Auth/App Check/SHA verification (FP-19), pre-authenticated Maestro runs for `01–05`, physical itel A70 profiling (FP-18), backup-policy owner decision (FP-08), full license review (FP-09), and signed R8 release + branch protection (FP-16/FP-20).
+
+---
+
+## Pass 30 — Live Run #39 green, FP-09 SBOM, FP-10 traversal fix, FP-11/FP-12/FP-16 hardening — 2027-01-02
+
+- **Live GitHub verification**:
+  - `main` HEAD is **`e9b7b93cc9c644f56819f7afb3a0e7cac67cea63`** (Passes 27 & 28 are already live on `main`; Pass 29 & Pass 30 remain local in this workspace).
+  - Run [#39 (`53307747846`)](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/53307747846) on `e9b7b93cc9` finished **`completed / success`** in **30m 10s** (`14:03:29Z → 14:33:39Z`): **6/6 jobs**, **9/9 artifacts** (with SHA-256 digests), **`0` warnings** (down from 6 in Run #38), and only **3 clean KVM TCG `notice` annotations** (API 24, API 25, API 35).
+- **Real defect caught & fixed (`GitHubRepoCloner.kt`, FP-10)**:
+  - `extractArchiveSafely()` stripped the top-level folder *before* filtering `..`/`.` segments, causing `"../outside.txt"` to become staged as `outside.txt` inside `stagingDir` instead of being skipped. Moved the segment check before `stripTopFolder`.
+- **Hardening & provenance added**:
+  - **CI (`.github/workflows/android.yml`)**: Added `persist-credentials: false` on all 4 `actions/checkout` steps.
+  - **FP-09**: Generated live CycloneDX 1.5 SBOM `docs/audits/sbom-npm-cyclonedx.json` (`451,416` bytes, **`646` npm dev/CI components** from `package-lock.json` v3; `fuzzy@0.1.3` missing lock license confirmed) and exported resolved Gradle runtime dependencies `docs/audits/gradle-runtime-dependencies.txt` (`1,308` lines, **`262` unique coordinates**).
+  - **FP-10 / FP-11 (`ArchiveAndVaultRobolectricTest.kt`)**: Added 2 comprehensive Robolectric tests covering empty ZIP, byte-patched real duplicate-entry ZIP, pre/post-strip traversal, multi-entry expansion ratio bomb, cooperative coroutine cancellation, `inspectVaultHealth()`, corrupt/truncated ciphertext, blank input handling, and failed `rotateKey()` commit rollback.
+  - **FP-12 / OkHttp cancellation (`SecurityAndSyncUnitTest.kt`)**: Added 3 JVM tests covering NAT64 `/48`, RFC 2765 translated, discard `100::/64`, and deprecated site-local `fec0::/10`; guarded `OkHttpClient` network-interceptor 302 redirect blocking + response-body close; and `Call.awaitResponse()` cancellation + late response closing.
+  - **FP-16 (`app/proguard-rules.pro`)**: Replaced empty template comments with narrow, evidence-based keep rules (`@JavascriptInterface` for anonymous `ForgeBridge`, `@Keep` Firestore DTOs, Room `RoomDatabase`/`*_Impl`, `SourceFile`/`LineNumberTable` rename). Kept `isMinifyEnabled = false` pending authorized release-signing R8 verification.
+- **Verification**:
+  - `./gradlew --no-daemon --continue :app:verifyFirebaseAndroidConfiguration :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` → **PASS** (`BUILD SUCCESSFUL` in 2m 55s, Configuration cache reused; **`20 suites, 138/138 tests, 0 fail/err/skip`**; Lint **`0 errors, 43 warnings`**; `app-debug.apk` `33,161,318 bytes`).
+  - Release signing fail-closed (`:app:assembleRelease`, `:app:bundleRelease`) → **PASS**.
+  - POSIX helpers (`sh -n` + both tests), `node --check`, `package-lock.json` v3 check, embedded workflow Python `py_compile`, SBOM JSON check, `MD_BROKEN_LINKS: 0`, `MAIN_HYGIENE_HITS: 0`, `UNUSED_DRAWABLES: 0`, `UNUSED_ASSETS: 0`, `BANG_BANG_HITS: []`, `POLICY_HITS: []` → **PASS**.
+- **External gates unchanged**: GitHub push of Pass 29/30, live non-prod Firebase acceptance (FP-19), physical itel A70 profiling (FP-18), backup-policy owner decision (FP-08), full Gradle POM license review (FP-09), signed R8 release + branch protection (FP-16/FP-20) remain `BLOCKED_EXTERNAL` / `OPEN`.
+
+---
+
+## Pass 29 — Activate & wire all 8 core plugins, connectors, and unused ViewModel flows — 2027-01-02
+
+- **Single source of truth (`EcosystemCatalog.kt`)**: Added typed `PLUGIN_*` endpoint constants, `builtInEndpoints`, `isBuiltInEndpoint`, `isPluginEnabledFor` (default-open when unseeded), and `onDevicePluginEndpointFor(languageId)` across all 8 core plugins.
+- **Full runtime plugin enforcement (`ForgeViewModel.kt`, `HubScreen.kt`, `RuntimeScreen.kt`)**:
+  - Wired all 8 core plugins (previously only `tool://auto-brain` was gated): `tool://google-search` (graceful fallback to Balanced mode + notice), `tool://webview-preview`, `tool://auto-brain`, `tool://saf-bundle` (`canUseSafBundle()`), `runtime://local-v8-wasm`, `runtime://local-lua-python-blood-mungil`, `https://wandbox.org` (blocks public fallback only; custom sandbox URLs still run), and `tool://github-cloner`.
+  - Added `checkRuntimePluginGate()` shared across Runtime Lab, `.wasm` binary runner, Codex run, and Codex JS sandbox.
+  - Added `openPluginTarget(endpoint)` routing each core plugin straight to its real subsystem and `enableAllCorePlugins()`.
+  - Routed `fixRuntimeCodeWithAi()` through `runTextPrompt()` + `buildAiContextBlock()` so active custom AI providers and Brain/Skills context work in Runtime Lab AI Fix.
+- **UI & connector integration (`PluginsGitHubScreen.kt`, `CommonComponents.kt`, `SkillsScreen.kt`, `CodexScreen.kt`, `ChatScreen.kt`)**:
+  - Wired `installGitHubRepo(info)` in `RepoState.Loaded` (avoids redundant GitHub API metadata re-fetch).
+  - Replaced misleading webhook trigger on built-in `https://wandbox.org` with real **Open** actions on all 8 built-in plugins; guarded **Add Connector** with `enabled = pluginName.isNotBlank()`; added conditional **Re-enable All Core Plugins** button.
+  - Wired `clearSkillRunState()` to `GenOutputPanel` `onDismiss` in `SkillsScreen.kt` (unique `gen_output_clear_button` / `gen_output_clear_error_button` tags).
+  - Added `Providers` quick chip in `CodexScreen.kt` and active custom provider / Search plugin status badge (tap to open Providers) in `ChatScreen.kt`.
+- **Verification**:
+  - Added `EcosystemIntegrationUnitTest.kt` (5 tests covering endpoint uniqueness, built-in vs webhook separation, default-open toggle gating, runtime mapping, and Brain seed uniqueness).
+  - `./gradlew --no-daemon --continue :app:verifyFirebaseAndroidConfiguration :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` → **PASS** (`BUILD SUCCESSFUL`, Configuration cache reused; **`20 suites, 133/133 tests, 0 fail/err/skip`**; Lint **`0 errors, 43 warnings`**; `app-debug.apk` `33.16 MB`).
+  - Static audit → `BANG_BANG_HITS: []`, `POLICY_HITS: []`, `TESTTAGS_STATIC: total=115 unique=115 dups={}`, `VM_PUBLIC_ZERO_EXT_CALLERS: [('saveCustomSandboxUrl', 1)]` (internal helper called by `saveSandboxConfig`).
+- **External gates unchanged**: Hosted GitHub Actions push, live Firebase Auth/App Check/Firestore Emulator execution, Maestro/emulator UI runs, and physical itel A70 testing remain outside this workspace.
+
+---
+
 ## Pass 28 — Live Run #38 (`53300437091`) audit & CI warning cleanup — 2027-01-02
 
 - Inspected live GitHub Actions run #38 (`53300437091`, SHA `f45b4870e9ec87ccf8519b5a733fca73df23975b`): 6/6 jobs succeeded, 9 artifacts generated.

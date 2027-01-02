@@ -27,3 +27,11 @@ R8 and resource shrinking are not enabled. This is a measurable configuration ga
 5. Run release smoke tests and compare behavior to debug; preserve mapping artifacts securely.
 
 Keep FP-16 OPEN until release shrink and artifact reports are verified on exact SHA.
+
+## Local workspace Pass 30 keep-rules update — 2027-01-02
+
+- Audited all reflection/serialization/Room/WebView entry points in `app/src/main/java` (20 hits: 6 `@Keep` Firestore DTOs, 6 Room `@Entity`, 6 `@Dao`, 1 `@Database`, 1 anonymous `@JavascriptInterface` `ForgeBridge` in `JsWasmSandboxRunner.kt`).
+- Replaced empty template comments in `app/proguard-rules.pro` with narrow, evidence-based keep rules (`SourceFile,LineNumberTable` + `-renamesourcefileattribute SourceFile`, `@android.webkit.JavascriptInterface`, `@androidx.annotation.Keep` DTOs + `@DocumentId`/`@ServerTimestamp`, Room `RoomDatabase`/`*_Impl`, and OkHttp optional warnings).
+- Intentionally kept `isMinifyEnabled = false` in `app/build.gradle.kts` because release builds require owner-controlled signing secrets (`:app:assembleRelease` and `:app:bundleRelease` verified fail-closed).
+- Also noted: `firebase-appcheck-debug` is declared as `implementation` (runtime-gated by `BuildConfig.DEBUG` in `AppCheckInit.kt`); owner may split `src/debug`/`src/release` if stripping debug App Check bytecode from release builds is desired.
+

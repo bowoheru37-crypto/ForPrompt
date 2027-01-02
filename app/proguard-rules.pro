@@ -1,21 +1,37 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Forge Studio (ForPrompt) R8 / ProGuard keep rules.
+# Derived from live source reflection/serialization/Room/WebView audit (FP-16).
+# Broad package-wide `-keep` rules are intentionally avoided to preserve R8 shrinking effectiveness.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Preserve readable stack traces while hiding original source file paths.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Preserve annotations required by Firebase Firestore serialization and WebView JS bridges.
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,JavascriptInterface
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# WebView JavaScript bridge (anonymous ForgeBridge object in JsWasmSandboxRunner).
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+
+# Explicit keep for @Keep-annotated Firestore DTOs (Models.kt) and their fields/constructors.
+-keep @androidx.annotation.Keep class com.example.data.** { *; }
+-keepclassmembers class com.example.data.** {
+    @com.google.firebase.firestore.DocumentId <fields>;
+    @com.google.firebase.firestore.ServerTimestamp <fields>;
+}
+
+# Room KSP-generated database implementations (ForgeDatabase_Impl).
+-keep class * extends androidx.room.RoomDatabase {
+    <init>();
+}
+-keep class com.example.data.local.**_Impl {
+    <init>();
+}
+
+# Suppress noisy optional warning notes from OkHttp/Conscrypt/Coroutines when R8 runs.
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn org.conscrypt.**
+-dontwarn org.openjsse.**
+-dontwarn org.bouncycastle.**

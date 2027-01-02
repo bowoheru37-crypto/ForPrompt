@@ -331,6 +331,7 @@ fun SkillsScreen(
                     state = runState,
                     title = "Pipeline Output",
                     useMonospace = false,
+                    onDismiss = { viewModel.clearSkillRunState() },
                     modifier = Modifier.widthIn(max = 780.dp)
                 )
             }

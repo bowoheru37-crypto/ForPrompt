@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Save
@@ -326,6 +327,12 @@ fun CodexScreen(
                         onClick = { viewModel.openSubScreen(SubScreen.PLUGINS_GITHUB) },
                         label = { Text("GitHub") },
                         leadingIcon = { Icon(Icons.Rounded.Web, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    )
+                    AssistChip(
+                        onClick = { viewModel.openSubScreen(SubScreen.PROVIDERS) },
+                        label = { Text("Providers") },
+                        leadingIcon = { Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        modifier = Modifier.testTag("codex_open_providers_chip")
                     )
                 }
             }

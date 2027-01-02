@@ -31,3 +31,10 @@ These tests do not establish key-loss recovery or deletion-failure behavior.
 ## Next action
 
 Map the existing real Keystore test seam and add a focused fake only if it can preserve the production constructor contract. Do not rewrite existing rotation/backup tests. Keep FP-11 OPEN until key-loss, deletion-failure and restore evidence is recorded against exact SHA and CI run.
+
+## Local workspace Pass 30 test update — 2027-01-02
+
+- Note: `main` already exposes `SecureKeyStore.VaultKeyProvider` as an optional constructor parameter preserving the single-arg `Context` production call site.
+- **New passing Robolectric regression (`ArchiveAndVaultRobolectricTest.vault_inspectsHealthRejectsCorruptCiphertextBlankInputsAndRollsBackFailedRotationCommit`)**: verifies blank `providerId`/alias guards, blank `rawKey` deletion, malformed non-Base64 & truncated-IV ciphertext handling, non-destructive `inspectVaultHealth()` counts, `purgeUnreadableEntries()`, and `rotateKey()` candidate-alias deletion + active-alias preservation when `SharedPreferences.commit()` fails.
+- Local suite result: **20 suites, 138/138 tests, 0 fail/err/skip**. Real Android Keystore invalidation/backup-restore verification on physical hardware (and push to exact GitHub SHA) remains **OPEN / BLOCKED_EXTERNAL**.
+

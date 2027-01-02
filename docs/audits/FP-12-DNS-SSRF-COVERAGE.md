@@ -59,3 +59,12 @@ No production policy code changed. Android CI run `53011767388` is running on th
 - API24 retry job `164187888326` completed SUCCESS. Artifact `18355121257` was downloaded and its JUnit XML inspected: 10 tests, 0 failures, 0 errors, 0 skipped.
 - API25, API35, unit/Robolectric, Maestro, lint/build, Firestore emulator, Gitleaks, Kotlin/XML SAST, dependency-lock validation and OSV also passed in the same run. The two FP-12 unit regressions remain verified (unit report `18347944839`, 167/167).
 - The earlier in-progress API24/full-run notes above are historical and superseded. FP-12 remains IN-PROGRESS only for explicit NAT64/translation-range regression cases and redirect-chain integration proving that every redirect hop is rejected or revalidated. No production endpoint policy change was made in this test batch.
+
+## Local workspace Pass 30 test update — 2027-01-02 (`main` codebase)
+
+- Added 3 JVM tests in `app/src/test/java/com/example/SecurityAndSyncUnitTest.kt` (no production `EndpointPolicy` changes required):
+  1. `endpointPolicy_blocksNat64LocalUseTranslatedDiscardAndSiteLocalIpv6` (`64:ff9b:1::/48`, `::ffff:0:0:0/96`, `100::/64`, `fec0::/10`).
+  2. `guardedHttpClient_networkInterceptorBlocksUnsafeRedirectBeforeConnect` (exercises the actual `EndpointPolicy.createGuardedHttpClient` network interceptor against a 302 redirect to `https://169.254.169.254/latest/meta-data/`, asserting `SecurityException` and closed response body).
+  3. `awaitResponse_cancelsCallOnCoroutineCancellationAndClosesLateResponse` (proves `OkHttpCallExtensions.awaitResponse()` cancels the underlying `Call` immediately on coroutine cancellation and closes any late arriving `Response`).
+- Local suite result: **20 suites, 138/138 tests, 0 fail/err/skip**. Still pending: push to GitHub for hosted CI confirmation on the updated SHA (and optional full multi-hop `MockWebServer` socket test if added later).
+

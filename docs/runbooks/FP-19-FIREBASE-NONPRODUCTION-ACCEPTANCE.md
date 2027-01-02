@@ -55,3 +55,9 @@ Record each case, project ID, app identity, source SHA, APK SHA-256, rules revis
 - The connected GitHub integration does not expose repository-secret write access. The secret must be created by an authorized repository administrator in GitHub Settings → Secrets and variables → Actions. This is an external operator action.
 - Firebase project identity and Android package match are verified; live service enablement, API restrictions, SHA-1/SHA-256 signing certificate registration, OAuth consent, App Check, AI Logic, Firestore and Storage are not proven by JSON validation alone.
 - CI currently creates an ephemeral debug keystore. Google Sign-In acceptance requires registering the SHA-1/SHA-256 of the exact installed APK signing certificate in this Firebase Android app, or using a controlled stable debug signing key. Never register an assumed fingerprint.
+
+## Branch reconciliation note — 2027-01-02 (`main` `e9b7b93cc9`)
+
+- The earlier section above describing `:app:verifyFirebaseReleaseConfiguration` and optional-absent config reflects the `integration/forprompt-comprehensive-audit` branch. On live `main` (`e9b7b93cc9`, Run #39 `53307747846` SUCCESS), `app/build.gradle.kts` defines the strict Configuration-Cache-safe task `:app:verifyFirebaseAndroidConfiguration` (mirroring `.github/scripts/prepare-firebase-android-config.sh`), while `android-verify` allows synthetic stubs solely for fork PRs (`FORPROMPT_ALLOW_FIREBASE_STUB`).
+- Live non-production Auth, App Check, multi-account sync, and Firestore enforcement remain **BLOCKED_EXTERNAL**.
+

@@ -21,16 +21,46 @@ data class EcosystemPluginSeed(
 
 object EcosystemCatalog {
 
+    const val PLUGIN_GOOGLE_SEARCH = "tool://google-search"
+    const val PLUGIN_WEBVIEW_PREVIEW = "tool://webview-preview"
+    const val PLUGIN_AUTO_BRAIN = "tool://auto-brain"
+    const val PLUGIN_SAF_BUNDLE = "tool://saf-bundle"
+    const val PLUGIN_LOCAL_V8_WASM = "runtime://local-v8-wasm"
+    const val PLUGIN_LOCAL_MICRO_ENGINES = "runtime://local-lua-python-blood-mungil"
+    const val PLUGIN_WANDBOX_CLOUD = "https://wandbox.org"
+    const val PLUGIN_GITHUB_CLONER = "tool://github-cloner"
+
     val defaultPlugins: List<EcosystemPluginSeed> = listOf(
-        EcosystemPluginSeed("Search Grounding", "tool://google-search", "Live web grounding for Gemini queries"),
-        EcosystemPluginSeed("WebView Sandbox", "tool://webview-preview", "Instant in-app preview for HTML5 apps & games"),
-        EcosystemPluginSeed("Brain Context", "tool://auto-brain", "Inject enabled Knowledge, Memory & Skills into prompts"),
-        EcosystemPluginSeed("SAF Export", "tool://saf-bundle", "Zero-permission upload/download for HTML, ZIP, PNG, WAV & JSON"),
-        EcosystemPluginSeed("Node.js / WASM Engine", "runtime://local-v8-wasm", "Offline Chromium V8 + Node shims & native WebAssembly runner"),
-        EcosystemPluginSeed("Kotlin Micro-Engines", "runtime://local-lua-python-blood-mungil", "Offline pure-Kotlin Lua 5.x, Python-Lite, Blood effects subset & Mungil ID/EN"),
-        EcosystemPluginSeed("Cloud Compiler Sandbox", "https://wandbox.org", "Real online GCC (C), Go, Rust, CPython, Node & Lua compiler API"),
-        EcosystemPluginSeed("GitHub Repo Cloner", "tool://github-cloner", "Safe ZIP clone (25 MB limit, Zip-Slip protected) into offline browser")
+        EcosystemPluginSeed("Search Grounding", PLUGIN_GOOGLE_SEARCH, "Live web grounding for Gemini queries"),
+        EcosystemPluginSeed("WebView Sandbox", PLUGIN_WEBVIEW_PREVIEW, "Instant in-app preview for HTML5 apps & games"),
+        EcosystemPluginSeed("Brain Context", PLUGIN_AUTO_BRAIN, "Inject enabled Knowledge, Memory & Skills into prompts"),
+        EcosystemPluginSeed("SAF Export", PLUGIN_SAF_BUNDLE, "Zero-permission upload/download for HTML, ZIP, PNG, WAV & JSON"),
+        EcosystemPluginSeed("Node.js / WASM Engine", PLUGIN_LOCAL_V8_WASM, "Offline Chromium V8 + Node shims & native WebAssembly runner"),
+        EcosystemPluginSeed("Kotlin Micro-Engines", PLUGIN_LOCAL_MICRO_ENGINES, "Offline pure-Kotlin Lua 5.x, Python-Lite, Blood effects subset & Mungil ID/EN"),
+        EcosystemPluginSeed("Cloud Compiler Sandbox", PLUGIN_WANDBOX_CLOUD, "Real online GCC (C), Go, Rust, CPython, Node & Lua compiler API"),
+        EcosystemPluginSeed("GitHub Repo Cloner", PLUGIN_GITHUB_CLONER, "Safe ZIP clone (25 MB limit, Zip-Slip protected) into offline browser")
     )
+
+    val builtInEndpoints: Set<String> = defaultPlugins.mapTo(linkedSetOf()) { it.endpoint }
+
+    fun isBuiltInEndpoint(endpoint: String): Boolean = endpoint in builtInEndpoints
+
+    /**
+     * Evaluates whether a plugin endpoint is enabled in [connectors].
+     * Defaults to true when not yet seeded so fresh offline launches remain functional.
+     */
+    fun isPluginEnabledFor(connectors: List<CachedConnectorEntity>, endpoint: String): Boolean {
+        val matches = connectors.filter { it.endpointOrRepo == endpoint }
+        return matches.isEmpty() || matches.any { it.enabled }
+    }
+
+    /**
+     * Maps a runtime language running on-device to the core plugin endpoint that controls it.
+     */
+    fun onDevicePluginEndpointFor(languageId: String): String = when (languageId) {
+        "nodejs", "wasm" -> PLUGIN_LOCAL_V8_WASM
+        else -> PLUGIN_LOCAL_MICRO_ENGINES
+    }
 
     val knowledgePack: List<EcosystemBrainSeed> = listOf(
         EcosystemBrainSeed(

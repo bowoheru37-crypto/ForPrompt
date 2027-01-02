@@ -1,0 +1,23 @@
+appId: com.aistudio.forgestudio.kvrpzx
+name: Auth Gate and Login/Signup Mode Toggle
+---
+- launchApp:
+    clearState: true
+- assertVisible:
+    id: "auth_screen_root"
+- assertVisible:
+    id: "auth_mode_sign_in"
+- assertVisible:
+    id: "auth_mode_sign_up"
+- assertVisible:
+    id: "google_sign_in_button"
+- assertVisible: "Sign in with Google"
+- tapOn:
+    id: "auth_mode_sign_up"
+- assertVisible: "Create your workspace"
+- assertVisible: "Sign up with Google"
+- tapOn:
+    id: "auth_mode_sign_in"
+- assertVisible: "Welcome back"
+- assertVisible: "Sign in with Google"
+- takeScreenshot: 00-auth-gate

@@ -10,6 +10,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,9 +67,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.AiMode
 import com.example.data.BrainCategory
 import com.example.data.CachedMessageEntity
+import com.example.data.ConnectorKind
 import com.example.data.DefaultChatRoles
+import com.example.data.EcosystemCatalog
 import com.example.ui.ForgeViewModel
 import com.example.ui.GenState
+import com.example.ui.SubScreen
 import com.example.ui.isBusy
 import androidx.compose.runtime.rememberCoroutineScope
 import com.example.data.io.WorkspaceBundleIo
@@ -86,6 +90,25 @@ fun ChatScreen(
     val genState by viewModel.chatGenState.collectAsStateWithLifecycle()
     val chatMode by viewModel.chatMode.collectAsStateWithLifecycle()
     val selectedRole by viewModel.selectedRole.collectAsStateWithLifecycle()
+    val activeProviderId by viewModel.activeProviderId.collectAsStateWithLifecycle()
+    val connectors by viewModel.connectors.collectAsStateWithLifecycle()
+
+    val searchPluginEnabled = remember(connectors) {
+        EcosystemCatalog.isPluginEnabledFor(connectors, EcosystemCatalog.PLUGIN_GOOGLE_SEARCH)
+    }
+    val headerModelBadge = remember(activeProviderId, connectors, chatMode, searchPluginEnabled) {
+        if (chatMode == AiMode.SEARCH) {
+            if (searchPluginEnabled) chatMode.modelBadge else "Search plugin off · Balanced"
+        } else {
+            val custom = connectors.firstOrNull {
+                it.id == activeProviderId &&
+                    it.kind == ConnectorKind.PROVIDER.name &&
+                    it.enabled &&
+                    it.modelId.isNotBlank()
+            }
+            if (custom != null) "${custom.name}: ${custom.modelId}" else chatMode.modelBadge
+        }
+    }
 
     var input by remember { mutableStateOf("") }
     var voiceMode by remember { mutableStateOf(false) }
@@ -181,12 +204,21 @@ fun ChatScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { viewModel.openSubScreen(SubScreen.PROVIDERS) }
+                        .testTag("chat_provider_badge")
+                ) {
                     Text("AI Studio Chat", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        text = chatMode.modelBadge,
+                        text = headerModelBadge,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
+                        color = if (chatMode == AiMode.SEARCH && !searchPluginEnabled) {
+                            MaterialTheme.colorScheme.secondary
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {

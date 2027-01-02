@@ -1,7 +1,9 @@
 package com.example
 
 import com.example.data.network.EndpointPolicy
+import com.example.data.network.awaitResponse
 import com.example.data.repository.SnapshotReconciler
+import kotlinx.coroutines.async
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -390,5 +392,100 @@ class SecurityAndSyncUnitTest {
         assertEquals("owner/repo", integrations.normalizeGitHubSlug("https://www.github.com/owner/repo.git"))
         assertEquals("owner/repo", integrations.normalizeGitHubSlug("http://www.github.com/owner/repo"))
         assertEquals("owner/repo", integrations.normalizeGitHubSlug("www.github.com/owner/repo.git"))
+    }
+
+    @Test
+    fun endpointPolicy_blocksNat64LocalUseTranslatedDiscardAndSiteLocalIpv6() {
+        val blocked = listOf(
+            "https://[64:ff9b:1::10.0.0.1]/v1", // NAT64 local-use /48
+            "https://[::ffff:0:10.0.0.1]/v1",   // IPv4-translated RFC 2765
+            "https://[100::1]/v1",              // Discard-only prefix
+            "https://[fec0::1]/v1"              // Deprecated site-local
+        )
+        blocked.forEach { url ->
+            assertFalse("Expected IPv6 range to be blocked: $url", EndpointPolicy.validate(url).isSuccess)
+        }
+    }
+
+    @Test
+    fun guardedHttpClient_networkInterceptorBlocksUnsafeRedirectBeforeConnect() {
+        val client = EndpointPolicy.createGuardedHttpClient(allowStrictLoopback = true)
+        val guardInterceptor = client.networkInterceptors.first()
+        val startReq = okhttp3.Request.Builder().url("https://api.example.com/start").build()
+        val fakeConn = null
+        var closedRedirect = false
+        val fakeRedirectBody = object : okhttp3.ResponseBody() {
+            override fun contentType() = null
+            override fun contentLength() = 0L
+            override fun source() = okio.Buffer()
+            override fun close() { closedRedirect = true }
+        }
+        val redirectResp = okhttp3.Response.Builder()
+            .request(startReq)
+            .protocol(okhttp3.Protocol.HTTP_1_1)
+            .code(302)
+            .message("Found")
+            .header("Location", "https://169.254.169.254/latest/meta-data/")
+            .body(fakeRedirectBody)
+            .build()
+        val chain = object : okhttp3.Interceptor.Chain {
+            override fun request() = startReq
+            override fun proceed(request: okhttp3.Request) = redirectResp
+            override fun connection() = fakeConn
+            override fun call() = error("unused")
+            override fun connectTimeoutMillis() = 1000
+            override fun withConnectTimeout(timeout: Int, unit: java.util.concurrent.TimeUnit) = this
+            override fun readTimeoutMillis() = 1000
+            override fun withReadTimeout(timeout: Int, unit: java.util.concurrent.TimeUnit) = this
+            override fun writeTimeoutMillis() = 1000
+            override fun withWriteTimeout(timeout: Int, unit: java.util.concurrent.TimeUnit) = this
+        }
+        val res = runCatching { guardInterceptor.intercept(chain) }
+        assertTrue("Expected SecurityException on redirect to metadata IP", res.exceptionOrNull() is SecurityException)
+        assertTrue("Blocked redirect response body must be closed", closedRedirect)
+    }
+
+    @Test
+    fun awaitResponse_cancelsCallOnCoroutineCancellationAndClosesLateResponse() = kotlinx.coroutines.test.runTest {
+        var cancelled = false
+        var lateClosed = false
+        var savedCallback: okhttp3.Callback? = null
+        val req = okhttp3.Request.Builder().url("https://api.example.com/ping").build()
+        val fakeCall = object : okhttp3.Call {
+            override fun request() = req
+            override fun execute() = error("must use enqueue")
+            override fun enqueue(responseCallback: okhttp3.Callback) {
+                savedCallback = responseCallback
+            }
+            override fun cancel() { cancelled = true }
+            override fun isExecuted() = savedCallback != null
+            override fun isCanceled() = cancelled
+            override fun timeout() = okio.Timeout.NONE
+            override fun clone() = this
+        }
+
+        val deferred = async {
+            fakeCall.awaitResponse()
+        }
+        testScheduler.runCurrent()
+        deferred.cancel()
+        testScheduler.runCurrent()
+        assertTrue("Underlying OkHttp call must be cancelled", cancelled)
+
+        val lateBody = object : okhttp3.ResponseBody() {
+            override fun contentType() = null
+            override fun contentLength() = 0L
+            override fun source() = okio.Buffer()
+            override fun close() { lateClosed = true }
+        }
+        val lateResponse = okhttp3.Response.Builder()
+            .request(req)
+            .protocol(okhttp3.Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .body(lateBody)
+            .build()
+        savedCallback?.onResponse(fakeCall, lateResponse)
+        assertTrue("Late response arriving after cancellation must be closed", lateClosed)
     }
 }

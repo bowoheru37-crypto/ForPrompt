@@ -1,3 +1,46 @@
+## Pass 31 — Google Sign-In Auth Gate, Login/Signup, Logout & Switch Account — 2027-01-02
+
+- **Implemented locally**: Re-enabled strict Google Sign-In Auth Gate via Jetpack `CredentialManager` (`MainActivity.kt`, `AuthManager.kt`, `CommonComponents.kt`) with zero `"local_guest"` bypass, zero `signInAnonymously()` / `signInWithEmailAndPassword()`, **Log in / Sign up** mode toggle, post-logout auto-sign-in loop prevention (including `AuthStateListener` signed-in → signed-out guard), Google avatar + **Switch Google account** + pending-sync sign-out `AlertDialog` (`HubScreen.kt`), signed-out status copy (`ForgeRepository.kt`), and `musicPlayJob?.cancel()` teardown safety (`ForgeViewModel.kt`).
+- **Tests & E2E docs**: Added `AuthAndSessionRobolectricTest.kt` (+5 tests), `.maestro/00_auth_gate.yaml`, and Auth Gate precondition note for `.maestro/01–05` in `docs/TESTING.md`.
+- **Verified locally (2027-01-02)**:
+  - `./gradlew --no-daemon --continue :app:verifyFirebaseAndroidConfiguration :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` → **PASS** (`BUILD SUCCESSFUL` in 3m 44s; **`21 suites, 143/143 tests, 0 fail/err/skip`**; Lint **`0 errors, 43 warnings`**; `app-debug.apk` `33,170,957 bytes`).
+  - Static policy/hygiene → `0` forbidden auth/DCL/`!!`/`local_guest`/`Local Test Mode` hits in `app/src/main/`; `TESTTAGS_STATIC: total=123 unique=123 dups={}`; `MAESTRO_00_IDS` `missing=[]`; `MD_BROKEN_LINKS: 0`.
+- **External gates unchanged**: Local workspace has no `.git`/push credentials (`main` HEAD remains `e9b7b93cc9` Run #39 green). Maestro `01–05` require a pre-authenticated Google session under the active Auth Gate; live Firebase Auth/App Check (FP-19), physical itel A70 (FP-18), FP-08, FP-09, and FP-16/FP-20 remain `BLOCKED_EXTERNAL` / `OPEN`.
+
+---
+
+## Pass 30 — Live Run #39 verification & FP-09/10/11/12/16 hardening — 2027-01-02
+
+- **Live `main` checkpoint**: `e9b7b93cc9c644f56819f7afb3a0e7cac67cea63` (`push_at: 2027-01-02T14:03:27Z`); Run [#39 (`53307747846`)](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/53307747846) **`completed / success`** (6/6 jobs, 9/9 artifacts, **0 warnings**, 3 KVM TCG notices; 30m 10s). Pass 29 & Pass 30 changes are local-only in this workspace (no `.git`/push credentials).
+- **Closed local defects & artifacts**:
+  - `GitHubRepoCloner.kt`: Fixed pre-strip traversal segment bug (`../outside.txt` was previously stripped to `outside.txt` inside `stagingDir`).
+  - `.github/workflows/android.yml`: Added `persist-credentials: false` on all 4 `actions/checkout` steps.
+  - `docs/audits/sbom-npm-cyclonedx.json` (`646` npm dev/CI components) + `docs/audits/gradle-runtime-dependencies.txt` (`262` resolved release runtime Maven coordinates).
+  - `app/proguard-rules.pro`: Minimal, evidence-based R8 keep rules (`@JavascriptInterface`, `@Keep` DTOs, Room DB/Impl, line-number preservation with renamed source file). `isMinifyEnabled = false` intentionally retained until release-signing R8 smoke testing can run.
+  - Added 5 regression tests (`ArchiveAndVaultRobolectricTest.kt` +2, `SecurityAndSyncUnitTest.kt` +3) covering adversarial ZIP edge cases, vault health/corruption/rotation rollback, IPv6 NAT64/RFC2765/discard/site-local, redirect-interceptor blocking, and `Call.awaitResponse()` cancellation.
+  - Updated `FP-09`, `FP-10`, `FP-11`, `FP-12`, `FP-16`, and `FP-19` docs with exact local evidence & drift corrections.
+- **Verified locally (2027-01-02)**:
+  - `./gradlew --no-daemon --continue :app:verifyFirebaseAndroidConfiguration :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` → **PASS** (`20 suites, 138/138 tests, 0 fail/err/skip`, Lint `0 errors, 43 warnings`, `app-debug.apk` `33,161,318 bytes`).
+  - Fail-closed release signing guard (`:app:assembleRelease`, `:app:bundleRelease`), POSIX helpers, `node --check`, `package-lock.json` v3, `py_compile`, SBOM JSON, `MD_BROKEN_LINKS: 0`, `MAIN_HYGIENE_HITS: 0`, `UNUSED_DRAWABLES: 0`, `UNUSED_ASSETS: 0`, `BANG_BANG_HITS: []`, `POLICY_HITS: []` → **PASS**.
+- **Unverified external gates**: Push to GitHub, live Firebase non-prod acceptance (FP-19), physical itel A70 profiling (FP-18), backup-policy owner decision (FP-08), full legal license review of 262 Gradle + 646 npm coords (FP-09), signed R8 release + branch protection (FP-16/FP-20).
+
+---
+
+## Pass 29 — Full plugin, connector & feature wiring reconciliation — 2027-01-02
+
+- **Closed gaps**:
+  - All 8 core plugins in `EcosystemCatalog.defaultPlugins` are now typed constants (`PLUGIN_*`) and genuinely enforced at runtime via `EcosystemCatalog.isPluginEnabledFor` / `checkRuntimePluginGate` / `canUseSafBundle` / `openPreview` / `sendChatMessage` / `fetchGitHubRepo` / `cloneGitHubRepo` (default-open when unseeded so fresh offline launches work seamlessly).
+  - Previously disconnected ViewModel entry points (`clearSkillRunState`, `installGitHubRepo`) are now wired directly into `SkillsScreen.kt` (via `GenOutputPanel` `onDismiss`) and `PluginsGitHubScreen.kt` (`RepoState.Loaded`, eliminating redundant GitHub metadata re-fetch). Only `saveCustomSandboxUrl` has 0 external callers because it is used internally by `saveSandboxConfig`.
+  - `PluginsGitHubScreen.kt` now shows real **Open** actions for all 8 built-in plugins (routing to Chat Search, Web/Game Lab, Brain, Hub, Runtime Lab Node/Lua/Rust-Cloud, or Installer tab), restricts webhook triggers to custom non-built-in `http(s)` plugins (no longer `https://wandbox.org`), guards **Add Connector** against blank names, and shows **Re-enable All Core Plugins** when any core plugin is off.
+  - `fixRuntimeCodeWithAi()` now runs through `runTextPrompt()` + `buildAiContextBlock()` (honoring active custom AI providers & Brain/Skills context).
+  - `CodexScreen.kt` gained the `Providers` quick chip; `ChatScreen.kt` header now displays active custom provider or Search-plugin-off fallback and taps straight into `Providers`.
+- **Verified locally (2027-01-02)**:
+  - `./gradlew --no-daemon --continue :app:verifyFirebaseAndroidConfiguration :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` → **PASS** (`BUILD SUCCESSFUL`, Configuration cache reused; **`20 suites, 133/133 tests, 0 fail/err/skip`** including new `EcosystemIntegrationUnitTest.kt`; Lint **`0 errors, 43 warnings`**; `app-debug.apk` `33,161,318 bytes`).
+  - Static checks → `BANG_BANG_HITS: []`, `POLICY_HITS: []`, `TESTTAGS_STATIC: total=115 unique=115 dups={}`, `MAESTRO_MISSING_IDS` only the dynamic regex pattern in `05_codex_offline_project_save.yaml`.
+- **Unverified external gates**: Push to GitHub Actions, live Firebase Auth/Google Sign-In/App Check, Firestore Emulator cloud integration, Android emulator/Maestro E2E, and physical itel A70 profiling.
+
+---
+
 ## Pass 28 — Live Run #38 (`53300437091`) annotation audit & CI polish — 2027-01-02
 
 - **Live read-only inspection** of [run #38](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/53300437091) (`push` on `main`, SHA `f45b4870e9ec87ccf8519b5a733fca73df23975b`): **6/6 jobs succeeded** (`9` artifacts produced, including `firestore-rules-test-log` and `qa-evidence-report`), with **4 distinct annotation classes**:

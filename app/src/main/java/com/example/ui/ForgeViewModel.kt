@@ -474,8 +474,65 @@ class ForgeViewModel(
     fun setChatRole(role: ChatRolePreset) { _selectedRole.value = role }
     fun consumeToast() { _toastMessage.value = null }
     fun showToast(msg: String) { _toastMessage.value = msg }
-    fun openPreview(title: String, html: String) { _previewHtml.value = title to html }
+    fun openPreview(title: String, html: String) {
+        if (!isPluginEnabled(EcosystemCatalog.PLUGIN_WEBVIEW_PREVIEW)) {
+            _toastMessage.value = "WebView Sandbox plugin is disabled. Re-enable it in Plugins."
+            return
+        }
+        _previewHtml.value = title to html
+    }
     fun closePreview() { _previewHtml.value = null }
+
+    fun canUseSafBundle(): Boolean {
+        if (!isPluginEnabled(EcosystemCatalog.PLUGIN_SAF_BUNDLE)) {
+            _toastMessage.value = "SAF Export plugin is disabled. Re-enable it in Plugins."
+            return false
+        }
+        return true
+    }
+
+    fun openPluginTarget(endpoint: String) {
+        when (endpoint) {
+            EcosystemCatalog.PLUGIN_GOOGLE_SEARCH -> {
+                _chatMode.value = AiMode.SEARCH
+                navigateToTab(AppTab.CHAT)
+            }
+            EcosystemCatalog.PLUGIN_WEBVIEW_PREVIEW -> navigateToTab(AppTab.CREATE, 1)
+            EcosystemCatalog.PLUGIN_AUTO_BRAIN -> openSubScreen(SubScreen.BRAIN)
+            EcosystemCatalog.PLUGIN_SAF_BUNDLE -> navigateToTab(AppTab.HUB)
+            EcosystemCatalog.PLUGIN_LOCAL_V8_WASM -> {
+                selectRuntimeLanguage(RuntimeLanguage.NODE_JS)
+                openSubScreen(SubScreen.RUNTIME)
+            }
+            EcosystemCatalog.PLUGIN_LOCAL_MICRO_ENGINES -> {
+                selectRuntimeLanguage(RuntimeLanguage.LUA)
+                openSubScreen(SubScreen.RUNTIME)
+            }
+            EcosystemCatalog.PLUGIN_WANDBOX_CLOUD -> {
+                selectRuntimeLanguage(RuntimeLanguage.RUST)
+                setRuntimeMode(ExecutionMode.CLOUD_SANDBOX)
+                openSubScreen(SubScreen.RUNTIME)
+            }
+            EcosystemCatalog.PLUGIN_GITHUB_CLONER -> openSubScreen(SubScreen.PLUGINS_GITHUB)
+        }
+    }
+
+    fun enableAllCorePlugins() {
+        viewModelScope.launch {
+            var enabledCount = 0
+            connectors.value.filter { !it.enabled && EcosystemCatalog.isBuiltInEndpoint(it.endpointOrRepo) }.forEach { item ->
+                repository.toggleConnector(item)
+                enabledCount++
+            }
+            val existingEndpoints = connectors.value.map { it.endpointOrRepo }.toSet()
+            repository.seedDefaultPluginsIfNeeded(existingEndpoints)
+            _toastMessage.value = if (enabledCount > 0) {
+                "Re-enabled $enabledCount core plugin(s)"
+            } else {
+                "All core plugins are already active"
+            }
+        }
+    }
 
     fun setVisualTier(tier: VisualTier) {
         viewModelScope.launch {
@@ -523,7 +580,7 @@ class ForgeViewModel(
         if (pinned.isNotBlank()) {
             append("\n[User Custom Instruction]\n$pinned\n")
         }
-        if (isPluginEnabled("tool://auto-brain")) {
+        if (isPluginEnabled(EcosystemCatalog.PLUGIN_AUTO_BRAIN)) {
             append(gemini.buildBrainInjection(brainItems.value, query = query))
         }
         if (includeVisualRuntime && VisualLexiconEngine.terms.isNotEmpty()) {
@@ -743,10 +800,16 @@ class ForgeViewModel(
                     text(msg.text.take(2000))
                 }
             }
-            val customProvider = if (attachmentUri == null && mode != AiMode.SEARCH) {
+            val effectiveMode = if (mode == AiMode.SEARCH && !isPluginEnabled(EcosystemCatalog.PLUGIN_GOOGLE_SEARCH)) {
+                _toastMessage.value = "Search Grounding plugin disabled — answering with Balanced mode"
+                AiMode.BALANCED
+            } else {
+                mode
+            }
+            val customProvider = if (attachmentUri == null && effectiveMode != AiMode.SEARCH) {
                 resolveActiveProvider()
             } else null
-            val activeBadge = customProvider?.modelBadge ?: mode.modelBadge
+            val activeBadge = customProvider?.modelBadge ?: effectiveMode.modelBadge
 
             repository.saveMessage(
                 role = "user",
@@ -784,7 +847,7 @@ class ForgeViewModel(
                     }
 
                     gemini.streamConversation(
-                        mode = mode,
+                        mode = effectiveMode,
                         systemRole = sysRole,
                         history = history,
                         prompt = promptText,
@@ -1510,6 +1573,11 @@ class ForgeViewModel(
         val stdin = _runtimeStdin.value
         val mode = _runtimeMode.value
         val customUrl = customSandboxUrl.value
+        val gateError = checkRuntimePluginGate(lang, mode, customUrl)
+        if (gateError != null) {
+            _runtimeState.value = RuntimeRunState.Done(gateError)
+            return
+        }
         viewModelScope.launch {
             _runtimeState.value = RuntimeRunState.Running(lang)
             val apiKey = withContext(Dispatchers.IO) { keyStore.getKey("custom_sandbox") }
@@ -1527,6 +1595,11 @@ class ForgeViewModel(
 
     fun runWasmBinaryUri(uri: Uri) {
         if (_runtimeState.value is RuntimeRunState.Running) return
+        val gateError = checkRuntimePluginGate(RuntimeLanguage.WASM, ExecutionMode.ON_DEVICE, "")
+        if (gateError != null) {
+            _runtimeState.value = RuntimeRunState.Done(gateError)
+            return
+        }
         viewModelScope.launch {
             _runtimeLanguage.value = RuntimeLanguage.WASM
             _runtimeState.value = RuntimeRunState.Running(RuntimeLanguage.WASM)
@@ -1577,6 +1650,13 @@ class ForgeViewModel(
         if (_codexRunState.value is RuntimeRunState.Running) return
         val code = _codexCode.value
         val customUrl = customSandboxUrl.value
+        val mode = _runtimeMode.value
+        val gateError = checkRuntimePluginGate(lang, mode, customUrl)
+        if (gateError != null) {
+            _codexRunState.value = RuntimeRunState.Done(gateError)
+            recordCodexRun(lang.extension.uppercase(), gateError)
+            return
+        }
         codexRunJob = viewModelScope.launch {
             _codexRunState.value = RuntimeRunState.Running(lang)
             try {
@@ -1584,7 +1664,7 @@ class ForgeViewModel(
                 val res = runtimeEngine.execute(
                     language = lang,
                     code = code,
-                    mode = _runtimeMode.value,
+                    mode = mode,
                     customSandboxUrl = customUrl,
                     sandboxApiKey = apiKey
                 )
@@ -1598,6 +1678,12 @@ class ForgeViewModel(
 
     fun runCodexJsSandbox(stdin: String = "", probeExpr: String = "") {
         if (_codexRunState.value is RuntimeRunState.Running) return
+        val gateError = checkRuntimePluginGate(RuntimeLanguage.NODE_JS, ExecutionMode.ON_DEVICE, "")
+        if (gateError != null) {
+            _codexRunState.value = RuntimeRunState.Done(gateError)
+            recordCodexRun("JS", gateError)
+            return
+        }
         val title = _codexTitle.value
         val rawCode = _codexCode.value
         val isHtml = detectCodeLanguage(title, rawCode) == "html"
@@ -1714,8 +1800,9 @@ class ForgeViewModel(
         viewModelScope.launch {
             _runtimeState.value = RuntimeRunState.Running(lang)
             try {
-                val prompt = "Fix this ${lang.label} code so it runs cleanly with zero errors. Return ONLY the corrected source code (no markdown explanation):\nError:\n$errorMessage\n\nCode:\n$src"
-                val raw = gemini.streamPrompt(prompt) {}
+                val ctx = buildAiContextBlock(includeVisualRuntime = false, query = src.take(200))
+                val prompt = "Fix this ${lang.label} code so it runs cleanly with zero errors. Return ONLY the corrected source code (no markdown explanation):$ctx\n\nError:\n$errorMessage\n\nCode:\n$src"
+                val (raw, _) = runTextPrompt(prompt) {}
                 val cleaned = DeployTemplates.extractCodeBlock(raw)
                 if (cleaned.isNotBlank()) {
                     _runtimeCode.value = cleaned
@@ -2151,6 +2238,10 @@ class ForgeViewModel(
 
     fun fetchGitHubRepo(input: String) {
         if (input.isBlank()) return
+        if (!isPluginEnabled(EcosystemCatalog.PLUGIN_GITHUB_CLONER)) {
+            _repoState.value = RepoState.Error("GitHub Repo Cloner plugin is disabled. Re-enable it in Plugins.")
+            return
+        }
         viewModelScope.launch {
             _repoState.value = RepoState.Loading
             val result = integrations.fetchGitHubRepo(input)
@@ -2167,6 +2258,10 @@ class ForgeViewModel(
     }
 
     fun cloneGitHubRepo(rawInput: String, branchOverride: String? = null, knownInfo: GitHubRepoInfo? = null) {
+        if (!isPluginEnabled(EcosystemCatalog.PLUGIN_GITHUB_CLONER)) {
+            _cloneState.value = CloneState.Error("GitHub Repo Cloner plugin is disabled. Re-enable it in Plugins.")
+            return
+        }
         val slug = integrations.normalizeGitHubSlug(rawInput)
         if (!slug.contains("/")) {
             _cloneState.value = CloneState.Error("Enter owner/repo or a full GitHub URL.")
@@ -2295,9 +2390,55 @@ class ForgeViewModel(
         }
     }
 
-    private fun isPluginEnabled(endpoint: String): Boolean {
-        val matches = connectors.value.filter { it.endpointOrRepo == endpoint }
-        return matches.isEmpty() || matches.any { it.enabled }
+    private fun isPluginEnabled(endpoint: String): Boolean =
+        EcosystemCatalog.isPluginEnabledFor(connectors.value, endpoint)
+
+    private fun checkRuntimePluginGate(
+        language: RuntimeLanguage,
+        mode: ExecutionMode,
+        customSandboxUrl: String
+    ): ExecutionResult? {
+        val useCloud = when (mode) {
+            ExecutionMode.ON_DEVICE -> false
+            ExecutionMode.CLOUD_SANDBOX -> language != RuntimeLanguage.WASM &&
+                language != RuntimeLanguage.BLOOD &&
+                language != RuntimeLanguage.MUNGIL
+            ExecutionMode.AUTO -> !language.supportsOnDevice
+        }
+        if (useCloud) {
+            if (customSandboxUrl.isBlank() && !isPluginEnabled(EcosystemCatalog.PLUGIN_WANDBOX_CLOUD)) {
+                return ExecutionResult(
+                    language = language,
+                    modeUsed = "PLUGIN OFF",
+                    compilerName = "Cloud Compiler Sandbox",
+                    stdout = "",
+                    stderr = "Cloud Compiler Sandbox plugin is disabled. Re-enable it in Plugins & GitHub or configure a custom sandbox URL.",
+                    exitCode = 126,
+                    elapsedMs = 0L,
+                    ok = false
+                )
+            }
+            return null
+        }
+        val endpoint = EcosystemCatalog.onDevicePluginEndpointFor(language.id)
+        if (!isPluginEnabled(endpoint)) {
+            val pluginLabel = if (endpoint == EcosystemCatalog.PLUGIN_LOCAL_V8_WASM) {
+                "Node.js / WASM Engine"
+            } else {
+                "Kotlin Micro-Engines"
+            }
+            return ExecutionResult(
+                language = language,
+                modeUsed = "PLUGIN OFF",
+                compilerName = pluginLabel,
+                stdout = "",
+                stderr = "$pluginLabel plugin is disabled. Re-enable it in Plugins & GitHub to execute ${language.label} offline.",
+                exitCode = 126,
+                elapsedMs = 0L,
+                ok = false
+            )
+        }
+        return null
     }
 
     private suspend fun loadScaledBitmap(uri: Uri): Bitmap = withContext(Dispatchers.IO) {
@@ -2370,6 +2511,7 @@ class ForgeViewModel(
             runCatching { connectivityManager?.unregisterNetworkCallback(cb) }
         }
         networkCallback = null
+        musicPlayJob?.cancel()
         audioEngine.release()
         super.onCleared()
     }

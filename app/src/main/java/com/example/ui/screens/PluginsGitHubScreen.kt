@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -65,6 +66,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.ClonedFileEntry
 import com.example.data.ClonedRepoSummary
 import com.example.data.ConnectorKind
+import com.example.data.EcosystemCatalog
+import com.example.data.GitHubRepoInfo
 import com.example.data.runtime.RuntimeLanguage
 import com.example.ui.CloneState
 import com.example.ui.ForgeViewModel
@@ -160,6 +163,7 @@ fun PluginsGitHubScreen(
                 onClone = { url, branch ->
                     viewModel.cloneGitHubRepo(url, branch)
                 },
+                onInstallInfo = { info -> viewModel.installGitHubRepo(info) },
                 onBrowseCloned = { selectedTab = 1 }
             )
             1 -> ClonedFilesTab(
@@ -186,8 +190,16 @@ fun PluginsGitHubScreen(
                 },
                 onToggle = { viewModel.toggleConnector(it) },
                 onTrigger = { viewModel.triggerWebhook(it) },
+                onOpenBuiltIn = { endpoint ->
+                    if (endpoint == EcosystemCatalog.PLUGIN_GITHUB_CLONER) {
+                        selectedTab = 0
+                    } else {
+                        viewModel.openPluginTarget(endpoint)
+                    }
+                },
                 onDelete = { viewModel.deleteConnector(it) },
-                onInstallCorePlugins = { viewModel.installFullEcosystemPack() }
+                onInstallCorePlugins = { viewModel.installFullEcosystemPack() },
+                onEnableAllCorePlugins = { viewModel.enableAllCorePlugins() }
             )
         }
     }
@@ -266,6 +278,7 @@ private fun InstallerTab(
     cloneState: CloneState,
     onInspect: () -> Unit,
     onClone: (String, String?) -> Unit,
+    onInstallInfo: (GitHubRepoInfo) -> Unit,
     onBrowseCloned: () -> Unit
 ) {
     LazyColumn(
@@ -442,7 +455,7 @@ private fun InstallerTab(
                             Spacer(modifier = Modifier.height(10.dp))
                         }
                         Button(
-                            onClick = { onClone(info.fullName, info.defaultBranch) },
+                            onClick = { onInstallInfo(info) },
                             enabled = cloneState !is CloneState.Cloning,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -618,9 +631,14 @@ private fun PluginsTab(
     onAdd: () -> Unit,
     onToggle: (com.example.data.CachedConnectorEntity) -> Unit,
     onTrigger: (com.example.data.CachedConnectorEntity) -> Unit,
+    onOpenBuiltIn: (String) -> Unit,
     onDelete: (com.example.data.CachedConnectorEntity) -> Unit,
-    onInstallCorePlugins: () -> Unit
+    onInstallCorePlugins: () -> Unit,
+    onEnableAllCorePlugins: () -> Unit
 ) {
+    val hasDisabledCore = remember(plugins) {
+        plugins.any { !it.enabled && EcosystemCatalog.isBuiltInEndpoint(it.endpointOrRepo) }
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -653,9 +671,11 @@ private fun PluginsTab(
                 ) {
                     Button(
                         onClick = onAdd,
+                        enabled = pluginName.isNotBlank(),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
+                            .testTag("plugins_add_connector_button")
                     ) {
                         Icon(Icons.Rounded.Extension, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -668,6 +688,18 @@ private fun PluginsTab(
                             .testTag("plugins_install_core_button")
                     ) {
                         Text("Core Pack")
+                    }
+                }
+                if (hasDisabledCore) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onEnableAllCorePlugins,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("plugins_enable_all_button")
+                    ) {
+                        Text("Re-enable All Core Plugins")
                     }
                 }
             }
@@ -701,7 +733,11 @@ private fun PluginsTab(
                             )
                         }
                         Switch(checked = item.enabled, onCheckedChange = { onToggle(item) })
-                        if (item.endpointOrRepo.startsWith("http")) {
+                        if (EcosystemCatalog.isBuiltInEndpoint(item.endpointOrRepo)) {
+                            IconButton(onClick = { onOpenBuiltIn(item.endpointOrRepo) }) {
+                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open ${item.name}")
+                            }
+                        } else if (item.endpointOrRepo.startsWith("http")) {
                             IconButton(onClick = { onTrigger(item) }) {
                                 Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Trigger webhook")
                             }
