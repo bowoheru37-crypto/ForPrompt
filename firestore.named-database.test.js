@@ -94,46 +94,113 @@ after(async () => {
   await Promise.all([...apps].map((app) => deleteApp(app)));
 });
 
-test("Android named Firestore database enforces owner isolation and document rules", async () => {
+test("Android named Firestore database enforces owner isolation across all five app data families", async () => {
   const anonymousDb = createNamedDatabaseContext(null);
   const aliceDb = createNamedDatabaseContext("alice_123");
   const bobDb = createNamedDatabaseContext("bob_456");
-  const projectId = `named_rules_${process.pid}_${Date.now()}`;
-  const path = `users/alice_123/projects/${projectId}`;
-  const aliceRef = doc(aliceDb, path);
-  const anonymousCollection = collection(anonymousDb, "users/alice_123/projects");
-  const bobRef = doc(bobDb, path);
+  const suffix = `${process.pid}_${Date.now()}`;
   const createdAt = new Date(Date.now() - 5_000);
+  const updatedAt = new Date(Date.now() - 1_000);
+  const aliceRoot = `users/alice_123`;
 
-  await assertFails(getDocs(anonymousCollection));
+  const cases = [
+    {
+      family: "projects",
+      id: `project_${suffix}`,
+      data: {
+        userId: "alice_123",
+        title: "Named database project",
+        kind: "GAME",
+        prompt: "Verify the Android named database.",
+        code: "<html></html>",
+        language: "html",
+        starred: false,
+        createdAt,
+        updatedAt: createdAt,
+      },
+      update: { title: "Owner project update", starred: true, updatedAt },
+    },
+    {
+      family: "messages",
+      id: `message_${suffix}`,
+      data: {
+        userId: "alice_123",
+        sessionId: "default",
+        role: "user",
+        text: "Initial message",
+        modelName: "gemini-4-hydrogen",
+        attachmentLabel: "",
+        createdAt,
+        updatedAt: createdAt,
+      },
+      update: { text: "Owner message update", attachmentLabel: "notes.txt", updatedAt },
+    },
+    {
+      family: "brainItems",
+      id: `brain_${suffix}`,
+      data: {
+        userId: "alice_123",
+        category: "MEMORY",
+        title: "Named database memory",
+        content: "Preserve owner-scoped knowledge.",
+        enabled: true,
+        tags: ["named", "database"],
+        createdAt,
+        updatedAt: createdAt,
+      },
+      update: { title: "Owner brain update", content: "Updated safely.", updatedAt },
+    },
+    {
+      family: "connectors",
+      id: `connector_${suffix}`,
+      data: {
+        userId: "alice_123",
+        kind: "PROVIDER",
+        name: "Named provider",
+        endpointOrRepo: "https://api.example.com/v1",
+        modelId: "test-model",
+        description: "Named database policy probe",
+        enabled: true,
+        hasKey: false,
+        createdAt,
+        updatedAt: createdAt,
+      },
+      update: { name: "Owner connector update", enabled: false, updatedAt },
+    },
+    {
+      family: "deployRecords",
+      id: `deploy_${suffix}`,
+      data: {
+        userId: "alice_123",
+        projectTitle: "Named deployment",
+        target: "HTML_SINGLE",
+        configText: "<html></html>",
+        status: "READY",
+        createdAt,
+        updatedAt: createdAt,
+      },
+      update: { projectTitle: "Owner deploy update", status: "EXPORTED", updatedAt },
+    },
+  ];
 
-  await assertSucceeds(
-    setDoc(aliceRef, {
-      userId: "alice_123",
-      title: "Named database rules probe",
-      kind: "GAME",
-      prompt: "Verify the named database used by the Android app.",
-      code: "<html></html>",
-      language: "html",
-      starred: false,
-      createdAt,
-      updatedAt: createdAt,
-    })
-  );
-  await assertSucceeds(getDoc(aliceRef));
-  await assertFails(getDoc(bobRef));
   await assertFails(
-    updateDoc(bobRef, {
-      title: "Unauthorized change",
-      updatedAt: new Date(Date.now() - 1_000),
-    })
+    getDocs(collection(anonymousDb, `${aliceRoot}/projects`))
   );
 
-  await assertSucceeds(
-    updateDoc(aliceRef, {
-      title: "Owner update verified",
-      updatedAt: new Date(Date.now() - 1_000),
-    })
-  );
-  await assertSucceeds(deleteDoc(aliceRef));
+  for (const entry of cases) {
+    const aliceRef = doc(aliceDb, `${aliceRoot}/${entry.family}/${entry.id}`);
+    const bobRef = doc(bobDb, `${aliceRoot}/${entry.family}/${entry.id}`);
+
+    await assertSucceeds(setDoc(aliceRef, entry.data));
+    await assertSucceeds(getDoc(aliceRef));
+    await assertFails(getDoc(bobRef));
+    await assertSucceeds(updateDoc(aliceRef, entry.update));
+    await assertFails(
+      updateDoc(bobRef, {
+        ...entry.update,
+        updatedAt: new Date(Date.now() - 500),
+      })
+    );
+    await assertSucceeds(deleteDoc(aliceRef));
+  }
 });
