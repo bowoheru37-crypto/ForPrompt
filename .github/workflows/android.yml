@@ -529,58 +529,46 @@ jobs:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Detect locked npm test tooling
+      - name: Require committed Firebase rules test tooling
         id: rules-probe
         shell: bash
         run: |
           set -euo pipefail
-          has_npm="false"
-          if [ -f package.json ] && [ -f package-lock.json ]; then
-            has_npm="true"
-          fi
-          echo "has_npm=${has_npm}" >> "$GITHUB_OUTPUT"
+          test -f package.json
+          test -f package-lock.json
+          node -e 'const p=require("./package.json"); const l=require("./package-lock.json"); if (l.lockfileVersion !== 3 || JSON.stringify(p.devDependencies) !== JSON.stringify(l.packages[""].devDependencies)) process.exit(1);'
+          echo "Pinned package manifest and npm lockfile are present and consistent."
 
       - name: Set up Node.js 24
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-          cache: ${{ steps.rules-probe.outputs.has_npm == 'true' && 'npm' || '' }}
 
-      - name: Syntax check Firestore rules test suite
+      - name: Syntax check Firestore rules test suites
         id: rules-syntax
         shell: bash
         run: |
           set -euo pipefail
           node --check firestore.test.js
-          echo "firestore.test.js syntax verified."
+          node --check firestore.named-database.test.js
+          echo "Firestore rules test syntax verified."
 
       - name: Set up Java 25 for Firebase Emulator Suite
-        if: steps.rules-probe.outputs.has_npm == 'true'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '25'
 
-      - name: Install locked Firebase test tooling
-        if: steps.rules-probe.outputs.has_npm == 'true'
+      - name: Install locked Firebase rules test tooling
         shell: bash
         run: npm ci --no-audit --no-fund
 
       - name: Run Firestore security rules emulator tests
         id: rules-emulator
-        if: steps.rules-probe.outputs.has_npm == 'true'
         shell: bash
         run: |
           set -euo pipefail
           npm run test:rules 2>&1 | tee firestore-rules-test.log
-
-      - name: Note missing npm lockfile when emulator suite is external
-        if: steps.rules-probe.outputs.has_npm != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "package.json/package-lock.json not present; emulator rules execution skipped (syntax check passed)." > firestore-rules-test.log
-          echo "::notice::package.json/package-lock.json not present; syntax checked firestore.test.js only."
 
       - name: Upload Firestore rules test log
         if: always()

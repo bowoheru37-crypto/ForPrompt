@@ -1,0 +1,21 @@
+{
+  "name": "forprompt-firestore-rules-tests",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Pinned Firebase Emulator tooling for Forge Studio Firestore Security Rules tests.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test:rules:unit": "node --test firestore.test.js firestore.named-database.test.js",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-forprompt \"npm run test:rules:unit\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.5.1",
+    "firebase-tools": "16.0.1"
+  },
+  "overrides": {
+    "glob": "15.0.20"
+  }
+}

@@ -68,6 +68,7 @@ class ForgeRepository(
             "connectors",
             "deployRecords"
         )
+        internal const val OUTBOX_PAGE_SIZE = 25
         private val VALID_DOC_ID_REGEX = Regex("^[a-zA-Z0-9_-]{1,128}$")
 
         internal fun isValidFirestoreDocId(docId: String): Boolean =
@@ -704,40 +705,77 @@ class ForgeRepository(
             val uid = requireUserId()
             val root = userRoot(uid)
 
-            // Flush durable offline deletes FIRST; isolate failures and reject invalid paths so one bad tombstone never starves the outbox.
-            localDb.pendingDeleteDao().getAllForUser(uid).forEach { pending ->
-                if (pending.collectionName !in ALLOWED_COLLECTIONS || !isValidFirestoreDocId(pending.docId)) {
-                    failedDeletes++
-                    return@forEach
+            // Flush durable offline deletes FIRST in bounded keyset pages. Failed tombstones remain stored for the next sync.
+            var afterCollection = ""
+            var afterDocId = ""
+            while (true) {
+                val pendingPage = localDb.pendingDeleteDao().getAllForUserPage(
+                    uid = uid,
+                    afterCollection = afterCollection,
+                    afterDocId = afterDocId,
+                    limit = OUTBOX_PAGE_SIZE
+                )
+                if (pendingPage.isEmpty()) break
+
+                for (pending in pendingPage) {
+                    if (pending.collectionName !in ALLOWED_COLLECTIONS || !isValidFirestoreDocId(pending.docId)) {
+                        failedDeletes++
+                        continue
+                    }
+                    try {
+                        root.collection(pending.collectionName).document(pending.docId).delete().await()
+                        localDb.pendingDeleteDao().delete(uid, pending.collectionName, pending.docId)
+                        syncedCount++
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        failedDeletes++
+                    }
                 }
-                try {
-                    root.collection(pending.collectionName).document(pending.docId).delete().await()
-                    localDb.pendingDeleteDao().delete(uid, pending.collectionName, pending.docId)
-                    syncedCount++
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    failedDeletes++
+
+                val last = pendingPage.last()
+                if (last.collectionName == afterCollection && last.docId == afterDocId) {
+                    throw IllegalStateException("Pending-delete pagination cursor did not advance.")
                 }
+                afterCollection = last.collectionName
+                afterDocId = last.docId
+                if (pendingPage.size < OUTBOX_PAGE_SIZE) break
             }
 
             var failedItems = 0
             suspend fun <T> replayFamily(
-                items: List<T>,
+                loadPage: suspend (afterId: String, limit: Int) -> List<T>,
+                idOf: (T) -> String,
                 push: suspend (T) -> Boolean
             ) {
-                for (item in items) {
-                    try {
-                        if (push(item)) syncedCount++
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        failedItems++
+                var afterId = ""
+                while (true) {
+                    val items = loadPage(afterId, OUTBOX_PAGE_SIZE)
+                    if (items.isEmpty()) break
+
+                    for (item in items) {
+                        try {
+                            if (push(item)) syncedCount++
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            failedItems++
+                        }
                     }
+
+                    val nextAfterId = idOf(items.last())
+                    if (nextAfterId == afterId) {
+                        throw IllegalStateException("Offline outbox pagination cursor did not advance.")
+                    }
+                    afterId = nextAfterId
+                    if (items.size < OUTBOX_PAGE_SIZE) break
                 }
             }
 
-            replayFamily(localDb.projectDao().getUnsynced(uid)) { p ->
+            replayFamily(
+                loadPage = { afterId, limit -> localDb.projectDao().getUnsyncedPage(uid, afterId, limit) },
+                idOf = { it.id }
+            ) { p ->
                 val model = ForgeProject(
                     title = p.title,
                     kind = p.kind,
@@ -758,7 +796,10 @@ class ForgeRepository(
                 localDb.projectDao().markSyncedIfMatches(p)
             }
 
-            replayFamily(localDb.messageDao().getUnsynced(uid)) { m ->
+            replayFamily(
+                loadPage = { afterId, limit -> localDb.messageDao().getUnsyncedPage(uid, afterId, limit) },
+                idOf = { it.id }
+            ) { m ->
                 val model = ChatMessage(
                     sessionId = m.sessionId,
                     role = m.role,
@@ -774,7 +815,10 @@ class ForgeRepository(
                 localDb.messageDao().markSyncedIfMatches(m)
             }
 
-            replayFamily(localDb.brainDao().getUnsynced(uid)) { b ->
+            replayFamily(
+                loadPage = { afterId, limit -> localDb.brainDao().getUnsyncedPage(uid, afterId, limit) },
+                idOf = { it.id }
+            ) { b ->
                 val model = BrainItem(
                     category = b.category,
                     title = b.title,
@@ -790,7 +834,10 @@ class ForgeRepository(
                 localDb.brainDao().markSyncedIfMatches(b)
             }
 
-            replayFamily(localDb.connectorDao().getUnsynced(uid)) { c ->
+            replayFamily(
+                loadPage = { afterId, limit -> localDb.connectorDao().getUnsyncedPage(uid, afterId, limit) },
+                idOf = { it.id }
+            ) { c ->
                 val model = ConnectorItem(
                     kind = c.kind,
                     name = c.name,
@@ -808,7 +855,10 @@ class ForgeRepository(
                 localDb.connectorDao().markSyncedIfMatches(c)
             }
 
-            replayFamily(localDb.deployRecordDao().getUnsynced(uid)) { d ->
+            replayFamily(
+                loadPage = { afterId, limit -> localDb.deployRecordDao().getUnsyncedPage(uid, afterId, limit) },
+                idOf = { it.id }
+            ) { d ->
                 val model = DeployRecord(
                     projectTitle = d.projectTitle,
                     target = d.target,
@@ -933,11 +983,11 @@ class ForgeRepository(
     private suspend fun refreshPendingCount() {
         val pending =
             localDb.pendingDeleteDao().countForUser(userId) +
-            localDb.projectDao().getUnsynced(userId).size +
-            localDb.messageDao().getUnsynced(userId).size +
-            localDb.brainDao().getUnsynced(userId).size +
-            localDb.connectorDao().getUnsynced(userId).size +
-            localDb.deployRecordDao().getUnsynced(userId).size
+            localDb.projectDao().countUnsynced(userId) +
+            localDb.messageDao().countUnsynced(userId) +
+            localDb.brainDao().countUnsynced(userId) +
+            localDb.connectorDao().countUnsynced(userId) +
+            localDb.deployRecordDao().countUnsynced(userId)
         _syncStatus.value = _syncStatus.value.copy(pendingCount = pending)
     }
 }
