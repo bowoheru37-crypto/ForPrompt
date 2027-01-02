@@ -1,3 +1,27 @@
+## Pass 28 — Live Run #38 (`53300437091`) audit & CI warning cleanup — 2027-01-02
+
+- Inspected live GitHub Actions run #38 (`53300437091`, SHA `f45b4870e9ec87ccf8519b5a733fca73df23975b`): 6/6 jobs succeeded, 9 artifacts generated.
+- All 4 annotation classes resolved in workspace:
+  - `Gradle 9.3.1 out of date` (4 jobs) → upgraded to `9.9.4` (Pass 27).
+  - `actions/download-artifact@v4.3.0` Node.js 20 deprecation (2 jobs) → upgraded to `v8.0.2` / Node 24 (Pass 27).
+  - Fake `::warning::No Firebase secret is available...` on `main` push (`android-verify`) → fixed in `.github/scripts/tests/test-prepare-firebase-android-config.sh` by capturing the stub test output and asserting both `::warning::` and `compile-only-placeholder` without printing raw workflow commands to CI stdout.
+  - Noisy `::warning::KVM unavailable` (3 emulator jobs) → switched to `::notice::`, aligned `ls -l /dev/kvm` logging, removed inconsistent `-d` flag from fallback `adb install -r` in `.github/workflows/android.yml`, and captured expected failure output in `test-ensure-debug-app-installed.sh`.
+- Verified locally: POSIX script syntax + both helper tests pass with zero leaked `::warning::`, embedded Python script in `android.yml` passes `py_compile`, `LOCKFILE_V3_MATCH_OK`, `NODE_SYNTAX_OK`.
+
+---
+
+## Pass 27 — Full consistency audit, CI fixes, Gradle 9.9.4 & lockfile — 2027-01-02
+
+- **CI & Gradle**: Generated genuine `package-lock.json` (`lockfileVersion: 3`, matching `package.json` `devDependencies`); upgraded both `actions/download-artifact` pins from Node 20 `v4.3.0` to Node 24 `v8.0.2` (`9000827ccba6bdab643e8b6fd33ac0654aef8333`); upgraded Gradle Wrapper `9.3.1` → `9.9.4`; added Configuration-Cache-safe `:app:verifyFirebaseAndroidConfiguration` task in `app/build.gradle.kts` and wired it into `.github/workflows/android.yml`.
+- **Code consistency**: Added `getUnsyncedIds(uid): List<String>` projection queries across all 5 Room DAOs in `ForgeDatabase.kt`; switched `ForgeRepository.kt` snapshot sync and `SyncReconciliationRobolectricTest.kt` away from full-row `getUnsynced(uid)` materialization; aligned replay `tagsCsv` trimming/length bounds; replaced hardcoded `"gemini-4-hydrogen"` literals in `SyncReconciliationRobolectricTest.kt` with `AiModelCatalog.GEMINI_HYDROGEN`.
+- **Verification**:
+  - `./gradlew --no-daemon --continue :app:verifyFirebaseAndroidConfiguration :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` → **PASS** (`19 suites, 128/128 tests, 0 fail/err/skip`, Lint `0 errors, 43 warnings`, `app-debug.apk` `31M`, Configuration cache stored).
+  - Release signing fail-closed (`:app:assembleRelease`, `:app:bundleRelease`) → **PASS**.
+  - `package-lock.json` v3 check, `node --check firestore.test.js firestore.named-database.test.js`, POSIX helper tests, `prepare-firebase-android-config.sh`, `DUP_STATIC_TESTTAGS: {}`, `BROKEN_LINKS: []`, and `STATIC_MAIN_CLEAN` → **PASS**.
+- **Not claimed**: Live Firebase Auth/App Check/Emulator runtime, hosted GitHub Actions re-run, Maestro/emulator runs, and physical itel A70 profiling remain external gates.
+
+---
+
 ## Documentation reconciliation — 2027-01-02
 
 - Redesigned the root README for discoverability, clear product positioning, feature explanations, architecture, setup, security, testing, and known capability boundaries.

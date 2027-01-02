@@ -23,7 +23,7 @@ For a combined CI-style invocation:
 
 ```bash
 ./gradlew --no-daemon --stacktrace --continue \
-  :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+  :app:verifyFirebaseAndroidConfiguration :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
 Firestore rules tests are Node-based and require the Firestore emulator plus the repository's test dependencies. Check the package manifest and emulator configuration before running them; JavaScript syntax validation alone is not a rules-test pass.

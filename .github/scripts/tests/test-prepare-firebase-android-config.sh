@@ -66,9 +66,12 @@ FIREBASE_GOOGLE_SERVICES_JSON_BASE64="$encoded_config" \
 [ "$(stat -c '%a' "$tmp_dir/materialized/google-services.json")" = "600" ]
 
 # Forked pull requests receive a synthetic config for compilation only.
+# Capture output so the expected ::warning:: workflow command does not pollute real CI annotations.
 FORPROMPT_ALLOW_FIREBASE_STUB=true \
   FORPROMPT_GOOGLE_SERVICES_CONFIG="$tmp_dir/compile-only/google-services.json" \
-  sh "$helper"
+  sh "$helper" >"$tmp_dir/stub.log" 2>&1
+grep -Fq "::warning::" "$tmp_dir/stub.log"
+grep -Fq "Firebase Android config source: compile-only-placeholder." "$tmp_dir/stub.log"
 python3 - "$tmp_dir/compile-only/google-services.json" "$application_id" <<'PY'
 import json
 import sys

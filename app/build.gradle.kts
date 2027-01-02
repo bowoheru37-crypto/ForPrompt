@@ -99,6 +99,81 @@ secrets {
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
+// Mirror .github/scripts/prepare-firebase-android-config.sh validation so local Gradle builds
+// and CI share a single contract without relying on manual checks or skipped task warnings.
+abstract class VerifyFirebaseAndroidConfigurationTask : org.gradle.api.DefaultTask() {
+  @get:org.gradle.api.tasks.InputFile
+  abstract val googleServicesJson: org.gradle.api.file.RegularFileProperty
+
+  @get:org.gradle.api.tasks.Input
+  abstract val applicationId: org.gradle.api.provider.Property<String>
+
+  @org.gradle.api.tasks.TaskAction
+  fun verify() {
+    val configFile = googleServicesJson.get().asFile
+    val expectedAppId = applicationId.get()
+    if (!configFile.isFile) {
+      throw GradleException(
+        "Firebase Android configuration is missing at ${configFile.path}. " +
+          "Provide app/google-services.json or FIREBASE_GOOGLE_SERVICES_JSON_BASE64."
+      )
+    }
+    @Suppress("UNCHECKED_CAST")
+    val root = groovy.json.JsonSlurper().parse(configFile) as? Map<String, Any?>
+      ?: throw GradleException("Firebase Android config is not a valid JSON object.")
+    @Suppress("UNCHECKED_CAST")
+    val projectInfo = root["project_info"] as? Map<String, Any?>
+    val projectId = projectInfo?.get("project_id") as? String
+    if (projectId.isNullOrBlank()) {
+      throw GradleException("Firebase Android config is missing project_info.project_id.")
+    }
+    @Suppress("UNCHECKED_CAST")
+    val clients = root["client"] as? List<Map<String, Any?>>
+      ?: throw GradleException("Firebase Android config is missing the client array.")
+    val matchingClient = clients.firstOrNull { client ->
+      @Suppress("UNCHECKED_CAST")
+      val clientInfo = client["client_info"] as? Map<String, Any?>
+      @Suppress("UNCHECKED_CAST")
+      val androidInfo = clientInfo?.get("android_client_info") as? Map<String, Any?>
+      androidInfo?.get("package_name") == expectedAppId
+    } ?: throw GradleException(
+      "Firebase Android config has no client matching applicationId $expectedAppId."
+    )
+    @Suppress("UNCHECKED_CAST")
+    val clientInfo = matchingClient["client_info"] as? Map<String, Any?>
+    val mobileSdkAppId = clientInfo?.get("mobilesdk_app_id") as? String
+    if (mobileSdkAppId.isNullOrBlank()) {
+      throw GradleException("Firebase Android config is missing client_info.mobilesdk_app_id.")
+    }
+    @Suppress("UNCHECKED_CAST")
+    val apiKeys = (matchingClient["api_key"] as? List<Map<String, Any?>>).orEmpty()
+    if (apiKeys.none { !(it["current_key"] as? String).isNullOrBlank() }) {
+      throw GradleException("Firebase Android config has no current API key for $expectedAppId.")
+    }
+    @Suppress("UNCHECKED_CAST")
+    val oauthClients = (matchingClient["oauth_client"] as? List<Map<String, Any?>>).orEmpty()
+    val hasWebOauthClient = oauthClients.any { client ->
+      val typeNum = client["client_type"] as? Number
+      val clientId = client["client_id"] as? String
+      typeNum?.toInt() == 3 && !clientId.isNullOrBlank()
+    }
+    if (!hasWebOauthClient) {
+      throw GradleException(
+        "Firebase Android config has no Web OAuth client (client_type 3); " +
+          "Google Sign-In resource default_web_client_id cannot be generated."
+      )
+    }
+    logger.lifecycle("Verified Firebase Android configuration for $expectedAppId (project $projectId).")
+  }
+}
+
+tasks.register<VerifyFirebaseAndroidConfigurationTask>("verifyFirebaseAndroidConfiguration") {
+  group = "verification"
+  description = "Validates app/google-services.json matches applicationId and required Firebase/OAuth fields."
+  googleServicesJson.set(layout.projectDirectory.file("google-services.json"))
+  applicationId.set(android.defaultConfig.applicationId)
+}
+
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {

@@ -1,3 +1,35 @@
+## Pass 28 — Live Run #38 (`53300437091`) annotation audit & CI polish — 2027-01-02
+
+- **Live read-only inspection** of [run #38](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/53300437091) (`push` on `main`, SHA `f45b4870e9ec87ccf8519b5a733fca73df23975b`): **6/6 jobs succeeded** (`9` artifacts produced, including `firestore-rules-test-log` and `qa-evidence-report`), with **4 distinct annotation classes**:
+  1. `Out-of-date Gradle version: Gradle 9.3.1` (4 jobs: `android-verify`, `API 24`, `API 25`, `API 35`) — **already fixed** in Pass 27 (`gradle-9.9.4-bin.zip`, lint `44 → 43` warnings).
+  2. `Node.js 20 is deprecated` on `actions/download-artifact@v4.3.0` (2 jobs: `Emulator API 35`, `Consolidated QA evidence report`) — **already fixed** in Pass 27 (`v8.0.2`, SHA `9000827ccba6bdab643e8b6fd33ac0654aef8333`).
+  3. Misleading `::warning::No Firebase secret is available...` on `main` push (`android-verify` line 30) — **root cause found**: `.github/scripts/tests/test-prepare-firebase-android-config.sh` ran the synthetic fork-PR stub test without redirecting stdout/stderr, leaking its expected `::warning::` command into GitHub Actions annotations. **Fixed** by capturing output to `$tmp_dir/stub.log` and asserting both `::warning::` and `compile-only-placeholder`.
+  4. `::warning::KVM unavailable; enabling Android emulator TCG fallback` (3 jobs: `API 24`, `API 25`, `API 35`) — downgraded to `::notice::` while keeping TCG fallback explicitly visible, aligned `ls -l /dev/kvm` logging across both emulator jobs, and removed the inconsistent `-d` flag from fallback `adb install -r` in `android.yml` to match `ensure-debug-app-installed.sh`.
+- Also captured expected failure output in `.github/scripts/tests/test-ensure-debug-app-installed.sh` (`$tmp_dir/install-fail.log`).
+- **Verified locally (2027-01-02)**: `sh -n` + both POSIX helper tests PASS with **zero leaked `::warning::` annotations**; `android.yml` embedded Python syntax (`py_compile`) PASS; `gradle-9.9.4-bin.zip`, `actions/download-artifact@v8.0.2` (2/2), `:app:verifyFirebaseAndroidConfiguration`, `LOCKFILE_V3_MATCH_OK`, and `NODE_SYNTAX_OK` confirmed.
+- **Note**: Because this workspace has no `.git`/push credentials, the updated workflow and helper scripts still need to be pushed to GitHub so the next hosted CI run reflects zero warning annotations.
+
+---
+
+## Workspace consistency, CI, Gradle 9.9.4 & lockfile pass (Pass 27) — 2027-01-02
+
+- **CI & tooling fixes** (`.github/workflows/android.yml`, `package-lock.json`, `gradle/wrapper/gradle-wrapper.properties`, `app/build.gradle.kts`):
+  - Generated real `package-lock.json` (`lockfileVersion: 3`, exact `devDependencies` match against `package.json`, verified via `npm install --package-lock-only --ignore-scripts --no-audit --no-fund`) so the `firestore-rules` CI job's lockfile check passes.
+  - Upgraded both deprecated Node 20 `actions/download-artifact` pins (`v4.3.0`) to Node 24 `actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2`.
+  - Upgraded Gradle Wrapper from `9.3.1` to `9.9.4` (compatible with AGP `9.1.1`; eliminates the `Out-of-date Gradle version` lint warning).
+  - Added Configuration-Cache-safe typed Gradle task `:app:verifyFirebaseAndroidConfiguration` (`VerifyFirebaseAndroidConfigurationTask`) mirroring `.github/scripts/prepare-firebase-android-config.sh`, and wired it into `android-verify`. Preserved `signingConfigs`, `buildTypes` signing assignments, `namespace`, `applicationId`, and `metadata.json` intact.
+- **Cross-system consistency & memory efficiency** (`ForgeDatabase.kt`, `ForgeRepository.kt`, `SyncReconciliationRobolectricTest.kt`):
+  - Added lightweight `getUnsyncedIds(uid): List<String>` projection queries to all five Room DAOs (matching `getSyncedIds`) and switched `ForgeRepository.syncCollectionFromCloud` and `SyncReconciliationRobolectricTest` off full-row `getUnsynced(uid)` materialization (zero schema change).
+  - Normalized `tagsCsv` replay splitting in `ForgeRepository.pushPendingToCloud` to `.map { it.trim().take(24) }.filter { it.isNotEmpty() }.take(10)`, matching `saveProject` / `saveBrainItem`.
+  - Replaced hardcoded `"gemini-4-hydrogen"` literals in `SyncReconciliationRobolectricTest.kt` with `AiModelCatalog.GEMINI_HYDROGEN` and added assertions covering `getUnsyncedIds` owner isolation across all five DAOs.
+- **Verified locally (2027-01-02)**:
+  - `./gradlew --no-daemon --continue :app:verifyFirebaseAndroidConfiguration :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` → **PASS** (`BUILD SUCCESSFUL`, Configuration cache stored; `:app:verifyFirebaseAndroidConfiguration` verified `com.aistudio.forgestudio.kvrpzx`; `19 suites, 128/128 tests, 0 fail/err/skip`; Lint **`0 errors, 43 warnings`**; `app-debug.apk` `31M`).
+  - Release signing fail-closed guard (`:app:assembleRelease` & `:app:bundleRelease` without signing secrets) → **PASS**.
+  - POSIX helper tests (`test-ensure-debug-app-installed.sh`, `test-prepare-firebase-android-config.sh`), `prepare-firebase-android-config.sh`, `node --check firestore.test.js firestore.named-database.test.js`, `package-lock.json` v3 check, broken Markdown link scan (`[]`), duplicate static `testTag` scan (`{}` across 109 tags), and static policy scan (`STATIC_MAIN_CLEAN`) → **PASS**.
+- **Boundary note**: Local `app/google-services.json` is present on disk for AI Studio builds (and intentionally triggers secret-scan regex if committed); GitHub Actions supply it via `FIREBASE_GOOGLE_SERVICES_JSON_BASE64`. Live Firebase Auth/App Check/Firestore Emulator runtime execution, hosted CI re-runs, Maestro/emulator runs, and physical itel A70 profiling remain external gates.
+
+---
+
 ## PR #5 — Firestore rules and bounded offline sync merged — 2027-01-02
 
 - PR [#5](https://github.com/bowoheru37-crypto/ForPrompt/pull/5) merged to `main` with merge commit `f45b4870e9ec87ccf8519b5a733fca73df23975b`.

@@ -169,7 +169,7 @@ class ForgeRepository(
             )
         },
         idOf = { it.id },
-        getUnsyncedIds = { localDb.projectDao().getUnsynced(it).mapTo(mutableSetOf()) { row -> row.id } },
+        getUnsyncedIds = { localDb.projectDao().getUnsyncedIds(it).toSet() },
         getSyncedIds = { localDb.projectDao().getSyncedIds(it).toSet() },
         upsertAll = { localDb.projectDao().upsertAll(it) },
         deleteById = { uid, id -> localDb.projectDao().deleteById(uid, id) }
@@ -192,7 +192,7 @@ class ForgeRepository(
             )
         },
         idOf = { it.id },
-        getUnsyncedIds = { localDb.messageDao().getUnsynced(it).mapTo(mutableSetOf()) { row -> row.id } },
+        getUnsyncedIds = { localDb.messageDao().getUnsyncedIds(it).toSet() },
         getSyncedIds = { localDb.messageDao().getSyncedIds(it).toSet() },
         upsertAll = { localDb.messageDao().upsertAll(it) },
         deleteById = { uid, id -> localDb.messageDao().deleteById(uid, id) }
@@ -215,7 +215,7 @@ class ForgeRepository(
             )
         },
         idOf = { it.id },
-        getUnsyncedIds = { localDb.brainDao().getUnsynced(it).mapTo(mutableSetOf()) { row -> row.id } },
+        getUnsyncedIds = { localDb.brainDao().getUnsyncedIds(it).toSet() },
         getSyncedIds = { localDb.brainDao().getSyncedIds(it).toSet() },
         upsertAll = { localDb.brainDao().upsertAll(it) },
         deleteById = { uid, id -> localDb.brainDao().deleteById(uid, id) }
@@ -240,7 +240,7 @@ class ForgeRepository(
             )
         },
         idOf = { it.id },
-        getUnsyncedIds = { localDb.connectorDao().getUnsynced(it).mapTo(mutableSetOf()) { row -> row.id } },
+        getUnsyncedIds = { localDb.connectorDao().getUnsyncedIds(it).toSet() },
         getSyncedIds = { localDb.connectorDao().getSyncedIds(it).toSet() },
         upsertAll = { localDb.connectorDao().upsertAll(it) },
         deleteById = { uid, id -> localDb.connectorDao().deleteById(uid, id) }
@@ -262,7 +262,7 @@ class ForgeRepository(
             )
         },
         idOf = { it.id },
-        getUnsyncedIds = { localDb.deployRecordDao().getUnsynced(it).mapTo(mutableSetOf()) { row -> row.id } },
+        getUnsyncedIds = { localDb.deployRecordDao().getUnsyncedIds(it).toSet() },
         getSyncedIds = { localDb.deployRecordDao().getSyncedIds(it).toSet() },
         upsertAll = { localDb.deployRecordDao().upsertAll(it) },
         deleteById = { uid, id -> localDb.deployRecordDao().deleteById(uid, id) }
@@ -785,7 +785,7 @@ class ForgeRepository(
                     aspectRatio = p.aspectRatio,
                     resolution = p.resolution,
                     modelName = p.modelName,
-                    tags = p.tagsCsv.split(",").filter { it.isNotBlank() }.take(10),
+                    tags = p.tagsCsv.split(",").map { it.trim().take(24) }.filter { it.isNotEmpty() }.take(10),
                     starred = p.starred
                 )
                 replayUpsert(
@@ -824,7 +824,7 @@ class ForgeRepository(
                     title = b.title,
                     content = b.content,
                     enabled = b.enabled,
-                    tags = b.tagsCsv.split(",").filter { it.isNotBlank() }.take(10)
+                    tags = b.tagsCsv.split(",").map { it.trim().take(24) }.filter { it.isNotEmpty() }.take(10)
                 )
                 replayUpsert(
                     ref = root.collection("brainItems").document(b.id),

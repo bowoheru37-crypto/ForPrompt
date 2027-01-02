@@ -51,7 +51,7 @@ class SyncReconciliationRobolectricTest {
             language = "html",
             aspectRatio = "",
             resolution = "",
-            modelName = "gemini-4-hydrogen",
+            modelName = com.example.data.AiModelCatalog.GEMINI_HYDROGEN,
             tagsCsv = "",
             starred = false,
             updatedAtMs = 1_000L,
@@ -96,7 +96,7 @@ class SyncReconciliationRobolectricTest {
             collectionName = "projects",
             incoming = staleSnapshot,
             idOf = { it.id },
-            getUnsyncedIds = { db.projectDao().getUnsynced(uid).mapTo(mutableSetOf()) { it.id } },
+            getUnsyncedIds = { db.projectDao().getUnsyncedIds(uid).toSet() },
             getSyncedIds = { db.projectDao().getSyncedIds(uid).toSet() },
             upsertAll = { db.projectDao().upsertAll(it) },
             deleteById = { db.projectDao().deleteById(uid, it) }
@@ -127,7 +127,7 @@ class SyncReconciliationRobolectricTest {
             collectionName = "projects",
             incoming = emptyList<CachedProjectEntity>(),
             idOf = { it.id },
-            getUnsyncedIds = { db.projectDao().getUnsynced(uid).mapTo(mutableSetOf()) { it.id } },
+            getUnsyncedIds = { db.projectDao().getUnsyncedIds(uid).toSet() },
             getSyncedIds = { db.projectDao().getSyncedIds(uid).toSet() },
             upsertAll = { db.projectDao().upsertAll(it) },
             deleteById = { db.projectDao().deleteById(uid, it) }
@@ -334,7 +334,7 @@ class SyncReconciliationRobolectricTest {
             db, alice, "projects",
             listOf(project("id1", "Stale", true, alice), project("id_del", "Ghost", true, alice)),
             { it.id },
-            { db.projectDao().getUnsynced(alice).mapTo(mutableSetOf()) { it.id } },
+            { db.projectDao().getUnsyncedIds(alice).toSet() },
             { db.projectDao().getSyncedIds(alice).toSet() },
             { db.projectDao().upsertAll(it) },
             { db.projectDao().deleteById(alice, it) }
@@ -343,7 +343,7 @@ class SyncReconciliationRobolectricTest {
             db, alice, "messages",
             listOf(com.example.data.CachedMessageEntity("id1", alice, "s1", "user", "Stale", "m", "", 1L, true)),
             { it.id },
-            { db.messageDao().getUnsynced(alice).mapTo(mutableSetOf()) { it.id } },
+            { db.messageDao().getUnsyncedIds(alice).toSet() },
             { db.messageDao().getSyncedIds(alice).toSet() },
             { db.messageDao().upsertAll(it) },
             { db.messageDao().deleteById(alice, it) }
@@ -355,7 +355,7 @@ class SyncReconciliationRobolectricTest {
                 com.example.data.CachedBrainItemEntity("id_del", alice, "KNOWLEDGE", "Ghost", "C", true, "", 1L, true)
             ),
             { it.id },
-            { db.brainDao().getUnsynced(alice).mapTo(mutableSetOf()) { it.id } },
+            { db.brainDao().getUnsyncedIds(alice).toSet() },
             { db.brainDao().getSyncedIds(alice).toSet() },
             { db.brainDao().upsertAll(it) },
             { db.brainDao().deleteById(alice, it) }
@@ -364,7 +364,7 @@ class SyncReconciliationRobolectricTest {
             db, alice, "connectors",
             listOf(com.example.data.CachedConnectorEntity("id1", alice, "PLUGIN", "Stale", "https://a.example", "", "", true, false, 1L, true)),
             { it.id },
-            { db.connectorDao().getUnsynced(alice).mapTo(mutableSetOf()) { it.id } },
+            { db.connectorDao().getUnsyncedIds(alice).toSet() },
             { db.connectorDao().getSyncedIds(alice).toSet() },
             { db.connectorDao().upsertAll(it) },
             { db.connectorDao().deleteById(alice, it) }
@@ -376,7 +376,7 @@ class SyncReconciliationRobolectricTest {
                 com.example.data.CachedDeployRecordEntity("id_del", alice, "Ghost", "DOCKER", "FROM", "READY", 1L, true)
             ),
             { it.id },
-            { db.deployRecordDao().getUnsynced(alice).mapTo(mutableSetOf()) { it.id } },
+            { db.deployRecordDao().getUnsyncedIds(alice).toSet() },
             { db.deployRecordDao().getSyncedIds(alice).toSet() },
             { db.deployRecordDao().upsertAll(it) },
             { db.deployRecordDao().deleteById(alice, it) }
@@ -505,7 +505,7 @@ class SyncReconciliationRobolectricTest {
             language = "html",
             aspectRatio = "16:9",
             resolution = "2K",
-            modelName = "gemini-4-hydrogen",
+            modelName = com.example.data.AiModelCatalog.GEMINI_HYDROGEN,
             tags = listOf("tag1"),
             starred = true
         )
@@ -635,6 +635,12 @@ class SyncReconciliationRobolectricTest {
         assertEquals(listOf("projects/p02"), tombstoneSecond.map { "${it.collectionName}/${it.docId}" })
         assertTrue(db.pendingDeleteDao().getAllForUserPage(uid, "projects", "p02", 2).isEmpty())
         assertEquals(3, db.pendingDeleteDao().countForUser(uid))
+        assertEquals(setOf("p01", "p02", "p04"), db.projectDao().getUnsyncedIds(uid).toSet())
+        assertEquals(setOf("m01", "m02"), db.messageDao().getUnsyncedIds(uid).toSet())
+        assertEquals(setOf("b01", "b02"), db.brainDao().getUnsyncedIds(uid).toSet())
+        assertEquals(setOf("c01", "c02"), db.connectorDao().getUnsyncedIds(uid).toSet())
+        assertEquals(setOf("d01", "d02"), db.deployRecordDao().getUnsyncedIds(uid).toSet())
+        assertEquals(setOf("p01"), db.projectDao().getUnsyncedIds("u2").toSet())
     }
 
 }

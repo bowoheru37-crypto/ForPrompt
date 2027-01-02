@@ -61,7 +61,7 @@ if PATH="$tmp_dir/bin:$PATH" \
   ADB_TEST_INSTALL_FAIL=1 \
   FORPROMPT_APP_ID="com.aistudio.forgestudio.kvrpzx" \
   FORPROMPT_DEBUG_APK="$tmp_dir/apk/app-debug.apk" \
-  sh "$helper"; then
+  sh "$helper" >"$tmp_dir/install-fail.log" 2>&1; then
   echo "Expected the guarded install to fail when adb install fails." >&2
   exit 1
 fi
