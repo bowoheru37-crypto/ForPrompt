@@ -983,11 +983,11 @@ class ForgeRepository(
     private suspend fun refreshPendingCount() {
         val pending =
             localDb.pendingDeleteDao().countForUser(userId) +
-            localDb.projectDao().getUnsynced(userId).size +
-            localDb.messageDao().getUnsynced(userId).size +
-            localDb.brainDao().getUnsynced(userId).size +
-            localDb.connectorDao().getUnsynced(userId).size +
-            localDb.deployRecordDao().getUnsynced(userId).size
+            localDb.projectDao().countUnsynced(userId) +
+            localDb.messageDao().countUnsynced(userId) +
+            localDb.brainDao().countUnsynced(userId) +
+            localDb.connectorDao().countUnsynced(userId) +
+            localDb.deployRecordDao().countUnsynced(userId)
         _syncStatus.value = _syncStatus.value.copy(pendingCount = pending)
     }
 }
