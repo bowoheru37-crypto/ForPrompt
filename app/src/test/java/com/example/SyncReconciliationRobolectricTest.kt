@@ -563,6 +563,8 @@ class SyncReconciliationRobolectricTest {
         assertEquals(listOf("p01", "p02"), projectFirst.map { it.id })
         assertEquals(listOf("p04"), db.projectDao().getUnsyncedPage(uid, projectFirst.last().id, 2).map { it.id })
         assertTrue(db.projectDao().getUnsyncedPage(uid, "p04", 2).isEmpty())
+        assertEquals(3, db.projectDao().countUnsynced(uid))
+        assertEquals(26, db.projectDao().countUnsynced("u_page"))
 
         val largeBatch = (1..26).map { index ->
             val id = "batch_${index.toString().padStart(3, '0')}"
@@ -585,6 +587,7 @@ class SyncReconciliationRobolectricTest {
         val messageFirst = db.messageDao().getUnsyncedPage(uid, "", 1)
         assertEquals(listOf("m01"), messageFirst.map { it.id })
         assertEquals(listOf("m02"), db.messageDao().getUnsyncedPage(uid, "m01", 1).map { it.id })
+        assertEquals(2, db.messageDao().countUnsynced(uid))
 
         db.brainDao().upsertAll(
             listOf(
@@ -594,6 +597,7 @@ class SyncReconciliationRobolectricTest {
         )
         assertEquals(listOf("b01"), db.brainDao().getUnsyncedPage(uid, "", 1).map { it.id })
         assertEquals(listOf("b02"), db.brainDao().getUnsyncedPage(uid, "b01", 1).map { it.id })
+        assertEquals(2, db.brainDao().countUnsynced(uid))
 
         db.connectorDao().upsertAll(
             listOf(
@@ -603,6 +607,7 @@ class SyncReconciliationRobolectricTest {
         )
         assertEquals(listOf("c01"), db.connectorDao().getUnsyncedPage(uid, "", 1).map { it.id })
         assertEquals(listOf("c02"), db.connectorDao().getUnsyncedPage(uid, "c01", 1).map { it.id })
+        assertEquals(2, db.connectorDao().countUnsynced(uid))
 
         db.deployRecordDao().upsertAll(
             listOf(
@@ -612,6 +617,7 @@ class SyncReconciliationRobolectricTest {
         )
         assertEquals(listOf("d01"), db.deployRecordDao().getUnsyncedPage(uid, "", 1).map { it.id })
         assertEquals(listOf("d02"), db.deployRecordDao().getUnsyncedPage(uid, "d01", 1).map { it.id })
+        assertEquals(2, db.deployRecordDao().countUnsynced(uid))
 
         db.pendingDeleteDao().upsertAll(
             listOf(
@@ -628,6 +634,7 @@ class SyncReconciliationRobolectricTest {
         )
         assertEquals(listOf("projects/p02"), tombstoneSecond.map { "${it.collectionName}/${it.docId}" })
         assertTrue(db.pendingDeleteDao().getAllForUserPage(uid, "projects", "p02", 2).isEmpty())
+        assertEquals(3, db.pendingDeleteDao().countForUser(uid))
     }
 
 }
