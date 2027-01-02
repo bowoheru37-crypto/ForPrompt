@@ -564,13 +564,13 @@ class SyncReconciliationRobolectricTest {
         assertEquals(listOf("p04"), db.projectDao().getUnsyncedPage(uid, projectFirst.last().id, 2).map { it.id })
         assertTrue(db.projectDao().getUnsyncedPage(uid, "p04", 2).isEmpty())
         assertEquals(3, db.projectDao().countUnsynced(uid))
-        assertEquals(26, db.projectDao().countUnsynced("u_page"))
 
         val largeBatch = (1..26).map { index ->
             val id = "batch_${index.toString().padStart(3, '0')}"
             project(id, "Batch $index", synced = false, uid = "u_page")
         }
         db.projectDao().upsertAll(largeBatch)
+        assertEquals(26, db.projectDao().countUnsynced("u_page"))
         val firstBoundedPage = db.projectDao().getUnsyncedPage("u_page", "", 25)
         assertEquals(25, firstBoundedPage.size)
         val nextBoundedPage = db.projectDao().getUnsyncedPage("u_page", firstBoundedPage.last().id, 25)
