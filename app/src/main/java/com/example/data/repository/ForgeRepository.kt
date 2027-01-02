@@ -68,7 +68,7 @@ class ForgeRepository(
             "connectors",
             "deployRecords"
         )
-        private const val OUTBOX_PAGE_SIZE = 100
+        internal const val OUTBOX_PAGE_SIZE = 25
         private val VALID_DOC_ID_REGEX = Regex("^[a-zA-Z0-9_-]{1,128}$")
 
         internal fun isValidFirestoreDocId(docId: String): Boolean =
