@@ -1,3 +1,21 @@
+## PR #5 — Firestore rules and bounded offline sync merged — 2027-01-02
+
+- PR [#5](https://github.com/bowoheru37-crypto/ForPrompt/pull/5) merged to `main` with merge commit `f45b4870e9ec87ccf8519b5a733fca73df23975b`.
+- Source branch/head: `audit/main-polish-20270102` / `0b1bd6df7b23e24f01ad67599f248b5ed9278a47`. Merge commit parents: previous main `27422ca4bac6528da21b11aa51f22b9a6248fb22` and PR source head; all 11 commits preserved.
+- Pre-merge exact candidate [run #37](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/53297897054): all 6 jobs passed. The QA bundle's synthetic merge candidate `28bb198b70cccdd19862dab16c214df48e7874ad` had the exact base/head pair.
+- Post-merge [main push run #38](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/53300437091), exact merge SHA, all 6 jobs passed:
+  - Firestore named-database Emulator: 6/6.
+  - Unit/Robolectric: 128/128, 19 suites, 0 failures/errors/skips.
+  - Lint: 0 errors / 44 warnings; debug APK and release-signing fail-closed policy checks passed.
+  - Android instrumented tests: API 24 1/1, API 25 1/1, API 35 1/1.
+  - Maestro: 5/5; consolidated QA report: success (129 evidence files, 5 screenshots, 1 APK).
+- Implemented: lockfile-backed Firestore security rules suite for all five data families; bounded owner-scoped keyset pagination (25-row pages) across five Room entity families and pending-delete tombstones; SQL aggregate pending counters; regression tests. No database schema migration.
+- Firebase config was provided through GitHub Actions secret and structurally validated for this app's package/OAuth resources. CI does not prove live Firebase Auth, Google Sign-In, App Check, or production cloud-service acceptance.
+- Related wider audit remains **OPEN** in [Issue #1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1). Outstanding external gates: physical itel A70 sustained low-RAM profiling; live Firebase Auth/Google Sign-In/App Check/multi-account cloud sync; adversarial archive and Android Keystore restore/key-loss tests; full dependency/SCA/OSV/SAST/license/provenance review; signed/minified release acceptance; backup-policy decision; branch protection and required checks.
+- No branch deletion, force-push, history rewrite, or production release. Historical ledger entries remain intact.
+
+---
+
 ## Documentation reconciliation — 2027-01-02
 
 - Redesigned the root README for discoverability, clear product positioning, feature explanations, architecture, setup, security, testing, and known capability boundaries.

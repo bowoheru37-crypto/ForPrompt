@@ -613,3 +613,24 @@ Directly addressed items pasted from `bowoheru37-crypto/ForPrompt/issues/1`:
   - Static check → `REFS_MAIN: {'NetworkConnectivityPolicy': 6, 'runCatchingPreservingCancellation': 12, 'getOrElsePreservingCancellation': 3, 'copyBoundedStreamBlocking': 5, 'readBoundedBytesBlocking': 4, 'awaitResponse': 10, 'ProviderChatProtocol': 5}`, all `CHECK_* = 0`, `RAW_GEMINI_LITERALS` only in `Models.kt` & `ForgeDatabase.kt` SQL migrations, `DUP_STATIC_TESTTAGS: {}`, `FIRESTORE_TEST_SYNTAX_OK`.
   - Note: `firestore.rules` was deployed via `deploy_firebase` during Pass 25; remote GitHub push/CI, emulator `firestore.test.js` execution (`FP-020`/`FP-027`), and physical **itel A70** profiling remain `BLOCKED-EXTERNAL`.
 
+
+
+## PR #5 merge acceptance — 2027-01-02
+
+- **Repository:** `bowoheru37-crypto/ForPrompt`
+- **PR:** [#5 — harden Firestore rules and offline sync](https://github.com/bowoheru37-crypto/ForPrompt/pull/5) — merged, not squashed.
+- **Source branch/head:** `audit/main-polish-20270102` / `0b1bd6df7b23e24f01ad67599f248b5ed9278a47`.
+- **Main merge commit:** `f45b4870e9ec87ccf8519b5a733fca73df23975b`. Parent commits are prior main `27422ca4bac6528da21b11aa51f22b9a6248fb22` and PR head `0b1bd6df7b23e24f01ad67599f248b5ed9278a47`; all 11 PR commits and preceding history are preserved.
+- **Pre-merge exact merge-candidate CI:** [run #37](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/53297897054), 6/6 workflow jobs successful. The report's candidate merge commit `28bb198b70cccdd19862dab16c214df48e7874ad` has the exact pre-merge main and PR-head parents.
+- **Post-merge production-branch CI:** [run #38](https://github.com/bowoheru37-crypto/ForPrompt/actions/runs/53300437091), event `push`, exact SHA `f45b4870e9ec87ccf8519b5a733fca73df23975b`, **6/6 workflow jobs successful**:
+  - Firestore named-database Emulator: **6/6 passed**.
+  - Android unit/Robolectric: **128/128 passed**, 19 suites, 0 failures/errors/skips.
+  - Android Lint: **0 errors**, 44 warnings.
+  - Debug APK assembly and fail-closed release-signing guard: **passed**.
+  - Emulator instrumented smoke tests: API 24 **1/1**, API 25 **1/1**, API 35 **1/1**.
+  - Maestro end-to-end: **5/5 flows passed** (navigation/hub; offline Codex save and restore; offline brain/sync; theme/create tabs; sandboxed JS debugger).
+  - Consolidated QA evidence report: **passed**; 129 collected files, 5 screenshots, 1 debug APK. Firebase Android configuration source was `github-actions-secret`; its structure and package/OAuth-client alignment were validated.
+- **Scope delivered:** locked Firestore rules test tooling; owner-isolated rules coverage for five app data families; deterministic owner-scoped keyset pagination capped at 25 rows for five Room entity families plus tombstones; SQL aggregate pending counters; Robolectric regression coverage; no Room schema migration.
+- **External acceptance not implied by CI:** live Firebase Auth/Google Sign-In/App Check and production cloud-sync acceptance; physical low-RAM itel A70 profiling; hardware-backed Keystore restore/key-loss and archive disk-full/interruption/concurrency tests; full SCA/OSV/SAST, secret/license/provenance review; signed/minified production release; backup-policy decision and main branch-protection/required-check settings.
+- **Disposition:** PR #5 is merged and verified on `main`. Keep comprehensive audit [Issue #1](https://github.com/bowoheru37-crypto/ForPrompt/issues/1) open for the external acceptance gates above. No branch deletion, force-push, history rewrite, or production release was performed.
+
