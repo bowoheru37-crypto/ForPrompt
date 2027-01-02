@@ -27,6 +27,9 @@ interface ProjectDao {
     @Query("SELECT * FROM cached_projects WHERE userId = :uid AND synced = 0")
     suspend fun getUnsynced(uid: String): List<CachedProjectEntity>
 
+    @Query("SELECT * FROM cached_projects WHERE userId = :uid AND synced = 0 AND id > :afterId ORDER BY id ASC LIMIT :limit")
+    suspend fun getUnsyncedPage(uid: String, afterId: String, limit: Int): List<CachedProjectEntity>
+
     @Query("SELECT id FROM cached_projects WHERE userId = :uid AND synced = 1")
     suspend fun getSyncedIds(uid: String): List<String>
 
@@ -63,6 +66,9 @@ interface MessageDao {
 
     @Query("SELECT * FROM cached_messages WHERE userId = :uid AND synced = 0")
     suspend fun getUnsynced(uid: String): List<CachedMessageEntity>
+
+    @Query("SELECT * FROM cached_messages WHERE userId = :uid AND synced = 0 AND id > :afterId ORDER BY id ASC LIMIT :limit")
+    suspend fun getUnsyncedPage(uid: String, afterId: String, limit: Int): List<CachedMessageEntity>
 
     @Query("SELECT id FROM cached_messages WHERE userId = :uid AND synced = 1")
     suspend fun getSyncedIds(uid: String): List<String>
@@ -101,6 +107,9 @@ interface BrainDao {
     @Query("SELECT * FROM cached_brain_items WHERE userId = :uid AND synced = 0")
     suspend fun getUnsynced(uid: String): List<CachedBrainItemEntity>
 
+    @Query("SELECT * FROM cached_brain_items WHERE userId = :uid AND synced = 0 AND id > :afterId ORDER BY id ASC LIMIT :limit")
+    suspend fun getUnsyncedPage(uid: String, afterId: String, limit: Int): List<CachedBrainItemEntity>
+
     @Query("SELECT id FROM cached_brain_items WHERE userId = :uid AND synced = 1")
     suspend fun getSyncedIds(uid: String): List<String>
 
@@ -134,6 +143,9 @@ interface ConnectorDao {
 
     @Query("SELECT * FROM cached_connectors WHERE userId = :uid AND synced = 0")
     suspend fun getUnsynced(uid: String): List<CachedConnectorEntity>
+
+    @Query("SELECT * FROM cached_connectors WHERE userId = :uid AND synced = 0 AND id > :afterId ORDER BY id ASC LIMIT :limit")
+    suspend fun getUnsyncedPage(uid: String, afterId: String, limit: Int): List<CachedConnectorEntity>
 
     @Query("SELECT id FROM cached_connectors WHERE userId = :uid AND synced = 1")
     suspend fun getSyncedIds(uid: String): List<String>
@@ -169,6 +181,9 @@ interface DeployRecordDao {
     @Query("SELECT * FROM cached_deploy_records WHERE userId = :uid AND synced = 0")
     suspend fun getUnsynced(uid: String): List<CachedDeployRecordEntity>
 
+    @Query("SELECT * FROM cached_deploy_records WHERE userId = :uid AND synced = 0 AND id > :afterId ORDER BY id ASC LIMIT :limit")
+    suspend fun getUnsyncedPage(uid: String, afterId: String, limit: Int): List<CachedDeployRecordEntity>
+
     @Query("SELECT id FROM cached_deploy_records WHERE userId = :uid AND synced = 1")
     suspend fun getSyncedIds(uid: String): List<String>
 
@@ -199,6 +214,14 @@ interface DeployRecordDao {
 interface PendingDeleteDao {
     @Query("SELECT * FROM pending_deletes WHERE userId = :uid ORDER BY queuedAtMs ASC")
     suspend fun getAllForUser(uid: String): List<PendingDeleteEntity>
+
+    @Query("SELECT * FROM pending_deletes WHERE userId = :uid AND (collectionName > :afterCollection OR (collectionName = :afterCollection AND docId > :afterDocId)) ORDER BY collectionName ASC, docId ASC LIMIT :limit")
+    suspend fun getAllForUserPage(
+        uid: String,
+        afterCollection: String,
+        afterDocId: String,
+        limit: Int
+    ): List<PendingDeleteEntity>
 
     @Query("SELECT docId FROM pending_deletes WHERE userId = :uid AND collectionName = :collectionName")
     suspend fun getIds(uid: String, collectionName: String): List<String>

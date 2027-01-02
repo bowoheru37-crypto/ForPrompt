@@ -546,4 +546,77 @@ class SyncReconciliationRobolectricTest {
         assertFalse(com.example.data.repository.ForgeRepository.isValidFirestoreDocId("bad.doc"))
         assertFalse(com.example.data.repository.ForgeRepository.isValidFirestoreDocId(""))
     }
+
+    @Test
+    fun offlineOutboxPages_areOwnerScopedBoundedAndDeterministic() = runTest {
+        val uid = "u1"
+        db.projectDao().upsertAll(
+            listOf(
+                project("p04", "Fourth", synced = false),
+                project("p02", "Second", synced = false),
+                project("p03", "Synced", synced = true),
+                project("p01", "First", synced = false),
+                project("p01", "Bob first", synced = false, uid = "u2")
+            )
+        )
+        val projectFirst = db.projectDao().getUnsyncedPage(uid, "", 2)
+        assertEquals(listOf("p01", "p02"), projectFirst.map { it.id })
+        assertEquals(listOf("p04"), db.projectDao().getUnsyncedPage(uid, projectFirst.last().id, 2).map { it.id })
+        assertTrue(db.projectDao().getUnsyncedPage(uid, "p04", 2).isEmpty())
+
+        db.messageDao().upsertAll(
+            listOf(
+                com.example.data.CachedMessageEntity("m02", uid, "s1", "user", "two", "m", "", 2L, false),
+                com.example.data.CachedMessageEntity("m01", uid, "s1", "user", "one", "m", "", 1L, false),
+                com.example.data.CachedMessageEntity("m03", uid, "s1", "user", "synced", "m", "", 3L, true)
+            )
+        )
+        val messageFirst = db.messageDao().getUnsyncedPage(uid, "", 1)
+        assertEquals(listOf("m01"), messageFirst.map { it.id })
+        assertEquals(listOf("m02"), db.messageDao().getUnsyncedPage(uid, "m01", 1).map { it.id })
+
+        db.brainDao().upsertAll(
+            listOf(
+                com.example.data.CachedBrainItemEntity("b02", uid, "MEMORY", "Two", "C", true, "", 2L, false),
+                com.example.data.CachedBrainItemEntity("b01", uid, "MEMORY", "One", "C", true, "", 1L, false)
+            )
+        )
+        assertEquals(listOf("b01"), db.brainDao().getUnsyncedPage(uid, "", 1).map { it.id })
+        assertEquals(listOf("b02"), db.brainDao().getUnsyncedPage(uid, "b01", 1).map { it.id })
+
+        db.connectorDao().upsertAll(
+            listOf(
+                com.example.data.CachedConnectorEntity("c02", uid, "PLUGIN", "Two", "https://two.example", "", "", true, false, 2L, false),
+                com.example.data.CachedConnectorEntity("c01", uid, "PLUGIN", "One", "https://one.example", "", "", true, false, 1L, false)
+            )
+        )
+        assertEquals(listOf("c01"), db.connectorDao().getUnsyncedPage(uid, "", 1).map { it.id })
+        assertEquals(listOf("c02"), db.connectorDao().getUnsyncedPage(uid, "c01", 1).map { it.id })
+
+        db.deployRecordDao().upsertAll(
+            listOf(
+                com.example.data.CachedDeployRecordEntity("d02", uid, "Two", "DOCKER", "FROM", "READY", 2L, false),
+                com.example.data.CachedDeployRecordEntity("d01", uid, "One", "DOCKER", "FROM", "READY", 1L, false)
+            )
+        )
+        assertEquals(listOf("d01"), db.deployRecordDao().getUnsyncedPage(uid, "", 1).map { it.id })
+        assertEquals(listOf("d02"), db.deployRecordDao().getUnsyncedPage(uid, "d01", 1).map { it.id })
+
+        db.pendingDeleteDao().upsertAll(
+            listOf(
+                com.example.data.PendingDeleteEntity(uid, "projects", "p02", 2L),
+                com.example.data.PendingDeleteEntity(uid, "brainItems", "b01", 1L),
+                com.example.data.PendingDeleteEntity(uid, "projects", "p01", 1L),
+                com.example.data.PendingDeleteEntity("u2", "messages", "m01", 1L)
+            )
+        )
+        val tombstoneFirst = db.pendingDeleteDao().getAllForUserPage(uid, "", "", 2)
+        assertEquals(listOf("brainItems/b01", "projects/p01"), tombstoneFirst.map { "${it.collectionName}/${it.docId}" })
+        val tombstoneSecond = db.pendingDeleteDao().getAllForUserPage(
+            uid, tombstoneFirst.last().collectionName, tombstoneFirst.last().docId, 2
+        )
+        assertEquals(listOf("projects/p02"), tombstoneSecond.map { "${it.collectionName}/${it.docId}" })
+        assertTrue(db.pendingDeleteDao().getAllForUserPage(uid, "projects", "p02", 2).isEmpty())
+    }
+
 }
